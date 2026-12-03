@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 /** Disposable headless browser with test-only authentication; never targets production. */
-export async function openWorkspaceFixture(base = process.env.TLN_URL ?? "http://localhost:4517") {
+export async function openWorkspaceFixture(
+  base = process.env.TLN_URL ?? "http://localhost:4517",
+  { touch = true } = {},
+) {
   const localOrigin = new URL(base);
   assert.ok(
     localOrigin.protocol === "http:" &&
@@ -14,8 +17,8 @@ export async function openWorkspaceFixture(base = process.env.TLN_URL ?? "http:/
     // A fresh context ensures these edits only touch a disposable copy of the sample story.
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: true,
+      hasTouch: touch,
+      isMobile: touch,
     });
     const email = "script-fixture@example.invalid";
     const uid = "script-browser-fixture";
@@ -89,7 +92,7 @@ export async function openWorkspaceFixture(base = process.env.TLN_URL ?? "http:/
     await page.goto(base + "/stories");
     await page.getByLabel("Username or email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill("fixture-password");
-    await page.getByRole("button", { name: "Sign in", exact: true }).tap();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     return { browser, page };
   } catch (error) {
     await browser.close();

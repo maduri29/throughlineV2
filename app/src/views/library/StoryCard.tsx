@@ -44,17 +44,19 @@ export function StoryCard({
         {featured && (
           <span className="tln-storycard__frame" aria-hidden="true">
             <span className="tln-storycard__frame-chrome">
-              Dailies <span>01</span>
+              Projection <span>Dailies</span>
             </span>
-            <span className="tln-storycard__aperture">
-              <span />
-              <span />
-              <span />
+            <span className="tln-storycard__projection">
+              <span className="tln-storycard__beam" />
+              <span className="tln-storycard__gate">
+                <span className="tln-storycard__glass" />
+              </span>
             </span>
             <span className="tln-storycard__frame-counter">
               {stats ? (
                 <>
-                  <b>{String(stats.scenes).padStart(2, "0")}</b> scenes
+                  <b>{String(stats.scenes).padStart(2, "0")}</b>
+                  {stats.scenes === 1 ? "Scene" : "Scenes"}
                 </>
               ) : (
                 "Story workspace"

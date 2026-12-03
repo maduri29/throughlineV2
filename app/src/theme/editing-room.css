@@ -274,7 +274,9 @@
     border-color var(--room-motion),
     transform var(--room-motion);
 }
-.tln-app .tln-library--stories .tln-storycard-wrap:has(.tln-storycard:hover) {
+.tln-app
+  .tln-library--stories
+  .tln-storycard-wrap:not(.tln-storycard-wrap--featured):has(.tln-storycard:hover) {
   transform: translateY(-2px);
   border-color: var(--line-strong);
 }
@@ -848,10 +850,8 @@
 
 /* One bold frame per story shelf. The writing canvas stays neutral. */
 :root {
-  --iris-field: #292dde;
   --iris-signal: #d9fc57;
   --iris-white: #f5f3ff;
-  --iris-frame-line: rgb(245 243 255 / 42%);
 }
 
 .tln-app .tln-library__head :is(.tln-library__title, .by-title),
@@ -925,12 +925,13 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  pointer-events: none;
   min-height: 295px;
   padding: 22px;
-  background: var(--iris-field);
+  background: radial-gradient(ellipse at 75% 48%, #28247a, #141339 57%, #0c1026);
   color: var(--iris-white);
   font: 600 11px/1.4 var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 .tln-storycard__frame-chrome,
@@ -940,8 +941,12 @@
   justify-content: space-between;
   gap: 10px;
 }
+.tln-storycard__frame-chrome {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(207 215 255 / 23%);
+}
 .tln-storycard__frame-chrome > span {
-  color: var(--iris-signal);
+  color: #c7cbf6;
 }
 .tln-storycard__frame-counter {
   justify-content: flex-start;
@@ -952,26 +957,92 @@
   letter-spacing: -0.05em;
   color: var(--iris-signal);
 }
-.tln-storycard__aperture {
+
+/* One isolated, dimensionally stable lighting composition; no canvas or timers. */
+.tln-storycard__projection {
   position: absolute;
-  inset: 18% 12% 17% 30%;
   z-index: -1;
-  display: grid;
-  transform: skewX(-19deg);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--iris-frame-line);
-  background: linear-gradient(
-    0deg,
-    transparent calc(50% - 1px),
-    var(--iris-frame-line) 50%,
-    transparent calc(50% + 1px)
-  );
+  inset: 13% 4% 12% 4%;
 }
-.tln-storycard__aperture > span {
-  border-inline-start: 1px solid var(--iris-frame-line);
+.tln-storycard__beam {
+  position: absolute;
+  inset: 6% 26% 8% 3%;
+  background: linear-gradient(100deg, #3932b200 12%, #626aff42 70%, #b9c5ff70);
+  clip-path: polygon(0 65%, 100% 0, 99% 79%, 0 74%);
 }
-.tln-storycard__aperture > span:nth-child(2) {
-  background: rgb(245 243 255 / 14%);
+.tln-storycard__gate {
+  position: absolute;
+  inset: 13% 11% 16% 32%;
+  border-radius: 5px;
+  transform: perspective(500px) rotateY(-22deg) rotateZ(-8deg);
+  box-shadow: 0 13px 27px #080d2eb8;
+  border: 1px solid #a5acff;
+  background: #1a2060;
+  padding: 6%;
+}
+.tln-storycard__gate::before,
+.tln-storycard__gate::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+}
+.tln-storycard__gate::before {
+  inset: -12% 14% 12% -14%;
+  z-index: -1;
+  border: 1px solid #6976d9;
+  background: #262855;
+  opacity: 0.85;
+}
+.tln-storycard__gate::after {
+  inset: 14% -11% -14% 11%;
+  z-index: -2;
+  border: 1px solid #5c63b9;
+  background: #171a43;
+}
+.tln-storycard__glass {
+  display: block;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #c6caff;
+  border-radius: 2px;
+  background: radial-gradient(ellipse at 74% 33%, #a7b6ff, #6a6cf3 34%, #343dae 81%);
+  box-shadow: 0 0 24px #7c8bff73;
+}
+.tln-storycard__glass::before,
+.tln-storycard__glass::after {
+  content: "";
+  position: absolute;
+}
+.tln-storycard__glass::before {
+  inset: 9%;
+  background:
+    linear-gradient(#f1f1ff, #f1f1ff) center / 12px 1px no-repeat,
+    linear-gradient(#f1f1ff, #f1f1ff) center / 1px 12px no-repeat;
+  border: 1px solid #f1f1ff70;
+}
+.tln-storycard__glass::after {
+  inset: -40% -25%;
+  background: linear-gradient(109deg, transparent 41%, #e7eaff70 50%, transparent 59%);
+  transform: translateX(-60%);
+  opacity: 0;
+}
+@media (min-width: 701px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tln-storycard__projection {
+    transition: transform 530ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .tln-storycard__glass::after {
+    transition:
+      transform 650ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 220ms ease;
+  }
+  .tln-storycard:not(:disabled):hover .tln-storycard__projection {
+    transform: translate(3px, -3px) rotate(-1deg);
+  }
+  .tln-storycard:not(:disabled):hover .tln-storycard__glass::after {
+    transform: translateX(30%);
+    opacity: 0.55;
+  }
 }
 .tln-app .tln-library--stories .tln-storycard-wrap--featured .tln-storycard-delete {
   position: static;
@@ -1026,7 +1097,10 @@
     min-height: 124px;
     padding: 14px 18px;
   }
-  .tln-storycard__aperture {
-    inset: 15% 17% 12% 52%;
+  .tln-storycard__projection {
+    inset: 25% 3% 7% 29%;
+  }
+  .tln-storycard__gate {
+    padding: 5%;
   }
 }

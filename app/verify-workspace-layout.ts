@@ -231,7 +231,36 @@ try {
       .isVisible(),
     "returning to Stories shows the actual current project",
   );
+  const frame = current.locator(".tln-storycard__frame");
+  const shelfCard = current.getByRole("button", { name: /High Water.*17 scenes/i });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    check((await bounds(width)) && (await fits(frame)), "Projection fits at " + width);
+    check(
+      await frame.evaluate((el) => {
+        const style = getComputedStyle(el.querySelector(".tln-storycard__projection")!);
+        return style.transform === "none" && style.transitionDuration === "0s";
+      }),
+      "Projection is static with touch at " + width,
+    );
+    if (width === 390) await snap("13-projection-mobile");
+  }
+  check((await shelfCard.count()) === 1, "Projection preserves a single accessible scene count");
   await snap("07-story-library");
+  await toggle.tap();
+  await snap("14-projection-light");
+  await toggle.tap();
+  const deleteProject = current.getByRole("button", { name: "Delete project High Water" });
+  await deleteProject.tap();
+  const deleteDialog = page.getByRole("dialog", { name: /Delete.*High Water/i });
+  await deleteDialog.getByRole("button", { name: "Cancel" }).tap();
+  await deleteDialog.waitFor({ state: "hidden" });
+  check(await shelfCard.isVisible(), "Projection leaves delete confirmation and cancel accessible");
+  await shelfCard.tap();
+  await page.locator(".tln-flow, .cm-editor").first().waitFor();
+  await goToLibrary();
+  await shelfCard.waitFor();
+  check(await shelfCard.isVisible(), "Projection keeps its project navigation path");
   const search = page.getByRole("textbox", { name: "Search stories" });
   await search.fill("nonexistent");
   await page.getByRole("heading", { name: "No stories found" }).waitFor();
@@ -280,6 +309,53 @@ try {
   );
   await snap("12-profile");
 
+  const desktop = await openWorkspaceFixture(undefined, { touch: false });
+  try {
+    await desktop.page.setViewportSize({ width: 1440, height: 900 });
+    await desktop.page.getByRole("button", { name: "Open the sample story" }).click();
+    await desktop.page.locator(".tln-flow").waitFor();
+    await desktop.page.getByTitle("All stories", { exact: true }).first().click();
+    const projection = desktop.page.locator(".tln-storycard__projection");
+    const story = desktop.page.getByRole("button", { name: /High Water.*17 scenes/i });
+    await story.waitFor();
+    await desktop.page.evaluate(() => document.fonts.ready);
+    const cardGeometry = () =>
+      story.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x + scrollX, y + scrollY, width, height];
+      });
+    await story.scrollIntoViewIfNeeded();
+    const before = await cardGeometry();
+    check(
+      await projection.evaluate((el) => {
+        const duration = getComputedStyle(el).transitionDuration;
+        return matchMedia("(hover: hover) and (pointer: fine)").matches && duration === "0.53s";
+      }),
+      "Projection motion is enabled for desktop fine pointers",
+    );
+    await story.hover();
+    await desktop.page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector(".tln-storycard__projection")!).transform !==
+        "none",
+    );
+    check(
+      (await cardGeometry()).every(
+        (coord, index) => Math.abs(coord - (before[index] ?? Number.NaN)) < 0.5,
+      ),
+      "Hover moves the artwork without shifting the project card",
+    );
+    await desktop.page.emulateMedia({ reducedMotion: "reduce" });
+    check(
+      await projection.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return style.transform === "none" && style.transitionDuration === "0s";
+      }),
+      "Reduced motion keeps the full composition stationary during hover",
+    );
+  } finally {
+    await desktop.browser.close();
+  }
   console.log(passed + " workspace layout checks passed");
 } finally {
   await browser.close();
