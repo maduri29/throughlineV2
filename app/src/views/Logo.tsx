@@ -23,7 +23,7 @@ export default function Logo({ size = 44 }: { size?: number }) {
       </svg>
       <span className="tln-logo-lockup__type">
         <span className="tln-logo-lockup__title">Story Lane</span>
-        <span className="tln-logo-lockup__subtitle">Stories made for the screen</span>
+        <span className="tln-logo-lockup__subtitle">Screenwriting workspace</span>
       </span>
     </span>
   );

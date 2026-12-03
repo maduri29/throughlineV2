@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Film, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
+import { ArrowRight, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { describeUsage } from "../data/durability";
 import { selectStories, type StorySort } from "../data/library";
 import { useStoryLibrary } from "./library/useStoryLibrary";
@@ -7,9 +7,11 @@ import { StoryCard } from "./library/StoryCard";
 import { CreateStoryForm } from "./library/CreateStoryForm";
 import { DeleteStoryDialog } from "./library/DeleteStoryDialog";
 import type { GraphNode } from "../types";
+import { useGraphStore } from "../store";
 
 export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
   const library = useStoryLibrary(onOpen);
+  const projectId = useGraphStore((state) => state.projectId);
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<GraphNode | null>(null);
   const [query, setQuery] = useState("");
@@ -21,13 +23,19 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     () => selectStories(library.projects, query, sort, library.stats),
     [library.projects, query, sort, library.stats],
   );
+  const featured =
+    !query.trim() && sort === "library"
+      ? visible.find((story) => story.id === projectId)
+      : undefined;
+  const catalog = featured ? visible.filter((story) => story.id !== featured.id) : visible;
+
   function cancelCreate() {
     setNaming(false);
     newStoryButton.current?.focus();
   }
 
   return (
-    <main className="tln-library">
+    <main id="workspace-main" tabIndex={-1} className="tln-library tln-library--stories">
       <div className="tln-library__inner">
         {deleting && (
           <DeleteStoryDialog
@@ -43,10 +51,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         <header className="tln-library__head">
           <div>
             <p className="tln-library__eyebrow">
-              <span /> THE WRITING ROOM
+              <span /> Project library
             </p>
             <h1 className="tln-library__title">Your stories</h1>
-            <p className="tln-library__count">A little structure. A world of possibilities.</p>
+            <p className="tln-library__count">
+              Open a project, start a new one, or import a backup.
+            </p>
           </div>
           <div className="tln-library__actions">
             <button
@@ -99,15 +109,11 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         {empty ? (
           <section className="tln-library__welcome" aria-labelledby="welcome-title">
             <div className="tln-library__welcome-copy">
-              <BookOpen size={30} strokeWidth={1.25} aria-hidden="true" />
-              <h2 id="welcome-title">
-                Every story starts
-                <br />
-                with a possibility.
-              </h2>
+              <p className="tln-library__kicker">New workspace</p>
+              <h2 id="welcome-title">Start with a story.</h2>
               <p>
-                Give that idea somewhere to go. Connect scenes, get to know your characters, and
-                turn the pieces into a screenplay.
+                Create your own project or open High Water to see how scenes, characters, and
+                screenplay pages fit together.
               </p>
               <button
                 className="tln-library__sample"
@@ -117,28 +123,33 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                 Open the sample story <ArrowRight size={17} aria-hidden="true" />
               </button>
             </div>
-            <div className="tln-library__outline" aria-label="Your writing workflow">
-              <span className="tln-library__outline-label">FROM FIRST THOUGHT TO FINAL DRAFT</span>
-              {[
-                ["01", "Find the spark", "Capture an idea worth following."],
-                ["02", "Shape the story", "Connect your scenes and characters."],
-                ["03", "Write it into being", "Bring it all together on the page."],
-              ].map(([number, title, detail]) => (
-                <div className="tln-library__step" key={number}>
-                  <span>{number}</span>
-                  <div>
-                    <strong>{title}</strong>
-                    <p>{detail}</p>
-                  </div>
-                </div>
-              ))}
+            <div className="tln-library__sample-title" aria-hidden="true">
+              <span>Story Lane / Sample project</span>
+              <strong>
+                High
+                <br />
+                Water
+              </strong>
+              <span>Map / Sequence / Screenplay</span>
             </div>
           </section>
         ) : (
           <>
+            {featured && (
+              <section className="tln-library__resume" aria-label="Current project">
+                <StoryCard
+                  story={featured}
+                  stats={library.stats[featured.id]}
+                  featured
+                  onDelete={() => setDeleting(featured)}
+                  disabled={library.pending}
+                  onOpen={() => void library.open(featured.id)}
+                />
+              </section>
+            )}
             <div className="tln-library__toolbar">
               <h2>
-                All stories <span>{library.projects.length}</span>
+                {featured ? "Other stories" : "All stories"} <span>{catalog.length}</span>
               </h2>
               <div className="tln-library__filters">
                 <div className="tln-library__search">
@@ -169,12 +180,13 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             <p className="tln-sr-only" role="status">
               {visible.length} stories shown
             </p>
-            {visible.length ? (
+            {catalog.length ? (
               <div className="tln-library__grid">
-                {visible.map((story) => (
+                {catalog.map((story, index) => (
                   <StoryCard
                     key={story.id}
                     story={story}
+                    index={index + 1}
                     stats={library.stats[story.id]}
                     onDelete={() => setDeleting(story)}
                     disabled={library.pending}
@@ -182,6 +194,8 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                   />
                 ))}
               </div>
+            ) : featured ? (
+              <p className="tln-library__catalog-note">No other projects yet.</p>
             ) : (
               <div className="tln-library__no-results">
                 <Search size={24} aria-hidden="true" />
@@ -203,9 +217,6 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                 ? `Stored in this browser, protected from automatic cleanup${describeUsage(library.durability) ? ` · ${describeUsage(library.durability)}` : ""}`
                 : "Stored in this browser. Keep a backup of your work."}
           </p>
-          <span>
-            <Film size={14} aria-hidden="true" /> Made for the stories only you can tell.
-          </span>
         </footer>
       </div>
     </main>

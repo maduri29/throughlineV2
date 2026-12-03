@@ -114,6 +114,7 @@ export default function App() {
       <AppHeader
         section={section}
         theme={theme}
+        projectTitle={storyMismatch ? undefined : projectTitle}
         status={status}
         bootError={bootError}
         toggleTheme={toggleTheme}
@@ -145,7 +146,7 @@ export default function App() {
       ) : level === "library" ? (
         <LibraryView onOpen={(id) => router.push(`/stories/${id}`)} />
       ) : storyMismatch ? (
-        <div className="tln-workspace">
+        <div id="workspace-main" role="main" tabIndex={-1} className="tln-workspace">
           {status === "error" ? (
             <div role="alert">
               <p>Could not open this story. Your previous story was not closed.</p>
@@ -189,7 +190,7 @@ export default function App() {
             }}
           />
 
-          <div className="tln-workspace">
+          <div id="workspace-main" role="main" tabIndex={-1} className="tln-workspace">
             <StoryOrigins
               onOpen={(id) => router.push(`/boneyard?idea=${encodeURIComponent(id)}`)}
             />

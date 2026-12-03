@@ -70,13 +70,17 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
   };
 
   return (
-    <main className={`tln-library by-page${selectedId ? " by-page--selected" : ""}`}>
+    <main
+      id="workspace-main"
+      tabIndex={-1}
+      className={`tln-library by-page${selectedId ? " by-page--selected" : ""}`}
+    >
       <header className="by-header">
         <div>
-          <p className="by-eyebrow">ROOM TO WANDER</p>
+          <p className="by-eyebrow">Idea notebook</p>
           <h1 className="by-title">Boneyard</h1>
           <p className="by-subtitle">
-            Loose thoughts. Unexpected connections. Stories still becoming.
+            Capture fragments, collect related ideas, and turn them into stories when they’re ready.
           </p>
         </div>
         <div className="by-actions">

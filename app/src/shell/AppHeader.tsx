@@ -7,6 +7,7 @@ import { SECTIONS } from "./navigation";
 interface AppHeaderProps {
   section: "stories" | "boneyard" | "research" | "story";
   theme: "dark" | "light";
+  projectTitle?: string;
   status: string;
   bootError: string | null;
   toggleTheme: () => void;
@@ -16,6 +17,7 @@ interface AppHeaderProps {
 export function AppHeader({
   section,
   theme,
+  projectTitle,
   status,
   bootError,
   toggleTheme,
@@ -25,10 +27,25 @@ export function AppHeader({
 
   return (
     <>
-      <header className="tln-header">
-        <button className="tln-brand" onClick={() => router.push("/stories")} title="All stories">
-          <Logo />
-        </button>
+      <header className={`tln-header${section === "story" ? " tln-header--editing" : ""}`}>
+        <a className="tln-skip" href="#workspace-main">
+          Skip to workspace
+        </a>
+        <div className="tln-header__identity">
+          <button
+            className="tln-brand"
+            onClick={() => router.push("/stories")}
+            title="All stories"
+            aria-label="All stories"
+          >
+            <Logo />
+          </button>
+          {section === "story" && projectTitle && (
+            <span className="tln-header__project" title={projectTitle} aria-hidden="true">
+              {projectTitle}
+            </span>
+          )}
+        </div>
 
         {section !== "story" && (
           <nav className="tln-nav" aria-label="Sections">

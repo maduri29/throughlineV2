@@ -28,17 +28,16 @@ export default function ResearchView() {
   );
 
   return (
-    <main className="tln-library rs-page">
+    <main id="workspace-main" tabIndex={-1} className="tln-library rs-page">
       <div className="tln-library__inner">
         <header className="tln-library__head rs-head">
           <div className="rs-head__info">
             <p className="tln-library__eyebrow">
-              <span /> THE STUDY
+              <span /> Reference library
             </p>
             <h1 className="tln-library__title">Research</h1>
             <p className="tln-library__count">
-              Material that informs the work: beat sheets, field guides, field notes — and a
-              screenplay shelf.
+              Keep references with your stories, or browse guides and screenplays on the shelf.
             </p>
           </div>
           <div className="tln-library__actions rs-head__actions">
@@ -98,7 +97,7 @@ export default function ResearchView() {
                   <Sparkles size={14} aria-hidden="true" /> Start from a beat sheet
                 </span>
                 <span className="rs-blueprints__hint">
-                  Prompts, not doctrine. Choose a structure to start scaffolding.
+                  Choose a template to outline your story.
                 </span>
               </div>
               <div className="rs-blueprints__cards">

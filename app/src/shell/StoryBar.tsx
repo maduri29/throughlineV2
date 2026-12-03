@@ -1,7 +1,15 @@
 import { useRouter } from "next/navigation";
-import { Activity, Cloud, CloudCheck, Laptop, RefreshCw } from "lucide-react";
+import { Activity, ArrowLeft, Cloud, CloudCheck, Laptop, RefreshCw } from "lucide-react";
 import ScriptDownloads from "../views/ScriptDownloads";
 import { LENSES, type Lens } from "./navigation";
+
+const SAVE_SHORT: Record<string, string> = {
+  booting: "Loading",
+  saved: "Saved",
+  saving: "Saving",
+  dirty: "Unsaved",
+  error: "Save failed",
+};
 
 const SAVE_LABEL: Record<string, string> = {
   booting: "Loading…",
@@ -44,8 +52,14 @@ export function StoryBar({
     <div className="tln-story-bar">
       <div className="tln-story-bar__left">
         <nav className="tln-story-bar__crumbs" aria-label="Story navigation">
-          <button className="tln-story-bar__crumb" onClick={() => router.push("/stories")}>
-            Stories
+          <button
+            className="tln-story-bar__crumb"
+            onClick={() => router.push("/stories")}
+            aria-label="Back to stories"
+            title="Back to stories"
+          >
+            <ArrowLeft size={16} className="tln-story-bar__crumb-back" aria-hidden="true" />
+            <span className="tln-story-bar__crumb-label">Stories</span>
           </button>
           <span className="tln-story-bar__crumb-separator" aria-hidden="true">
             /
@@ -132,7 +146,9 @@ export function StoryBar({
             <span className={`tln-status__part tln-status__local--${status}`}>
               <i className="tln-status__dot" aria-hidden="true" />
               <Laptop size={13} className="tln-status__device-icon" aria-hidden="true" />
-              <span className="sr-only">{SAVE_LABEL[status] ?? "Saved"}</span>
+              <span className="tln-status__text" aria-hidden="true">
+                {SAVE_SHORT[status] ?? "Saved"}
+              </span>
             </span>
             <span
               className={`tln-status__cloud tln-status__cloud--${syncStatus}`}

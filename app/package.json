@@ -22,6 +22,7 @@
     "verify:boneyard-sync": "bun verify-boneyard-sync.ts",
     "verify:mobile": "bun verify-mobile.ts",
     "verify:library": "bun verify-library.ts",
+    "verify:workspace": "bun verify-workspace-layout.ts",
     "verify:search": "bun verify-search.ts",
     "verify:ui": "bun verify-ui.ts",
     "check": "bun run fmt:check && bun run lint && bun run typecheck && bun test",

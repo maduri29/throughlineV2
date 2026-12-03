@@ -140,3 +140,49 @@
     gap: 12px;
   }
 }
+
+/* Private sign-in and account settings share workspace surfaces and focus. */
+.auth-page {
+  background: var(--bg);
+  color: var(--ink);
+}
+.auth-page .auth-card {
+  padding: clamp(24px, 6vw, 44px);
+  border-color: var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+.auth-page .auth-card h1 {
+  font-family: var(--room-display);
+  font-size: clamp(33px, 5vw, 52px);
+  letter-spacing: -0.055em;
+}
+.auth-page .auth-eyebrow {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  letter-spacing: 0.13em;
+}
+.auth-page .auth-card :is(p, .auth-help, dt) {
+  color: var(--ink-2);
+}
+.auth-page .auth-card .auth-error {
+  color: var(--danger);
+}
+.auth-page .auth-card input {
+  color: var(--ink);
+  background: var(--room-paper);
+  border-color: var(--line-strong);
+  border-radius: 5px;
+}
+.auth-page :is(input, button, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.auth-page .profile-card :is(.profile-details > div, .profile-section) {
+  border-color: var(--line);
+}
+.auth-page :is(.profile-nav a, .profile-link) {
+  color: var(--accent);
+}

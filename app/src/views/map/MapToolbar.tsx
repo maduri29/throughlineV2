@@ -13,11 +13,12 @@ export default function MapToolbar({ filters, onToggleFilter, onAddNodeType }: M
   const [addOpen, setAddOpen] = useState(false);
 
   return (
-    <div className="tln-chips">
+    <div className="tln-chips" role="group" aria-label="Map filters">
       {CHIPS.map((c) => (
         <button
           key={c}
-          className={`tln-chip${filters[c] ? "" : " tln-chip--off"}`}
+          className={`tln-chip tln-chip--${c}${filters[c] ? "" : " tln-chip--off"}`}
+          aria-pressed={filters[c]}
           onClick={() => onToggleFilter(c)}
         >
           {c.charAt(0).toUpperCase() + c.slice(1)}
@@ -27,6 +28,7 @@ export default function MapToolbar({ filters, onToggleFilter, onAddNodeType }: M
         <button
           className="tln-chip tln-addmenu__btn"
           title="Add entity"
+          aria-expanded={addOpen}
           onClick={() => setAddOpen((o) => !o)}
         >
           + Add
