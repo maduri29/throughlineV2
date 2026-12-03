@@ -31,100 +31,101 @@
   :root,
   [data-theme="dark"] {
     color-scheme: dark;
-    /* Cutting-room charcoal and warm practical light. */
-    --bg: #181614;
-    --panel: #211e1a;
-    --room-paper: #1b1916;
-    --room-canvas: #1b1916;
-    --card: #292520;
-    --card-elevated: #34302b;
-    --ink: #f7efe4;
-    --ink-2: #c1b5a7;
-    --dim: #a49687;
-    --line: #3c342c;
-    --line-strong: #5b4d41;
-    --line-focus: #ffa188;
+    /* Dailies: marine ink and iridescent signal. */
+    --bg: #0c1021;
+    --panel: #141a30;
+    --room-paper: #141720;
+    --room-canvas: #101629;
+    --card: #1a223e;
+    --card-elevated: #232d4e;
+    --ink: #f5f3ff;
+    --ink-2: #c5ccee;
+    --dim: #a8b1d6;
+    --line: #303a60;
+    --line-strong: #56638e;
+    --line-focus: #d9fc57;
 
-    /* Warm red is reserved for actions and useful state. */
-    --accent: #ffa188;
-    --accent-hover: #ffb7a2;
-    --accent-fg: #241913;
-    --tint: rgb(255 161 136 / 11%);
-    --glow: rgb(255 161 136 / 20%);
+    /* Citron marks primary actions and useful state on dark ground. */
+    --accent: #d9fc57;
+    --accent-hover: #ebff9b;
+    --accent-fg: #121829;
+    --tint: rgb(217 252 87 / 12%);
+    --glow: rgb(217 252 87 / 17%);
 
     /* Graph Hues */
-    --scene: #9bb7c1;
-    --flashback: #ebaa70;
-    --character: #ed9e9a;
-    --location: #9dbba4;
-    --theme: #c6b49a;
-    --episode: #a9c0b0;
+    --scene: #91b5ff;
+    --flashback: #ffb575;
+    --character: #ffadbf;
+    --location: #8ce1c7;
+    --theme: #efcc87;
+    --episode: #9fbbff;
 
     /* Status */
-    --ok: #99c29d;
-    --warn: #e0b483;
-    --danger: #ff8e83;
+    --ok: #a2eeaf;
+    --warn: #f1c77b;
+    --danger: #ff9da7;
 
-    --fb: #ebaa70;
+    --fb: #ffb575;
 
     /* Shadows (Shadcn crisp subtle elevations) */
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
     --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
     --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-    --radius: 6px;
+    --radius: 5px;
   }
 
   [data-theme="light"] {
     color-scheme: light;
-    /* Warm stock and legible brown ink. */
-    --bg: #f7f2e9;
-    --panel: #eee7da;
-    --room-paper: #fffaf1;
-    --room-canvas: #ece4d7;
-    --card: #fffaf1;
-    --card-elevated: #e8ded0;
-    --ink: #2a241f;
-    --ink-2: #594b40;
-    --dim: #6e5d50;
-    --line: #d9cbbc;
-    --line-strong: #b79f8b;
-    --line-focus: #9d3d2a;
+    /* Cool mist and deeply readable blue-black ink. */
+    --bg: #f1f3ff;
+    --panel: #e5e9f9;
+    --room-paper: #fcfdff;
+    --room-canvas: #e4e9fa;
+    --card: #f8f9ff;
+    --card-elevated: #dce4fa;
+    --ink: #171b36;
+    --ink-2: #36456c;
+    --dim: #495c86;
+    --line: #c9d2ee;
+    --line-strong: #8090be;
+    --line-focus: #2b36cc;
 
     /* Keep the same signal with light-theme contrast. */
-    --accent: #9d3d2a;
-    --accent-hover: #7e2f1f;
-    --accent-fg: #fff8ed;
-    --tint: rgb(157 61 42 / 9%);
-    --glow: rgb(157 61 42 / 14%);
+    --accent: #2b36cc;
+    --accent-hover: #182188;
+    --accent-fg: #ffffff;
+    --tint: rgb(43 54 204 / 9%);
+    --glow: rgb(43 54 204 / 15%);
 
     /* Graph Hues */
-    --scene: #345d6a;
-    --flashback: #954919;
-    --character: #963948;
-    --location: #3b6652;
-    --theme: #726045;
-    --episode: #40665a;
+    --scene: #2d4a96;
+    --flashback: #8c430b;
+    --character: #8a3054;
+    --location: #1b624f;
+    --theme: #70502a;
+    --episode: #3f4b9d;
 
     /* Status */
-    --ok: #386845;
-    --warn: #845421;
-    --danger: #aa3228;
+    --ok: #235b46;
+    --warn: #805019;
+    --danger: #a62e40;
 
-    --fb: #954919;
+    --fb: #8c430b;
 
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
     --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
     --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
-    --radius: 6px;
+    --radius: 5px;
   }
 
   :root {
-    /* System fonts keep the workspace available without a font service. */
+    /* Locally served, variable UI faces with script-aware fallbacks. */
     --font-sans:
-      "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-    --font-display: "Cinzel", Georgia, "Palatino Linotype", Palatino, "Times New Roman", serif;
-    --font-cinzel: "Cinzel", Georgia, serif;
+      "Manrope", "Noto Sans Telugu", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial,
+      sans-serif;
+    --font-display: "Space Grotesk", "Noto Sans Telugu", var(--font-sans);
+    --font-cinzel: var(--font-display);
     --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --font-script: "Courier Prime", "Courier New", Courier, monospace;
     --font-script-family: "Noto Sans Telugu", "Courier Prime", "Courier New", sans-serif;

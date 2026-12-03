@@ -41,6 +41,27 @@ export function StoryCard({
             </span>
           )}
         </span>
+        {featured && (
+          <span className="tln-storycard__frame" aria-hidden="true">
+            <span className="tln-storycard__frame-chrome">
+              Dailies <span>01</span>
+            </span>
+            <span className="tln-storycard__aperture">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="tln-storycard__frame-counter">
+              {stats ? (
+                <>
+                  <b>{String(stats.scenes).padStart(2, "0")}</b> scenes
+                </>
+              ) : (
+                "Story workspace"
+              )}
+            </span>
+          </span>
+        )}
       </button>
       <button
         className="tln-storycard-delete"

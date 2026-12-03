@@ -126,6 +126,48 @@ try {
   );
   await snap("04-characters");
   await selectLens("Script", ".cm-editor");
+  check(
+    !(await page.locator(".tln-script__rail").getByText("New flashback", { exact: true }).count()),
+    "Map toolbar interaction does not create an unintended scene",
+  );
+
+  const availableFonts = await page.evaluate(async () => {
+    const probes = [
+      ['700 24px "Space Grotesk"', "High Water"],
+      ['600 16px "Manrope"', "Scene heading"],
+      ['400 16px "Noto Sans Telugu"', "తెలుగు"],
+      ['700 16px "Noto Serif Telugu"', "తెలుగు"],
+      ['400 16px "Mandali"', "తెలుగు"],
+      ['400 16px "Ramabhadra"', "తెలుగు"],
+      ['400 16px "Suranna"', "తెలుగు"],
+      ['italic 700 16px "Courier Prime"', "FADE IN:"],
+    ] as const;
+    return Promise.all(
+      probes.map(async ([spec, sample]) => {
+        const faces = await document.fonts.load(spec, sample);
+        return faces.length > 0 && faces.every((face) => face.status === "loaded");
+      }),
+    );
+  });
+  check(
+    availableFonts.every(Boolean),
+    "all geometric and screenplay font families load in the network-isolated browser",
+  );
+  const scriptDownloads = page.locator(".tln-script__toolbar .script-downloads");
+  await scriptDownloads.locator("summary").tap();
+  const [print] = await Promise.all([
+    page.waitForEvent("popup"),
+    scriptDownloads.getByRole("menuitem", { name: /Print.*PDF/ }).tap(),
+  ]);
+  try {
+    await print.locator(".title-page h1").waitFor();
+    check(
+      (await print.locator(".title-page h1").textContent()) === "HIGH WATER",
+      "PDF preview still opens with the real project title",
+    );
+  } finally {
+    await print.close();
+  }
   await snap("05-script");
   const toggle = page.getByRole("button", { name: "Toggle theme" });
   const priorTheme = await page.locator(".tln-app").getAttribute("data-theme");

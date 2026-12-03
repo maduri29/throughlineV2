@@ -24,14 +24,14 @@ function MapInner() {
   const ws = useMapWorkspace();
 
   return (
-    <div className="tln-map" onDoubleClick={ws.onDoubleClick}>
+    <div className="tln-map">
       <MapToolbar
         filters={ws.filters}
         onToggleFilter={ws.toggleFilter}
         onAddNodeType={ws.addNodeOfType}
       />
 
-      <div className="tln-flow">
+      <div className="tln-flow" onDoubleClick={ws.onDoubleClick}>
         <ReactFlow
           nodes={ws.rfNodes}
           edges={ws.rfEdges}
