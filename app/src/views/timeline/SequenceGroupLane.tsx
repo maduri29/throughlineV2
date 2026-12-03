@@ -1,25 +1,22 @@
 import type React from "react";
-import type { GraphEdge, GraphNode } from "../../types";
-import { locationTitleFor } from "../../data/fountain";
+import type { GraphNode } from "../../types";
 import { SequenceSceneCard } from "./SequenceSceneCard";
 
 interface SequenceGroupLaneProps {
   group: GraphNode;
   groupIndex: number;
-  projectId: string;
   isShut: boolean;
   isUngrouped: boolean;
   isSingleGroup: boolean;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
   items: Array<{ scene: GraphNode; container: GraphNode | null }>;
-  sequence: Array<{ scene: GraphNode; container: GraphNode | null }>;
+  numbers: ReadonlyMap<string, number>;
   selectedId?: string;
   draggingId?: string | null;
   dropTargetId?: string | null;
   queryActive: boolean;
-  nodes: Record<string, GraphNode>;
-  edges: Record<string, GraphEdge>;
+  locations: ReadonlyMap<string, string | null>;
   onToggleCollapse: () => void;
   onMoveGroup: (direction: number) => void;
   onRenameGroup: (title: string) => void;
@@ -38,13 +35,12 @@ export function SequenceGroupLane({
   canMoveEarlier,
   canMoveLater,
   items,
-  sequence,
+  numbers,
   selectedId,
   draggingId,
   dropTargetId,
   queryActive,
-  nodes,
-  edges,
+  locations,
   onToggleCollapse,
   onMoveGroup,
   onRenameGroup,
@@ -114,8 +110,8 @@ export function SequenceGroupLane({
         <>
           <ol>
             {items.map(({ scene }) => {
-              const number = sequence.findIndex((item) => item.scene.id === scene.id) + 1;
-              const location = [locationTitleFor(scene.id, nodes, edges), scene.storyTime?.tod]
+              const number = numbers.get(scene.id) ?? 0;
+              const location = [locations.get(scene.id), scene.storyTime?.tod]
                 .filter(Boolean)
                 .join(" · ");
 

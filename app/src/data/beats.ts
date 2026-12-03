@@ -15,7 +15,8 @@ import type { Beat } from "../types";
 
 export type { Beat };
 
-const LINE = /^\s*-\s*\[( |x|X)\]\s*(.*)$/;
+// Four leading spaces are reserved for serialized note lines.
+const LINE = /^(?! {4})\s*-\s*\[( |x|X)\]\s*(.*)$/;
 
 /** `- [x] Name` with any following indented lines as the note. */
 export function parseBeats(text: string): Array<Omit<Beat, "id">> {
@@ -70,13 +71,15 @@ export function mergeBeats(
   parsed: Array<Omit<Beat, "id">>,
   newId: () => string,
 ): Beat[] {
-  const unclaimed = [...existing];
-  const claim = (name: string): Beat | undefined => {
-    const i = unclaimed.findIndex((b) => b.name === name);
-    return i === -1 ? undefined : unclaimed.splice(i, 1)[0];
-  };
+  const byName = new Map<string, { beats: Beat[]; next: number }>();
+  for (const beat of existing) {
+    const queue = byName.get(beat.name);
+    if (queue) queue.beats.push(beat);
+    else byName.set(beat.name, { beats: [beat], next: 0 });
+  }
   return parsed.map((p) => {
-    const prior = claim(p.name);
+    const queue = byName.get(p.name);
+    const prior = queue?.beats[queue.next++];
     return {
       id: prior?.id ?? newId(),
       name: p.name,

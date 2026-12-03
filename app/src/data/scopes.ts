@@ -161,59 +161,45 @@ export function groupByDay(scenes: GraphNode[]): DayBucket[] {
  * a story whose Timeline is still one big "unscheduled" pile.
  */
 export function autoScheduleDays(nodes: GraphNode[]): Array<{ id: string; day: number }> {
-  const scenes: GraphNode[] = [];
+  const unscheduled: string[] = [];
   const episodes: GraphNode[] = [];
-  const byId = new Map<string, GraphNode>();
+  const byParent = new Map<string, string[]>();
   let day = 1;
 
   for (const n of nodes) {
-    byId.set(n.id, n);
-    if (n.type === "scene") {
-      scenes.push(n);
-      const d = n.storyTime?.storyDay;
-      if (d != null) day = Math.max(day, d + 1);
-    } else if (n.type === "episode") {
+    if (n.type === "episode") {
       episodes.push(n);
-    }
-  }
-
-  const unscheduledScenesByParent = new Map<string, GraphNode[]>();
-  for (const s of scenes) {
-    if (s.parentId && s.storyTime?.storyDay == null) {
-      let list = unscheduledScenesByParent.get(s.parentId);
-      if (!list) {
-        list = [];
-        unscheduledScenesByParent.set(s.parentId, list);
+    } else if (n.type === "scene") {
+      const scheduledDay = n.storyTime?.storyDay;
+      if (scheduledDay != null) {
+        day = Math.max(day, scheduledDay + 1);
+      } else {
+        unscheduled.push(n.id);
+        if (n.parentId) {
+          const siblings = byParent.get(n.parentId);
+          if (siblings) siblings.push(n.id);
+          else byParent.set(n.parentId, [n.id]);
+        }
       }
-      list.push(s);
     }
   }
 
-  const queued = (parentId: string): GraphNode[] => {
-    const kidsList = unscheduledScenesByParent.get(parentId);
-    if (!kidsList || kidsList.length === 0) return [];
-    const kids = new Map<string, GraphNode>();
-    for (const s of kidsList) {
-      kids.set(s.id, s);
-    }
-    const parentNode = byId.get(parentId);
-    const ordered = (parentNode?.order ?? [])
-      .map((id) => kids.get(id))
-      .filter((s): s is GraphNode => Boolean(s));
-    for (const [, s] of kids) if (!ordered.includes(s)) ordered.push(s);
-    return ordered;
-  };
   const out: Array<{ id: string; day: number }> = [];
   const placed = new Set<string>();
+  const place = (id: string) => {
+    if (placed.has(id)) return;
+    placed.add(id);
+    out.push({ id, day: day++ });
+  };
   for (const ep of episodes) {
-    for (const s of queued(ep.id)) {
-      out.push({ id: s.id, day: day++ });
-      placed.add(s.id);
+    const siblings = byParent.get(ep.id);
+    if (!siblings) continue;
+    if (ep.order?.length) {
+      const ids = new Set(siblings);
+      for (const id of ep.order) if (ids.has(id)) place(id);
     }
+    for (const id of siblings) place(id);
   }
-  for (const s of scenes) {
-    if (s.storyTime?.storyDay != null || placed.has(s.id)) continue;
-    out.push({ id: s.id, day: day++ });
-  }
+  for (const id of unscheduled) place(id);
   return out;
 }

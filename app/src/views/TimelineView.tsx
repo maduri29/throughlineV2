@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { locationTitlesByScene, type SequenceItem } from "../data/fountain";
 import { useGraphStore } from "../store";
 import { SequenceGroupLane } from "./timeline/SequenceGroupLane";
 import { SequenceSceneEditor } from "./timeline/SequenceSceneEditor";
@@ -9,6 +11,29 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
   const ws = useSequenceWorkspace();
   const dnd = useSequenceDragAndDrop();
   const state = useGraphStore.getState();
+  const { sequence, groupFor, matching, nodes, edges } = ws;
+
+  const { numbers, groupCounts } = useMemo(() => {
+    const numbers = new Map<string, number>();
+    const groupCounts = new Map<string, number>();
+    sequence.forEach(({ scene, container }, index) => {
+      if (!numbers.has(scene.id)) numbers.set(scene.id, index + 1);
+      const group = groupFor(container);
+      groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
+    });
+    return { numbers, groupCounts };
+  }, [sequence, groupFor]);
+  const locations = useMemo(() => locationTitlesByScene(nodes, edges), [nodes, edges]);
+  const matchingByGroup = useMemo(() => {
+    const groups = new Map<string, SequenceItem[]>();
+    for (const item of matching) {
+      const id = groupFor(item.container);
+      const group = groups.get(id);
+      if (group) group.push(item);
+      else groups.set(id, [item]);
+    }
+    return groups;
+  }, [matching, groupFor]);
 
   if (!ws.project) return null;
 
@@ -96,9 +121,7 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
           .map((g) => (
             <button key={g.id} aria-pressed={ws.filter === g.id} onClick={() => ws.setFilter(g.id)}>
               {g.title}
-              <span>
-                {ws.sequence.filter((item) => ws.groupFor(item.container) === g.id).length}
-              </span>
+              <span>{groupCounts.get(g.id) ?? 0}</span>
             </button>
           ))}
       </nav>
@@ -134,9 +157,7 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
             {ws.visibleGroups
               .filter((g) => ws.filter === "all" || ws.filter === g.id)
               .map((group, groupIndex) => {
-                const items = ws.matching.filter(
-                  (item) => ws.groupFor(item.container) === group.id,
-                );
+                const items = matchingByGroup.get(group.id) ?? [];
                 if (ws.query && !items.length) return null;
                 const isShut = ws.collapsed.includes(group.id) && !ws.query;
 
@@ -145,20 +166,18 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
                     key={group.id}
                     group={group}
                     groupIndex={groupIndex}
-                    projectId={ws.project!.id}
                     isShut={isShut}
                     isUngrouped={group.id === ws.project!.id}
                     isSingleGroup={ws.groups.length === 1}
                     canMoveEarlier={ws.groups.indexOf(group) > 1}
                     canMoveLater={ws.groups.indexOf(group) < ws.groups.length - 1}
                     items={items}
-                    sequence={ws.sequence}
+                    numbers={numbers}
                     selectedId={ws.selected?.id}
                     draggingId={dnd.dragging}
                     dropTargetId={dnd.dropTarget}
                     queryActive={Boolean(ws.query)}
-                    nodes={ws.nodes}
-                    edges={ws.edges}
+                    locations={locations}
                     onToggleCollapse={() =>
                       ws.setCollapsed((v) =>
                         isShut ? v.filter((id) => id !== group.id) : [...v, group.id],
@@ -181,9 +200,7 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
 
         <SequenceSceneEditor
           selected={ws.selected}
-          sceneNumber={
-            ws.selected ? ws.sequence.findIndex((item) => item.scene.id === ws.selected!.id) + 1 : 0
-          }
+          sceneNumber={(ws.selected && numbers.get(ws.selected.id)) ?? 0}
           groups={ws.groups}
           projectId={ws.project.id}
           selectedGroup={ws.selectedGroup}

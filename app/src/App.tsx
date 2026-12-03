@@ -49,16 +49,27 @@ export default function App() {
 
   useAutoSync();
 
-  useGlobalShortcuts({
-    onSave: forceSave,
-    onTogglePalette: () => setPaletteOpen((o) => !o),
-    onUndo: undo,
-    onRedo: redo,
-  });
-
   const routeId = pathname.startsWith("/stories/")
     ? decodeURIComponent(pathname.slice("/stories/".length))
     : null;
+  const projectId = useGraphStore((s) => s.projectId);
+  const isBooting = status === "booting";
+  const storyMismatch = routeId !== null && routeId !== projectId;
+
+  useGlobalShortcuts({
+    onSave: () => {
+      if (!storyMismatch) return forceSave();
+    },
+    onTogglePalette: () => {
+      if (!storyMismatch) setPaletteOpen((o) => !o);
+    },
+    onUndo: () => {
+      if (!storyMismatch) undo();
+    },
+    onRedo: () => {
+      if (!storyMismatch) redo();
+    },
+  });
 
   const section: "stories" | "boneyard" | "research" | "story" = routeId
     ? "story"
@@ -76,10 +87,10 @@ export default function App() {
   }, [pathname, status, router]);
 
   useEffect(() => {
-    if (!routeId) return;
+    if (!routeId || isBooting) return;
     const s = useGraphStore.getState();
     if (s.projectId !== routeId) void s.switchProject(routeId);
-  }, [routeId]);
+  }, [routeId, isBooting]);
 
   const jumpTo = (id: string, type: string): void => {
     const pid = useGraphStore.getState().projectId;
@@ -106,7 +117,9 @@ export default function App() {
         status={status}
         bootError={bootError}
         toggleTheme={toggleTheme}
-        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenPalette={() => {
+          if (!storyMismatch) setPaletteOpen(true);
+        }}
       />
 
       {section === "boneyard" ? (
@@ -131,6 +144,32 @@ export default function App() {
         </Suspense>
       ) : level === "library" ? (
         <LibraryView onOpen={(id) => router.push(`/stories/${id}`)} />
+      ) : storyMismatch ? (
+        <div className="tln-workspace">
+          {status === "error" ? (
+            <div role="alert">
+              <p>Could not open this story. Your previous story was not closed.</p>
+              <button
+                className="tln-btn"
+                onClick={() => void useGraphStore.getState().switchProject(routeId)}
+              >
+                Try again
+              </button>
+              <button
+                className="tln-btn"
+                onClick={() =>
+                  router.replace(
+                    projectId ? `/stories/${encodeURIComponent(projectId)}` : "/stories",
+                  )
+                }
+              >
+                {projectId ? "Return to previous story" : "Back to stories"}
+              </button>
+            </div>
+          ) : (
+            <Loader kind="clap" label="Opening story…" />
+          )}
+        </div>
       ) : (
         <>
           <StoryBar
@@ -228,7 +267,7 @@ export default function App() {
         </>
       )}
 
-      {paletteOpen && (
+      {paletteOpen && !storyMismatch && (
         <Suspense fallback={null}>
           <Palette
             open={paletteOpen}
@@ -267,7 +306,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {diagnosticsOpen && (
+      {diagnosticsOpen && !storyMismatch && (
         <Suspense fallback={null}>
           <StoryDiagnosticsModal
             onClose={() => setDiagnosticsOpen(false)}

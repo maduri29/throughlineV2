@@ -1,6 +1,21 @@
 import { TODS } from "../../types";
 import type { GraphNode, Tod } from "../../types";
 
+const headingPrefix = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)(?:\s+(.*)$|$)/i;
+
+function splitTimeOfDay(heading: string): { location: string; tod: Tod | null } {
+  const dashIndex = heading.lastIndexOf(" - ");
+  if (dashIndex >= 0) {
+    const tail = heading
+      .slice(dashIndex + 3)
+      .trim()
+      .toUpperCase();
+    const tod = TODS.find((value) => value.toUpperCase() === tail);
+    if (tod) return { location: heading.slice(0, dashIndex).trim(), tod };
+  }
+  return { location: heading, tod: null };
+}
+
 export type ParsedSceneHeading = {
   title: string;
   intExt?: "INT." | "EXT." | "EST." | "INT./EXT.";
@@ -20,57 +35,38 @@ export function parseSceneHeading(raw: string, currentScene?: GraphNode): Parsed
   }
 
   // 1. Standard Fountain heading prefix
-  const prefixMatch = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s+(.*)$/i.exec(trimmed);
-  if (prefixMatch) {
+  const prefixMatch = headingPrefix.exec(trimmed);
+  if (prefixMatch?.[2] !== undefined) {
     const rawPrefix = (prefixMatch[1] ?? "INT").toUpperCase().replace(/\.$/, "");
     const intExt: "INT." | "EXT." | "EST." | "INT./EXT." =
       rawPrefix === "EXT"
         ? "EXT."
         : rawPrefix === "EST"
           ? "EST."
-          : rawPrefix === "I/E" || rawPrefix.startsWith("INT/EXT") || rawPrefix.startsWith("INT./EXT")
+          : rawPrefix === "I/E" ||
+              rawPrefix.startsWith("INT/EXT") ||
+              rawPrefix.startsWith("INT./EXT")
             ? "INT./EXT."
             : "INT.";
 
-    const rest = (prefixMatch[2] ?? "").trim();
-    const dashIndex = rest.lastIndexOf(" - ");
-    let location = rest;
-    let tod: Tod | null = currentScene?.storyTime?.tod ?? null;
-
-    if (dashIndex >= 0) {
-      const candidateTod = rest.slice(dashIndex + 3).trim().toUpperCase();
-      for (const t of TODS) {
-        if (t.toUpperCase() === candidateTod) {
-          tod = t;
-          location = rest.slice(0, dashIndex).trim();
-          break;
-        }
-      }
-    }
-
+    const { location, tod } = splitTimeOfDay(prefixMatch[2].trim());
     return {
       title: location || currentScene?.title || "Scene",
       intExt,
-      tod,
+      tod: tod ?? currentScene?.storyTime?.tod ?? null,
       location,
     };
   }
 
   // 2. No prefix, but ends with " - [TOD]"
-  const dashIndex = trimmed.lastIndexOf(" - ");
-  if (dashIndex >= 0) {
-    const candidateTod = trimmed.slice(dashIndex + 3).trim().toUpperCase();
-    for (const t of TODS) {
-      if (t.toUpperCase() === candidateTod) {
-        const location = trimmed.slice(0, dashIndex).trim();
-        return {
-          title: location || trimmed,
-          intExt: currentScene?.intExt ?? "INT.",
-          tod: t,
-          location,
-        };
-      }
-    }
+  const { location, tod } = splitTimeOfDay(trimmed);
+  if (tod) {
+    return {
+      title: location || trimmed,
+      intExt: currentScene?.intExt ?? "INT.",
+      tod,
+      location,
+    };
   }
 
   // 3. Freeform title or location name
@@ -90,7 +86,7 @@ export function applyPrefixToSlug(prev: string, prefix: "INT." | "EXT." | "INT./
   if (!trimmed) {
     return `${prefix} UNTITLED - DAY`;
   }
-  const prefixMatch = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s*(.*)$/i.exec(trimmed);
+  const prefixMatch = headingPrefix.exec(trimmed);
   if (prefixMatch) {
     const rest = (prefixMatch[2] ?? "").trim();
     return rest ? `${prefix} ${rest}` : `${prefix} UNTITLED - DAY`;
@@ -106,12 +102,8 @@ export function applyTodToSlug(prev: string, tod: string): string {
   if (!trimmed) {
     return `INT. UNTITLED - ${tod.toUpperCase()}`;
   }
-  const dashIndex = trimmed.lastIndexOf(" - ");
-  if (dashIndex >= 0) {
-    const base = trimmed.slice(0, dashIndex).trim();
-    return `${base} - ${tod.toUpperCase()}`;
-  }
-  return `${trimmed} - ${tod.toUpperCase()}`;
+  const { location } = splitTimeOfDay(trimmed);
+  return `${location} - ${tod.toUpperCase()}`;
 }
 
 /**

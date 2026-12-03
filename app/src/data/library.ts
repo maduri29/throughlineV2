@@ -108,179 +108,101 @@ function indexStoryGraph(nodes: GraphNode[], edges: GraphEdge[]): StoryGraphInde
   return { nodeMap, childrenByParent, ownerProject, edgesByNode };
 }
 
-/**
- * Concurrently summarize project story counts using an Effect-powered pipeline
- * with pre-indexed graph indices.
- */
+/** Walk one project in breadth-first order, structural children before edge neighbors. */
+function visitStory(
+  { nodeMap, childrenByParent, ownerProject, edgesByNode }: StoryGraphIndex,
+  projectId: string,
+  visit: (node: GraphNode) => void,
+): void {
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  const enqueue = (id: string) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      queue.push(id);
+    }
+  };
+  enqueue(projectId);
+
+  for (let head = 0; head < queue.length; head++) {
+    const curId = queue[head];
+    if (!curId) continue;
+    const node = nodeMap[curId];
+    if (node) visit(node);
+
+    for (const id of childrenByParent.get(curId) ?? []) enqueue(id);
+
+    const incident = edgesByNode.get(curId);
+    if (!node || !incident) continue;
+    const isContainer = CONTAINER_TYPES.has(node.type);
+    for (const edge of incident) {
+      const id = edge.from === curId ? edge.to : edge.from;
+      if (seen.has(id)) continue;
+      const owner = ownerProject.get(id);
+      if (owner !== undefined && owner !== projectId) continue;
+      const candidate = nodeMap[id];
+      if (!candidate) continue;
+      if (
+        (!CONTAINER_TYPES.has(candidate.type) && (node.type === "scene" || !isContainer)) ||
+        (edge.type === "flashback_of" &&
+          node.type === "scene" &&
+          candidate.type === "scene" &&
+          !candidate.parentId)
+      ) {
+        enqueue(id);
+      }
+    }
+  }
+}
+
+function projectResultsEffect<T>(
+  projects: GraphNode[],
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  collect: (index: StoryGraphIndex, projectId: string) => T,
+): Effect.Effect<Record<string, T>> {
+  return Effect.sync(() => indexStoryGraph(nodes, edges)).pipe(
+    Effect.flatMap((index) =>
+      Effect.all(
+        projects.map(({ id }) => Effect.sync(() => [id, collect(index, id)] as const)),
+        { concurrency: "unbounded" },
+      ),
+    ),
+    Effect.map((entries) => {
+      const result: Record<string, T> = {};
+      for (const [id, value] of entries) result[id] = value;
+      return result;
+    }),
+  );
+}
+
 export function summarizeStoriesEffect(
   projects: GraphNode[],
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): Effect.Effect<Record<string, StoryStats>> {
-  return Effect.sync(() => indexStoryGraph(nodes, edges)).pipe(
-    Effect.flatMap(({ nodeMap, childrenByParent, ownerProject, edgesByNode }) => {
-      const projectEffects = projects.map((project) =>
-        Effect.sync((): readonly [string, StoryStats] => {
-          let scenes = 0;
-          let characters = 0;
-          const keep = new Set<string>([project.id]);
-          const queue: string[] = [project.id];
-          let head = 0;
-
-          while (head < queue.length) {
-            const curId = queue[head++];
-            if (!curId) continue;
-            const node = nodeMap[curId];
-            if (node) {
-              if (node.type === "scene") scenes++;
-              else if (node.type === "character") characters++;
-            }
-
-            const kids = childrenByParent.get(curId);
-            if (kids) {
-              for (let i = 0; i < kids.length; i++) {
-                const kid = kids[i]!;
-                if (!keep.has(kid)) {
-                  keep.add(kid);
-                  queue.push(kid);
-                }
-              }
-            }
-
-            const incident = edgesByNode.get(curId);
-            if (incident && node) {
-              for (let i = 0; i < incident.length; i++) {
-                const e = incident[i]!;
-                const candId = e.from === curId ? e.to : e.from;
-                if (keep.has(candId)) continue;
-                const candOwner = ownerProject.get(candId);
-                if (candOwner !== undefined && candOwner !== project.id) continue;
-                const cand = nodeMap[candId];
-                if (!cand) continue;
-
-                if (node.type === "scene" && !CONTAINER_TYPES.has(cand.type)) {
-                  keep.add(candId);
-                  queue.push(candId);
-                } else if (
-                  e.type === "flashback_of" &&
-                  node.type === "scene" &&
-                  cand.type === "scene" &&
-                  !cand.parentId
-                ) {
-                  keep.add(candId);
-                  queue.push(candId);
-                } else if (!CONTAINER_TYPES.has(node.type) && !CONTAINER_TYPES.has(cand.type)) {
-                  keep.add(candId);
-                  queue.push(candId);
-                }
-              }
-            }
-          }
-
-          return [project.id, { scenes, characters }] as const;
-        }),
-      );
-
-      return Effect.all(projectEffects, { concurrency: "unbounded" }).pipe(
-        Effect.map((entries) => {
-          const result: Record<string, StoryStats> = {};
-          for (let i = 0; i < entries.length; i++) {
-            const entry = entries[i];
-            if (entry) {
-              result[entry[0]] = entry[1];
-            }
-          }
-          return result;
-        }),
-      );
-    }),
-  );
+  return projectResultsEffect(projects, nodes, edges, (index, id) => {
+    const stats = { scenes: 0, characters: 0 };
+    visitStory(index, id, (node) => {
+      if (node.type === "scene") stats.scenes++;
+      else if (node.type === "character") stats.characters++;
+    });
+    return stats;
+  });
 }
 
-/**
- * Concurrently extract all scoped scenes grouped by project ID.
- */
 export function scopedScenesByProjectEffect(
   projects: GraphNode[],
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): Effect.Effect<Record<string, GraphNode[]>> {
-  return Effect.sync(() => indexStoryGraph(nodes, edges)).pipe(
-    Effect.flatMap(({ nodeMap, childrenByParent, ownerProject, edgesByNode }) => {
-      const projectEffects = projects.map((project) =>
-        Effect.sync((): readonly [string, GraphNode[]] => {
-          const scenes: GraphNode[] = [];
-          const keep = new Set<string>([project.id]);
-          const queue: string[] = [project.id];
-          let head = 0;
-
-          while (head < queue.length) {
-            const curId = queue[head++];
-            if (!curId) continue;
-            const node = nodeMap[curId];
-            if (node && node.type === "scene") {
-              scenes.push(node);
-            }
-
-            const kids = childrenByParent.get(curId);
-            if (kids) {
-              for (let i = 0; i < kids.length; i++) {
-                const kid = kids[i]!;
-                if (!keep.has(kid)) {
-                  keep.add(kid);
-                  queue.push(kid);
-                }
-              }
-            }
-
-            const incident = edgesByNode.get(curId);
-            if (incident && node) {
-              for (let i = 0; i < incident.length; i++) {
-                const e = incident[i]!;
-                const candId = e.from === curId ? e.to : e.from;
-                if (keep.has(candId)) continue;
-                const candOwner = ownerProject.get(candId);
-                if (candOwner !== undefined && candOwner !== project.id) continue;
-                const cand = nodeMap[candId];
-                if (!cand) continue;
-
-                if (node.type === "scene" && !CONTAINER_TYPES.has(cand.type)) {
-                  keep.add(candId);
-                  queue.push(candId);
-                } else if (
-                  e.type === "flashback_of" &&
-                  node.type === "scene" &&
-                  cand.type === "scene" &&
-                  !cand.parentId
-                ) {
-                  keep.add(candId);
-                  queue.push(candId);
-                } else if (!CONTAINER_TYPES.has(node.type) && !CONTAINER_TYPES.has(cand.type)) {
-                  keep.add(candId);
-                  queue.push(candId);
-                }
-              }
-            }
-          }
-
-          return [project.id, scenes] as const;
-        }),
-      );
-
-      return Effect.all(projectEffects, { concurrency: "unbounded" }).pipe(
-        Effect.map((entries) => {
-          const result: Record<string, GraphNode[]> = {};
-          for (let i = 0; i < entries.length; i++) {
-            const entry = entries[i];
-            if (entry) {
-              result[entry[0]] = entry[1];
-            }
-          }
-          return result;
-        }),
-      );
-    }),
-  );
+  return projectResultsEffect(projects, nodes, edges, (index, id) => {
+    const scenes: GraphNode[] = [];
+    visitStory(index, id, (node) => {
+      if (node.type === "scene") scenes.push(node);
+    });
+    return scenes;
+  });
 }
 
 export function summarizeStories(

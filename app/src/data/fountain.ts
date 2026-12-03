@@ -13,16 +13,19 @@ export function slugFor(scene: GraphNode, locationTitle: string | null): string 
   return tod ? `${prefix} ${loc} - ${tod.toUpperCase()}` : `${prefix} ${loc}`;
 }
 
-export function locationTitleFor(
-  sceneId: string,
+/** Index the first location edge for each scene, preserving export order semantics. */
+export function locationTitlesByScene(
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
-): string | null {
+): Map<string, string | null> {
+  const result = new Map<string, string | null>();
   for (const id in edges) {
     const e = edges[id];
-    if (e && e.type === "takes_place_at" && e.from === sceneId) return nodes[e.to]?.title ?? null;
+    if (e?.type === "takes_place_at" && !result.has(e.from)) {
+      result.set(e.from, nodes[e.to]?.title ?? null);
+    }
   }
-  return null;
+  return result;
 }
 
 /** Fragment body template with bracketed craft hints; slug is NOT included (locked line). */
@@ -585,25 +588,23 @@ export function assembleExport(
   edges: Record<string, GraphEdge>,
 ): string {
   const parts: string[] = [titlePageBlock(project)];
+  const locations = locationTitlesByScene(nodes, edges);
+  const hasEpisodes = (project.order ?? []).some((id) => nodes[id]?.type === "episode");
   let currentContainerId: string | null | undefined;
   for (const item of scriptSequence(project, nodes, edges)) {
     const cid = item.container?.id ?? null;
     if (cid !== currentContainerId) {
       currentContainerId = cid;
-      if (item.container && containersAreEpisodes(project, nodes)) {
+      if (item.container && hasEpisodes) {
         parts.push(`# ${item.container.title}`);
       }
     }
     const body = item.scene.fountain?.trim()
       ? item.scene.fountain.trim()
       : skeletonBody(item.scene);
-    parts.push(`${slugFor(item.scene, locationTitleFor(item.scene.id, nodes, edges))}\n\n${body}`);
+    parts.push(`${slugFor(item.scene, locations.get(item.scene.id) ?? null)}\n\n${body}`);
   }
   return `${parts.join("\n\n")}\n`;
-}
-
-function containersAreEpisodes(project: GraphNode, nodes: Record<string, GraphNode>): boolean {
-  return (project.order ?? []).some((id) => nodes[id]?.type === "episode");
 }
 
 export function downloadFountain(

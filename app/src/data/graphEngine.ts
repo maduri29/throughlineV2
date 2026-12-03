@@ -136,6 +136,28 @@ export class MemoryGraphStorageAdapter implements GraphStorageAdapter {
 const HISTORY_CAP = 200;
 const FLUSH_MS = 800;
 
+type PendingRecord<T> = { record: T | undefined };
+type PendingHistory = { entries: HistoryEntry[]; redo: HistoryEntry[] };
+
+function acknowledge<T>(pending: Map<string, T>, written: Array<[string, T]>): void {
+  for (const [id, value] of written) if (pending.get(id) === value) pending.delete(id);
+}
+
+async function writeRecords<T>(
+  batch: Array<[string, PendingRecord<T>]>,
+  put: (records: T[]) => Promise<void>,
+  remove: (ids: string[]) => Promise<void>,
+): Promise<void> {
+  const records: T[] = [];
+  const deletions: string[] = [];
+  for (const [id, { record }] of batch) {
+    if (record === undefined) deletions.push(id);
+    else records.push(record);
+  }
+  if (records.length) await put(records);
+  if (deletions.length) await remove(deletions);
+}
+
 function cloneMaps(s: GraphEngineState, touchesNodes = true, touchesEdges = true): NodeMaps {
   return {
     nodes: touchesNodes ? { ...s.nodes } : s.nodes,
@@ -182,12 +204,11 @@ export class GraphEngine {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private deletingProject = false;
-  private dirtyNodes = new Set<string>();
-  private dirtyEdges = new Set<string>();
-  private deadNodes = new Set<string>();
-  private deadEdges = new Set<string>();
+  private pendingNodes = new Map<string, PendingRecord<GraphNode>>();
+  private pendingEdges = new Map<string, PendingRecord<GraphEdge>>();
+  private pendingHistory = new Map<string, PendingHistory>();
+  private flushing: Promise<void> | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
-  private historyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(storage: GraphStorageAdapter = defaultIdbStorageAdapter) {
     this.storage = storage;
@@ -227,53 +248,18 @@ export class GraphEngine {
     }
   }
 
-  private markDirty(ops: Op[]): void {
+  private queueSave(projectId: string | null, state: NodeMaps, ops: Op[]): void {
     const { nodeIds, edgeIds } = collectIds(ops);
-    for (const id of nodeIds) {
-      this.dirtyNodes.add(id);
-      this.deadNodes.delete(id);
+    // Queue the final value of each touched ID, including absence as deletion.
+    // Each queued object is also a generation token for that ID.
+    for (const id of nodeIds) this.pendingNodes.set(id, { record: state.nodes[id] });
+    for (const id of edgeIds) this.pendingEdges.set(id, { record: state.edges[id] });
+    if (projectId) {
+      this.pendingHistory.set(projectId, {
+        entries: this.undoStack.slice(),
+        redo: this.redoStack.slice(),
+      });
     }
-    for (const id of edgeIds) {
-      this.dirtyEdges.add(id);
-      this.deadEdges.delete(id);
-    }
-  }
-
-  public async flush(): Promise<void> {
-    if (this.state.status === "booting") return;
-    const hasWork =
-      this.dirtyNodes.size > 0 ||
-      this.dirtyEdges.size > 0 ||
-      this.deadNodes.size > 0 ||
-      this.deadEdges.size > 0;
-    if (!hasWork) return;
-
-    this.emit({ status: "saving" });
-    try {
-      const nodeRecs = [...this.dirtyNodes]
-        .map((id) => this.state.nodes[id])
-        .filter((n): n is GraphNode => Boolean(n));
-      const edgeRecs = [...this.dirtyEdges]
-        .map((id) => this.state.edges[id])
-        .filter((e): e is GraphEdge => Boolean(e));
-
-      await this.storage.putNodes(nodeRecs);
-      await this.storage.putEdges(edgeRecs);
-      await this.storage.deleteNodes([...this.deadNodes]);
-      await this.storage.deleteEdges([...this.deadEdges]);
-
-      this.dirtyNodes.clear();
-      this.dirtyEdges.clear();
-      this.deadNodes.clear();
-      this.deadEdges.clear();
-      this.emit({ status: "saved" });
-    } catch {
-      this.emit({ status: "error" });
-    }
-  }
-
-  private scheduleFlush(): void {
-    this.emit({ status: "dirty" });
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
@@ -281,30 +267,66 @@ export class GraphEngine {
     }, FLUSH_MS);
   }
 
-  private persistHistory(projectId: string | null): void {
-    if (!projectId) return;
-    if (this.historyTimer) clearTimeout(this.historyTimer);
-    this.historyTimer = setTimeout(() => {
-      this.historyTimer = null;
-      void this.storage.putHistory(projectId, this.undoStack.slice(), this.redoStack.slice());
-    }, 400);
+  private hasPending(): boolean {
+    return this.pendingNodes.size + this.pendingEdges.size + this.pendingHistory.size > 0;
   }
 
-  private async loadHistory(projectId: string): Promise<void> {
-    this.undoStack = [];
-    this.redoStack = [];
+  public flush(): Promise<void> {
+    if (this.flushing) return this.flushing;
+    if (this.state.status === "booting" || !this.hasPending()) return Promise.resolve();
+    // Install the shared promise before emitting or doing I/O: subscribers,
+    // autosave and explicit saves may all call flush while it is in flight.
+    this.flushing = Promise.resolve()
+      .then(async () => {
+        while (this.hasPending()) {
+          const nodes = [...this.pendingNodes];
+          const edges = [...this.pendingEdges];
+          const history = [...this.pendingHistory];
+          this.emit({ status: "saving" });
+          await writeRecords(
+            nodes,
+            (rows) => this.storage.putNodes(rows),
+            (ids) => this.storage.deleteNodes(ids),
+          );
+          await writeRecords(
+            edges,
+            (rows) => this.storage.putEdges(rows),
+            (ids) => this.storage.deleteEdges(ids),
+          );
+          for (const [projectId, { entries, redo }] of history) {
+            await this.storage.putHistory(projectId, entries, redo);
+          }
+          // Never acknowledge a newer edit enqueued during any of those awaits.
+          acknowledge(this.pendingNodes, nodes);
+          acknowledge(this.pendingEdges, edges);
+          acknowledge(this.pendingHistory, history);
+        }
+        this.emit({ status: "saved" });
+      })
+      .catch(() => this.emit({ status: "error" }))
+      .finally(() => {
+        this.flushing = null;
+      });
+    return this.flushing;
+  }
+
+  private async readHistory(projectId: string): Promise<PendingHistory> {
     try {
       const mine = await this.storage.getHistory(projectId);
       if (mine) {
-        this.undoStack = mine.entries.slice(-HISTORY_CAP);
-        this.redoStack = mine.redo.slice(-HISTORY_CAP);
+        return {
+          entries: mine.entries.slice(-HISTORY_CAP),
+          redo: mine.redo.slice(-HISTORY_CAP),
+        };
       }
     } catch {
       /* corrupt history tail is discarded per ADR-0003 */
     }
+    return { entries: [], redo: [] };
   }
 
   public commit(label: string, forward: Op[]): void {
+    if (this.deletingProject) return;
     const inverse = invertBatch(forward);
     const current = this.state;
     const { touchesNodes, touchesEdges } = opsTouch(forward);
@@ -314,9 +336,7 @@ export class GraphEngine {
     this.undoStack.push({ at: Date.now(), label, forward, inverse });
     if (this.undoStack.length > HISTORY_CAP) this.undoStack.shift();
     this.redoStack = [];
-    this.markDirty(forward);
-    this.persistHistory(current.projectId);
-    this.scheduleFlush();
+    this.queueSave(current.projectId, m, forward);
 
     const touchesProject =
       touchesNodes &&
@@ -332,6 +352,7 @@ export class GraphEngine {
       : current.projects;
 
     this.emit({
+      status: "dirty",
       nodes: m.nodes,
       edges: m.edges,
       projects: nextProjects,
@@ -359,8 +380,10 @@ export class GraphEngine {
 
       if (project) {
         await this.storage.setMeta("lastProjectId", project.id);
-        await this.loadHistory(project.id);
       }
+      const history = project ? await this.readHistory(project.id) : { entries: [], redo: [] };
+      this.undoStack = history.entries;
+      this.redoStack = history.redo;
 
       const scoped = project
         ? scopeToProject(allNodes, allEdges, project.id)
@@ -393,6 +416,7 @@ export class GraphEngine {
   public async switchProject(id: string): Promise<void> {
     if (this.state.projectId === id) return;
     await this.forceSave();
+    if (this.getState().status === "error") return;
     try {
       const [nodesArr, edgesArr] = await Promise.all([
         this.storage.getAllNodes(),
@@ -404,7 +428,9 @@ export class GraphEngine {
       for (const e of edgesArr) allEdges[e.id] = e;
       const scoped = scopeToProject(allNodes, allEdges, id);
       await this.storage.setMeta("lastProjectId", id);
-      await this.loadHistory(id);
+      const history = await this.readHistory(id);
+      this.undoStack = history.entries;
+      this.redoStack = history.redo;
       this.emit({
         nodes: scoped.nodes,
         edges: scoped.edges,
@@ -521,12 +547,25 @@ export class GraphEngine {
     const { project, nodes, edges } = parsed.envelope;
     const newProjectId = uuidv7();
     const remap = new Map<string, string>([[project.id, newProjectId]]);
-    for (const n of nodes) remap.set(n.id, uuidv7());
+    const sceneIds = new Set<string>();
+    for (const n of nodes) {
+      remap.set(n.id, uuidv7());
+      if (n.type === "scene") sceneIds.add(n.id);
+    }
+    const copyBeats = (beats: GraphNode["beats"]): GraphNode["beats"] =>
+      beats?.map((beat) => {
+        // A copied beat follows its copied scene. Preserve historical links
+        // whose destination was not part of the export.
+        const sceneId = beat.sceneId && sceneIds.has(beat.sceneId) ? remap.get(beat.sceneId) : null;
+        return sceneId ? { ...beat, sceneId } : beat;
+      });
 
     const container: GraphNode = { ...project, id: newProjectId };
+    if (project.beats) container.beats = copyBeats(project.beats);
     const rebuilt: GraphNode[] = [container];
     for (const n of nodes) {
       const copy: GraphNode = { ...n, id: remap.get(n.id) as string };
+      if (n.beats) copy.beats = copyBeats(n.beats);
       if (n.parentId) copy.parentId = remap.get(n.parentId) ?? newProjectId;
       if (n.order)
         copy.order = n.order.map((id) => remap.get(id)).filter((x): x is string => Boolean(x));
@@ -878,6 +917,7 @@ export class GraphEngine {
   }
 
   public undo(): void {
+    if (this.deletingProject) return;
     const entry = this.undoStack[this.undoStack.length - 1];
     if (!entry) return;
     this.undoStack.pop();
@@ -886,10 +926,7 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.inverse);
     this.redoStack.push(entry);
-    this.markDirty(entry.forward);
-    this.markDirty(entry.inverse);
-    this.persistHistory(current.projectId);
-    this.scheduleFlush();
+    this.queueSave(current.projectId, m, entry.inverse);
 
     const touchesProject =
       touchesNodes &&
@@ -901,6 +938,7 @@ export class GraphEngine {
       });
 
     this.emit({
+      status: "dirty",
       nodes: m.nodes,
       edges: m.edges,
       projects: touchesProject
@@ -912,6 +950,7 @@ export class GraphEngine {
   }
 
   public redo(): void {
+    if (this.deletingProject) return;
     const entry = this.redoStack[this.redoStack.length - 1];
     if (!entry) return;
     this.redoStack.pop();
@@ -920,9 +959,7 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.forward);
     this.undoStack.push(entry);
-    this.markDirty(entry.forward);
-    this.persistHistory(current.projectId);
-    this.scheduleFlush();
+    this.queueSave(current.projectId, m, entry.forward);
 
     const touchesProject =
       touchesNodes &&
@@ -934,6 +971,7 @@ export class GraphEngine {
       });
 
     this.emit({
+      status: "dirty",
       nodes: m.nodes,
       edges: m.edges,
       projects: touchesProject

@@ -241,3 +241,25 @@ describe("kebab filename generation", () => {
     expect(kebab("---///!@#$%^&*()")).toBe("untitled");
   });
 });
+
+test("export honors the first location edge, including a missing first destination", () => {
+  const project: GraphNode = { id: "p", title: "One story", type: "project" };
+  const nodes: Record<string, GraphNode> = {
+    p: project,
+    s1: { id: "s1", title: "First", type: "scene", parentId: "p" },
+    s2: { id: "s2", title: "Second", type: "scene", parentId: "p" },
+    a: { id: "a", title: "Windowsill", type: "location" },
+    b: { id: "b", title: "Subway", type: "location" },
+  };
+  const edges: Record<string, GraphEdge> = {
+    e0: { id: "e0", type: "takes_place_at", from: "s1", to: "missing" },
+    e1: { id: "e1", type: "takes_place_at", from: "s1", to: "a" },
+    e2: { id: "e2", type: "takes_place_at", from: "s2", to: "b" },
+    e3: { id: "e3", type: "takes_place_at", from: "s2", to: "a" },
+  };
+  expect(
+    assembleExport(project, nodes, edges)
+      .split("\n")
+      .filter((line) => line.startsWith("INT.")),
+  ).toEqual(["INT. UNTITLED", "INT. SUBWAY"]);
+});
