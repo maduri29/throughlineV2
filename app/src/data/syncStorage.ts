@@ -1,10 +1,72 @@
 import type { GraphEdge, GraphNode } from "../types";
-import { dbDelete, dbGet, dbGetAll, dbPut, metaGet, metaSet } from "./idb";
+import { dbDelete, dbGet, dbGetAll, dbPut, dbTransaction, metaGet, metaSet } from "./idb";
 import type { Revision } from "./boneyard/types";
-import type { CloudConflict, CloudRecord } from "./sync-protocol";
+import { recordKey, sameContent, type CloudConflict, type CloudRecord } from "./sync-protocol";
 
 const BASELINE_KEY = "cloud-baseline-v2";
 const CONFLICT_KEY = "cloud-conflicts-v2";
+
+type RemoteGraph = {
+  records: CloudRecord[];
+  sentNodes: GraphNode[];
+  sentEdges: GraphEdge[];
+};
+
+type AppliedGraph = {
+  pulledNodes: GraphNode[];
+  pulledEdges: GraphEdge[];
+  deleted: boolean;
+  conflicts: CloudConflict[];
+};
+
+function planPull(
+  { records, sentNodes, sentEdges }: RemoteGraph,
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  baseline: CloudRecord[],
+  priorConflicts: CloudConflict[],
+) {
+  const index = (ns: GraphNode[], es: GraphEdge[]) =>
+    new Map<string, GraphNode | GraphEdge>([
+      ...ns.map((node) => [`nodes:${node.id}`, node] as const),
+      ...es.map((edge) => [`edges:${edge.id}`, edge] as const),
+    ]);
+  const sent = index(sentNodes, sentEdges);
+  const live = index(nodes, edges);
+  const nextBaseline = new Map(baseline.map((record) => [recordKey(record), record]));
+  const unresolved = new Map(priorConflicts.map((record) => [recordKey(record), record]));
+  const changes: CloudRecord[] = [];
+  const result: AppliedGraph = { pulledNodes: [], pulledEdges: [], deleted: false, conflicts: [] };
+
+  for (const record of records) {
+    const key = recordKey(record);
+    if (
+      Math.max(nextBaseline.get(key)?.version ?? 0, unresolved.get(key)?.version ?? 0) >
+      record.version
+    ) {
+      continue;
+    }
+    unresolved.delete(key);
+    const before = sent.get(key) ?? null;
+    const current = live.get(key) ?? null;
+    const localChanged = !sameContent(before, current);
+    const matchesCloud = sameContent(current, record.data);
+    if (localChanged && !sameContent(before, record.data)) {
+      unresolved.set(key, { ...record, local: current });
+      continue;
+    }
+    nextBaseline.set(key, record);
+    if (localChanged || matchesCloud) continue;
+
+    changes.push(record);
+    if (record.data === null) result.deleted = true;
+    else if (record.kind === "nodes") result.pulledNodes.push(record.data as GraphNode);
+    else result.pulledEdges.push(record.data as GraphEdge);
+  }
+
+  result.conflicts = [...unresolved.values()];
+  return { changes, baseline: [...nextBaseline.values()], result };
+}
 
 /**
  * Storage seam (Feathers/Ousterhout) decoupling cloud-sync reconciliation
@@ -16,6 +78,7 @@ export interface SyncStorageAdapter {
   getConflicts(): Promise<CloudConflict[]>;
   setConflicts(conflicts: CloudConflict[]): Promise<void>;
   saveBackup(key: string, data: unknown): Promise<void>;
+  applyCloudGraph(graph: RemoteGraph): Promise<AppliedGraph>;
   getNodes(): Promise<GraphNode[]>;
   getEdges(): Promise<GraphEdge[]>;
   getNodeOrEdge(kind: "nodes" | "edges", id: string): Promise<GraphNode | GraphEdge | null>;
@@ -46,6 +109,55 @@ class IdbSyncStorageAdapter implements SyncStorageAdapter {
 
   async saveBackup(key: string, data: unknown): Promise<void> {
     await metaSet(key, data);
+  }
+
+  async applyCloudGraph(graph: RemoteGraph): Promise<AppliedGraph> {
+    let result: AppliedGraph | undefined;
+    let planningError: unknown;
+    try {
+      // A readwrite transaction excludes graph writes by this or another tab
+      // between the comparison and the puts/deletes.
+      await dbTransaction(["nodes", "edges", "meta"], (tx) => {
+        const meta = tx.objectStore("meta");
+        const nodes = tx.objectStore("nodes").getAll();
+        const edges = tx.objectStore("edges").getAll();
+        const baseline = meta.get(BASELINE_KEY);
+        const conflicts = meta.get(CONFLICT_KEY);
+        let remaining = 4;
+        const applyOnceReady = () => {
+          if (--remaining > 0) return;
+          try {
+            const plan = planPull(
+              graph,
+              nodes.result,
+              edges.result,
+              baseline.result?.value ?? [],
+              conflicts.result?.value ?? [],
+            );
+            for (const record of plan.changes) {
+              const store = tx.objectStore(record.kind);
+              if (record.data === null) store.delete(record.id);
+              else store.put(record.data);
+            }
+            meta.put({ key: BASELINE_KEY, value: plan.baseline });
+            meta.put({ key: CONFLICT_KEY, value: plan.result.conflicts });
+            result = plan.result;
+          } catch (error) {
+            planningError = error;
+            tx.abort();
+          }
+        };
+        nodes.onsuccess =
+          edges.onsuccess =
+          baseline.onsuccess =
+          conflicts.onsuccess =
+            applyOnceReady;
+      });
+    } catch (error) {
+      throw planningError ?? error;
+    }
+    if (!result) throw new Error("Cloud changes were not applied.");
+    return result;
   }
 
   async getNodes(): Promise<GraphNode[]> {
@@ -137,6 +249,29 @@ export class MemorySyncStorageAdapter implements SyncStorageAdapter {
 
   async saveBackup(key: string, data: unknown): Promise<void> {
     this.backups.set(key, data);
+  }
+
+  async applyCloudGraph(graph: RemoteGraph): Promise<AppliedGraph> {
+    const plan = planPull(
+      graph,
+      [...this.nodes.values()],
+      [...this.edges.values()],
+      this.baseline,
+      this.conflicts,
+    );
+    for (const record of plan.changes) {
+      if (record.kind === "nodes") {
+        if (record.data === null) this.nodes.delete(record.id);
+        else this.nodes.set(record.id, record.data as GraphNode);
+      } else if (record.data === null) {
+        this.edges.delete(record.id);
+      } else {
+        this.edges.set(record.id, record.data as GraphEdge);
+      }
+    }
+    this.baseline = plan.baseline;
+    this.conflicts = plan.result.conflicts;
+    return plan.result;
   }
 
   async getNodes(): Promise<GraphNode[]> {

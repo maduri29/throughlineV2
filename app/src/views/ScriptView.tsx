@@ -133,9 +133,7 @@ export default function ScriptView() {
 
       // Check if a location with this title already exists in the graph
       const existingLoc = Object.values(store.nodes).find(
-        (n) =>
-          n.type === "location" &&
-          n.title.trim().toLowerCase() === cleanLoc.toLowerCase(),
+        (n) => n.type === "location" && n.title.trim().toLowerCase() === cleanLoc.toLowerCase(),
       );
 
       if (existingLoc) {

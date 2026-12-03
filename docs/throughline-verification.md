@@ -116,10 +116,10 @@ its own project, not read from whichever stack is active when a timer fires.
 | Pending deletion         | A previously stored node and its edges could reappear after delete → save → fresh boot: dirty tracking saw absent values, but did not add them to the deletion sets.                                                                               | Verify in a fresh engine using the same adapter, including delete, undo, redo and moved-scene edges.                                                          |
 | Mid-save edit            | An older flush captured title “one”; a second edit to “two” arrived while the first storage write awaited. Clearing all dirty IDs at completion could lose “two”.                                                                                  | Gate a storage write deterministically, edit after the gate is entered, then save and reload.                                                                 |
 | Project history          | A delayed history callback captured project A's ID, then read the engine's mutable undo/redo stacks after switching to B.                                                                                                                          | Switch before the debounce; each project must reload only its own history. A failed save must not silently discard pending edits when switching.              |
-| Scope domain (open)      | A project B structurally parented by project A, with scene S under B, causes A to keep B and S. Calling scope on an absent root P with child S and edge P→S can leave a dangling edge.                                                             | Reject or normalize malformed hierarchy and missing roots before relying on the ownership corollary.                                                          |
-| Import IDs (open)        | An envelope can repeat a source ID, including the project ID; the remap table overwrites that mapping. Multiple non-root records with the same source ID are assigned the same new ID.                                                             | `app/src/data/envelope.ts` and `graphEngine.ts::importProject`; require IDs to be globally unique within the envelope.                                        |
+| Scope domain (raw maps)  | A project B structurally parented by project A, with scene S under B, causes A to keep B and S. Calling scope on an absent root P with child S and edge P→S can leave a dangling edge.                                                             | Reject or normalize malformed hierarchy and missing roots before relying on the ownership corollary.                                                          |
+| Import IDs (fixed)       | An envelope can repeat a source ID, including the project ID; the remap table overwrites that mapping. Multiple non-root records with the same source ID are assigned the same new ID.                                                             | `app/src/data/envelope.ts` and `graphEngine.ts::importProject`; pass 2 rejects repeated IDs within either namespace before remapping.                         |
 | Import reference (fixed) | A reference beat's `sceneId: "s"` remained "s" after import, while the imported scene was assigned a fresh ID.                                                                                                                                     | Import now remaps beat scene links; `graphImport.property.test.ts` checks 16 generated graph sizes. This does not establish a full export/import isomorphism. |
-| Day domain (open)        | `readStoryTime` admits any JS number; JSON numeric syntax `1e309` parses to Infinity. With a dated scene at MAX_SAFE_INTEGER, successors lack sufficient integer headroom.                                                                         | Validate finite safe day ranges and enough remaining capacity; no strict-increase proof applies outside that domain.                                          |
+| Day domain (partial)     | `readStoryTime` admits any JS number; JSON numeric syntax `1e309` parses to Infinity. With a dated scene at MAX_SAFE_INTEGER, successors lack sufficient integer headroom.                                                                         | Pass 2 rejects overflow at import; remaining scheduler headroom is still a precondition.                                                                      |
 
 ## Historical regression coverage
 
@@ -148,3 +148,108 @@ beat property files passed 3 tests with 1,400 assertions.
 | `a26860c0`, `3245de2e`, `274221d5` heading/title, touch, location sync                               | Pure heading property checks do not exercise the editor or location graph UI; browser input/commit matrix remains separate.                                                                                                                                                                                                                                                                   |
 | `35f5515c`, `59b4dd6b`, `55a88aec`, `e56da415` responsive scene rail, sheets and research grid       | `verify-mobile` and `verify-ui` provide some examples; generated viewport/input and render-invariant coverage remains open.                                                                                                                                                                                                                                                                   |
 | Research beat identity and linking `5a05c1b`, `393b1e3`; browser recovery `de1ff74`                  | At baseline, note `- [x] check camera` became a second completed beat. The grammar now reserves four leading ASCII spaces for notes. `beatProperties.test.ts` checks note round trips and compares the new linear FIFO merge against 512 legacy-matching fixtures. Duplicate names still cannot identify which identical row a user deleted; browser UUID fallback coverage remains separate. |
+
+## Pass 2: verification beyond the initial branch
+
+Pass 2 starts at `4d42b3b`. The results below strengthen specified
+boundaries, not arbitrary direct callers or already stored graphs outside
+those boundaries.
+
+### Import validation
+
+The import parser rejects duplicate IDs within either namespace (including
+a repeated root ID), a second project or parented root, parent-pointer cycles,
+and non-finite story days or magnitudes above `Number.MAX_SAFE_INTEGER`.
+Negative and fractional finite days remain valid. Compatibility is preserved
+for dropped edges with absent endpoints and reattachment of unknown parents.
+
+The cycle check consumes each parent pointer once; if a walk stops at one
+of its own visited nodes, it has witnessed a cycle. Otherwise it reached
+an absent pointer or an already cleared walk that was checked earlier;
+neither can close a new cycle. This yields linear pointer work. Duplicate
+checks make the source-to-fresh-ID mapping well-defined, separately from
+edge IDs. Direct calls to scope with malformed roots remain outside its
+contract. Bounded import days do not by themselves reserve enough headroom
+for scheduling near the largest safe day. The import worker reproduced
+five baseline failures; the Mac's focused envelope/import suites passed
+17 tests and 634 assertions.
+
+### UI bounds and hot paths
+
+- On Mac Edge, `verify-script-regressions.ts` passed 35 browser checks.
+  At baseline the Scenes rail measured about 461 px even at 320 and
+  390 px; document-scroll checks alone missed the clipped content. The
+  checks now measure visible rail, editor, navigation and controls at
+  320/390/768 px, with heading edits at 320 and side-by-side panels at 1100. They exercise scene selection, preview, jump, typography and
+  downloads. The episode filter strip deliberately scrolls internally.
+  This is not a device, browser, or research-grid compatibility proof.
+- Boneyard collection membership is an existential predicate: an idea
+  belongs iff at least one active row for that collection names it. The
+  set contains exactly those names; filtering the original idea sequence
+  preserves output order. The cold membership stage moves from worst-case
+  O(ideas × memberships) to O(ideas + memberships) with amortized
+  constant-time set operations; cache reuse assumes immutable input
+  references. The generated differential check covered 100 fixtures × five collections (500 comparisons).
+- Local synthetic Mac benchmarks, not end-to-end timings: Boneyard
+  membership was 0.182 → 0.006 ms at 120 ideas/240 memberships and
+  135.007 → 0.317 ms cold at 5,000/20,000 (roughly 28.5× and 426×
+  from unrounded measurements). The import parser ran 9.9× faster at
+  120 scenes and 14.1× at 5,000 on its generated valid inputs, with
+  deep equality against baseline output. Use
+  `bun --cwd app benchmark-throughline.ts 35f5515c` for the Boneyard
+  benchmark harness; results depend on input shape, caches and hardware.
+- The Characters collector consolidated duplicate handling while retaining
+  first-insertion order via ordered sets, with focused insertion-order
+  tests. This is a local simplification, not evidence that half the
+  codebase can be removed safely.
+
+### Local/cloud sync and IndexedDB recovery
+
+For one record, let S be its value in the sent graph, L its current local
+value at the transactional comparison, and R the incoming remote value
+(null denotes absence). Equality is protocol content equality.
+
+- Skip a response record with a version older than the stored baseline.
+- If L = S, applying R cannot erase a distinct local content change.
+- If L ≠ S and R = L, both sides already agree and the baseline can advance.
+- If L ≠ S and R = S, preserve L and advance the baseline to R; the next
+  delta still sees L ≠ R.
+- If S, L and R differ pairwise, preserve L and the prior baseline and
+  record the conflict with both L and R.
+
+`syncStorage.ts::applyCloudGraph` compares and writes graph, baseline
+and conflicts in one read/write transaction. Commit is the local
+linearization point: a competing overlapping IndexedDB transaction
+cannot change L between its comparison and update. A failed local-save
+checkpoint blocks the next phase, but cannot undo a remote request already
+accepted. `GraphEngine.reloadScoped` checkpoints before reading and
+discards a read if a local edit generation changed or pending edits
+appeared. That prevents a stale read from replacing newer live edits; it
+does not promise termination under unending edits. An edit still only in
+memory at the transactional cut is not guaranteed to be reported as a
+conflict in that response: the baseline may advance to R, so a later
+push of the preserved local edit can overwrite R without prior
+both-version conflict evidence. This reasoning
+assumes correct record identities and versions, consistent account scope,
+a coherent sent snapshot, and no uncontrolled external/local-memory
+writers. It proves neither replica convergence nor cross-account isolation,
+and does not make cloud graph and Boneyard sync one transaction.
+
+IndexedDB recovery keeps a shared fallback promise, rejects a blocked open
+and closes any connection arriving after rejection, and retries a stale
+handle only before entering a transaction callback. The callback thus
+cannot be replayed by that retry. These are checked under controlled
+open/transaction schedules, not every real browser engine or upgrade
+scenario. All three IndexedDB cases failed on the baseline and now pass
+(16 assertions). A one-off disposable Mac Edge cross-check also confirmed
+blocked-upgrade recovery and a closed late handle, single-callback recovery
+from a closed cached handle with data retained, and one shared fallback
+for concurrent readers of a higher-version database. The durable tests
+remain the controlled schedules, not the one-off browser run.
+
+On Mac, the focused `sync.test.ts`, `graphPersistence.property.test.ts`
+and `idb.regression.test.ts` run passed 20 tests and 463 assertions.
+The suites include old-response version rejection, edits during a pull or
+reload, save-failure checkpoints, deletion isolation, blocked-open late
+success, concurrent fallback and stale-handle retry. These checks use
+controlled adapters or IndexedDB events rather than production accounts.

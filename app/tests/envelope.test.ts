@@ -173,3 +173,96 @@ test("backup envelope kebab filename preserves Telugu and international titles",
   expect(kebab("Project Inception 2026")).toBe("project-inception-2026");
   expect(kebab("   ")).toBe("untitled");
 });
+
+describe("envelope graph integrity", () => {
+  const project: GraphNode = { id: "p", type: "project", title: "Story" };
+  const scene = (id: string, parentId = project.id): GraphNode => ({
+    id,
+    type: "scene",
+    title: id,
+    parentId,
+  });
+  const edge = (id: string, from: string, to: string): GraphEdge => ({
+    id,
+    from,
+    to,
+    type: "precedes",
+  });
+  const parse = (nodes: GraphNode[], edges: GraphEdge[] = [], root = project) =>
+    parseEnvelope(JSON.stringify({ schemaVersion: 1, project: root, nodes, edges }));
+  const reject = (result: ReturnType<typeof parseEnvelope>, message: string) => {
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain(message);
+  };
+
+  test("rejects duplicate node identities, including collision with the project root", () => {
+    for (let i = 0; i < 32; i++) {
+      const nodes = Array.from({ length: i + 1 }, (_, j) => scene(`s${j}`));
+      reject(parse([...nodes, scene(`s${i}`)]), "duplicate node id");
+      reject(parse([...nodes, scene(project.id)]), "duplicate node id");
+    }
+  });
+
+  test("rejects duplicate edge identities before dropping dangling edges", () => {
+    const nodes = [scene("a"), scene("b")];
+    reject(parse(nodes, [edge("same", "a", "b"), edge("same", "b", "a")]), "duplicate edge id");
+    reject(
+      parse(nodes, [edge("same", "a", "b"), edge("same", "b", "missing")]),
+      "duplicate edge id",
+    );
+  });
+
+  test("requires exactly one top-level project", () => {
+    reject(parse([{ ...project, id: "second", parentId: project.id }]), "another project");
+    reject(parse([{ ...project, id: "second" }]), "another project");
+    reject(parse([], [], { ...project, parentId: "external" }), "top-level");
+  });
+
+  test("rejects parent cycles but preserves portable legacy graph links", () => {
+    for (let length = 1; length <= 32; length++) {
+      const nodes = Array.from({ length }, (_, i) => scene(`s${i}`, `s${(i + 1) % length}`));
+      reject(parse([scene("leaf", "s0"), ...nodes]), "parent cycle");
+    }
+    // Missing parents attach to the new project at the import boundary; missing
+    // edge endpoints are ignored. An edge cycle isn't a structural parent cycle.
+    const nodes = [scene("a", "b"), scene("b", "external"), scene("loose", "")];
+    const edges = [edge("a", "a", "b"), edge("b", "b", "a")];
+    const result = parse(nodes, [...edges, edge("lost", "a", "external")]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.envelope.nodes).toEqual(nodes);
+    expect(result.envelope.edges).toEqual(edges);
+  });
+
+  test("rejects out-of-range numeric days but preserves historical negative and fractional days", () => {
+    const node = {
+      ...scene("a"),
+      storyTime: { storyDay: 7, tod: null, eraLabel: null },
+    };
+    for (const day of [Number.MAX_SAFE_INTEGER + 1, -Number.MAX_SAFE_INTEGER - 1, 1e30]) {
+      reject(parse([{ ...node, storyTime: { ...node.storyTime, storyDay: day } }]), "storyDay");
+    }
+    const raw = JSON.stringify({ schemaVersion: 1, project, nodes: [node], edges: [] });
+    reject(parseEnvelope(raw.replace('"storyDay":7', '"storyDay":1e309')), "storyDay");
+
+    for (const day of [-100, -2.5, 0, 0.5, 42, null]) {
+      const result = parse([{ ...node, storyTime: { ...node.storyTime, storyDay: day } }]);
+      if (!result.ok) throw new Error(result.error);
+      expect(result.envelope.nodes[0]?.storyTime?.storyDay).toBe(day);
+    }
+  });
+
+  test("round-trips generated acyclic chains even when parents appear after children", () => {
+    for (let length = 1; length <= 32; length++) {
+      const nodes = Array.from({ length }, (_, i) => scene(`s${i}`, i ? `s${i - 1}` : project.id));
+      nodes.reverse();
+      const edges = nodes.slice(1).map((node, i) => edge(node.id, node.id, nodes[i]!.id));
+      // Node and edge IDs are from distinct stores and may coincide.
+      const sorted = Object.fromEntries(nodes.map((node) => [node.id, node]));
+      const connections = Object.fromEntries(edges.map((link) => [link.id, link]));
+      const result = parseEnvelope(envelopeToJson(buildEnvelope(project, sorted, connections)));
+      if (!result.ok) throw new Error(result.error);
+      expect(result.envelope.nodes).toEqual(nodes);
+      expect(result.envelope.edges).toEqual(edges);
+    }
+  });
+});

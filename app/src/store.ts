@@ -216,14 +216,23 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
     syncNow: async () => {
       if (graphEngine.isDeletingProject() || get().syncStatus === "syncing") return;
       set({ syncStatus: "syncing", syncMessage: null });
-      const res = await executeSync(() => graphEngine.forceSave());
-      if (res.deleted || res.pulledNodes.length > 0 || res.pulledEdges.length > 0) {
-        await graphEngine.reloadScoped();
+      try {
+        const res = await executeSync(() => graphEngine.saveForSync());
+        const pulled = res.deleted || res.pulledNodes.length > 0 || res.pulledEdges.length > 0;
+        if (pulled && !(await graphEngine.reloadScoped())) {
+          set({
+            syncStatus: "error",
+            syncMessage: "Could not save recent edits. They are still open; retry saving.",
+          });
+          return;
+        }
+        set({ syncStatus: res.ok ? "synced" : "error", syncMessage: res.message });
+      } catch {
+        set({
+          syncStatus: "error",
+          syncMessage: "Could not reload the synced story. Local edits were not replaced.",
+        });
       }
-      set({
-        syncStatus: res.ok ? "synced" : "error",
-        syncMessage: res.message,
-      });
     },
   };
 });

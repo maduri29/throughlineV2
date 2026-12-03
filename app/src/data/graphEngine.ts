@@ -208,6 +208,7 @@ export class GraphEngine {
   private pendingEdges = new Map<string, PendingRecord<GraphEdge>>();
   private pendingHistory = new Map<string, PendingHistory>();
   private flushing: Promise<void> | null = null;
+  private editGeneration = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(storage: GraphStorageAdapter = defaultIdbStorageAdapter) {
@@ -249,6 +250,7 @@ export class GraphEngine {
   }
 
   private queueSave(projectId: string | null, state: NodeMaps, ops: Op[]): void {
+    ++this.editGeneration;
     const { nodeIds, edgeIds } = collectIds(ops);
     // Queue the final value of each touched ID, including absence as deletion.
     // Each queued object is also a generation token for that ID.
@@ -489,29 +491,45 @@ export class GraphEngine {
     }
   }
 
-  public async reloadScoped(): Promise<void> {
-    const [nodesArr, edgesArr] = await Promise.all([
-      this.storage.getAllNodes(),
-      this.storage.getAllEdges(),
-    ]);
-    const allNodes: Record<string, GraphNode> = {};
-    for (const n of nodesArr) allNodes[n.id] = n;
-    const allEdges: Record<string, GraphEdge> = {};
-    for (const e of edgesArr) allEdges[e.id] = e;
+  public async saveForSync(): Promise<boolean> {
+    await this.forceSave();
+    return this.state.status === "saved" && !this.hasPending();
+  }
 
-    const projects = Object.values(allNodes).filter((n) => n.type === "project");
-    const seeds = Object.values(allNodes).filter((n) => n.type === "seed" && !n.parentId);
-    const curProjectId = this.state.projectId;
-    const scoped = curProjectId
-      ? scopeToProject(allNodes, allEdges, curProjectId)
-      : { nodes: {}, edges: {} };
+  public async reloadScoped(): Promise<boolean> {
+    for (;;) {
+      if (!(await this.saveForSync())) return false;
+      const snapshot = this.editGeneration;
+      const [nodesArr, edgesArr] = await Promise.all([
+        this.storage.getAllNodes(),
+        this.storage.getAllEdges(),
+      ]);
+      // Uncommitted edits, or edits flushed while these reads were in flight,
+      // are not guaranteed to be in the snapshot. Re-read after they are saved.
+      if (snapshot !== this.editGeneration || this.hasPending()) continue;
 
-    this.emit({
-      nodes: scoped.nodes,
-      edges: scoped.edges,
-      projects,
-      seeds,
-    });
+      const allNodes: Record<string, GraphNode> = {};
+      for (const n of nodesArr) allNodes[n.id] = n;
+      const allEdges: Record<string, GraphEdge> = {};
+      for (const e of edgesArr) allEdges[e.id] = e;
+
+      const projects = Object.values(allNodes).filter((n) => n.type === "project");
+      const seeds = Object.values(allNodes).filter((n) => n.type === "seed" && !n.parentId);
+      const references = Object.values(allNodes).filter((n) => n.type === "reference");
+      const curProjectId = this.state.projectId;
+      const scoped = curProjectId
+        ? scopeToProject(allNodes, allEdges, curProjectId)
+        : { nodes: {}, edges: {} };
+
+      this.emit({
+        nodes: scoped.nodes,
+        edges: scoped.edges,
+        projects,
+        seeds,
+        references,
+      });
+      return true;
+    }
   }
 
   public async createProject(title: string): Promise<string> {

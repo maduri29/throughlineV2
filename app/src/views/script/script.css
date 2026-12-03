@@ -1324,6 +1324,9 @@
     .tln-script {
       flex-direction: column;
       height: 100%;
+      /* This is a flex item of the workspace lens. Long episode names
+         and toolbar labels must not establish the width of the mobile lens. */
+      min-width: 0;
     }
 
     .tln-script__mobile-nav {
@@ -1567,6 +1570,31 @@
 
     .tln-script__toolbar-bar {
       gap: 6px;
+    }
+
+    .tln-script__scene-nav {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .tln-script__scene-picker-wrap,
+    .tln-script__scene-picker-ep,
+    .tln-script__picker-search input {
+      min-width: 0;
+    }
+
+    .tln-script__scene-picker-btn {
+      max-width: 100%;
+    }
+
+    .tln-script__scene-picker-num,
+    .tln-script__scene-picker-caret {
+      flex-shrink: 0;
+    }
+
+    .tln-script__scene-picker-popover {
+      /* Starts after the previous-scene button; leave room to its right. */
+      max-width: calc(100vw - 56px);
     }
 
     .tln-script__heading-slot {

@@ -76,7 +76,9 @@ describe("scriptHeading parser", () => {
 
   test("applies prefix preset reliably without breaking existing location and time", () => {
     expect(applyPrefixToSlug("INT. COFFEE SHOP - DAY", "EXT.")).toBe("EXT. COFFEE SHOP - DAY");
-    expect(applyPrefixToSlug("EXT. ROOFTOP - NIGHT", "INT./EXT.")).toBe("INT./EXT. ROOFTOP - NIGHT");
+    expect(applyPrefixToSlug("EXT. ROOFTOP - NIGHT", "INT./EXT.")).toBe(
+      "INT./EXT. ROOFTOP - NIGHT",
+    );
     expect(applyPrefixToSlug("COFFEE SHOP", "INT.")).toBe("INT. COFFEE SHOP");
   });
 

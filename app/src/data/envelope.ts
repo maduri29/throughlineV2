@@ -9,7 +9,6 @@
 // Import validates rather than trusts. A hand-edited or half-written file that
 // merges silently would corrupt the graph in ways undo cannot reach, so every
 // record is checked and anything unrecognised is rejected with a reason.
-import { Effect } from "effect";
 import {
   EDGE_TYPES,
   NODE_TYPES,
@@ -126,7 +125,15 @@ function readNode(v: unknown, where: string): GraphNode | string {
     node.pos = { x: pos["x"], y: pos["y"] };
   }
   const st = readStoryTime(v["storyTime"]);
-  if (st) node.storyTime = st;
+  if (st) {
+    const day = st.storyDay;
+    // Preserve finite legacy fractions and flashback days. Some valid JSON
+    // numbers overflow JavaScript's range (for example, 1e309).
+    if (day !== null && (!Number.isFinite(day) || Math.abs(day) > Number.MAX_SAFE_INTEGER)) {
+      return `${where}.storyTime.storyDay: outside the supported numeric range`;
+    }
+    node.storyTime = st;
+  }
 
   // Attachment METADATA only — the bytes live in the IndexedDB `files` store and
   // deliberately do not travel (data/files.ts). Importing keeps the record so the
@@ -200,101 +207,87 @@ function readEdge(v: unknown, where: string): GraphEdge | string {
   return edge;
 }
 
-class EnvelopeError extends Error {
-  readonly _tag = "EnvelopeError";
-}
+const invalid = (error: string): ImportResult => ({ ok: false, error });
 
-/**
- * Parse and validate envelope with Effect.
- * Returns an Effect that fails with EnvelopeError or succeeds with validated Envelope.
- */
-function parseEnvelopeEffect(text: string): Effect.Effect<Envelope, EnvelopeError> {
-  return Effect.gen(function* () {
-    const raw = yield* Effect.try({
-      try: () => JSON.parse(text),
-      catch: () => new EnvelopeError("Not valid JSON."),
-    });
+/** Parse a single-project backup. Historically missing edge endpoints are
+ * ignored; external parent IDs are kept for the importer to reattach. */
+export function parseEnvelope(text: string): ImportResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return invalid("Not valid JSON.");
+  }
+  if (!isRecord(raw)) return invalid("Top level is not an object.");
 
-    if (!isRecord(raw)) {
-      return yield* Effect.fail(new EnvelopeError("Top level is not an object."));
-    }
-
-    const version = raw["schemaVersion"];
-    if (typeof version !== "number") {
-      return yield* Effect.fail(new EnvelopeError("Missing schemaVersion."));
-    }
-    if (version > ENVELOPE_VERSION) {
-      return yield* Effect.fail(
-        new EnvelopeError(
-          `File is schemaVersion ${version}; this build understands up to ${ENVELOPE_VERSION}.`,
-        ),
-      );
-    }
-
-    const projectRaw = readNode(raw["project"], "project");
-    if (typeof projectRaw === "string") {
-      return yield* Effect.fail(new EnvelopeError(projectRaw));
-    }
-    if (projectRaw.type !== "project") {
-      return yield* Effect.fail(new EnvelopeError("project is not a project node."));
-    }
-
-    const nodesRaw = raw["nodes"];
-    const edgesRaw = raw["edges"];
-    if (!Array.isArray(nodesRaw)) {
-      return yield* Effect.fail(new EnvelopeError("nodes is not an array."));
-    }
-    if (!Array.isArray(edgesRaw)) {
-      return yield* Effect.fail(new EnvelopeError("edges is not an array."));
-    }
-
-    const nodes = yield* Effect.all(
-      nodesRaw.map((n, i) => {
-        const parsed = readNode(n, `nodes[${i}]`);
-        return typeof parsed === "string"
-          ? Effect.fail(new EnvelopeError(parsed))
-          : Effect.succeed(parsed);
-      }),
-      { concurrency: "unbounded" },
+  const version = raw["schemaVersion"];
+  if (typeof version !== "number") return invalid("Missing schemaVersion.");
+  if (version > ENVELOPE_VERSION) {
+    return invalid(
+      `File is schemaVersion ${version}; this build understands up to ${ENVELOPE_VERSION}.`,
     );
+  }
 
-    const known = new Set<string>([projectRaw.id, ...nodes.map((n) => n.id)]);
-    const rawEdges = yield* Effect.all(
-      edgesRaw.map((e, i) => {
-        const parsed = readEdge(e, `edges[${i}]`);
-        return typeof parsed === "string"
-          ? Effect.fail(new EnvelopeError(parsed))
-          : Effect.succeed(parsed);
-      }),
-      { concurrency: "unbounded" },
-    );
-    const edges = rawEdges.filter((parsed) => known.has(parsed.from) && known.has(parsed.to));
+  const project = readNode(raw["project"], "project");
+  if (typeof project === "string") return invalid(project);
+  if (project.type !== "project") return invalid("project is not a project node.");
+  if (project.parentId) return invalid("project must be a top-level node with no parent.");
 
-    const exportedAt = raw["exportedAt"];
-    const envelope: Envelope = {
+  const nodesRaw = raw["nodes"];
+  const edgesRaw = raw["edges"];
+  if (!Array.isArray(nodesRaw)) return invalid("nodes is not an array.");
+  if (!Array.isArray(edgesRaw)) return invalid("edges is not an array.");
+
+  const nodes: GraphNode[] = [];
+  const known = new Set([project.id]);
+  const parents = new Map<string, string>();
+  for (const [i, value] of nodesRaw.entries()) {
+    const where = `nodes[${i}]`;
+    const node = readNode(value, where);
+    if (typeof node === "string") return invalid(node);
+    if (known.has(node.id)) return invalid(`${where}: duplicate node id "${node.id}".`);
+    if (node.type === "project")
+      return invalid(`${where}: found another project in a story backup.`);
+    known.add(node.id);
+    if (node.parentId) parents.set(node.id, node.parentId);
+    nodes.push(node);
+  }
+
+  // Consume each parent pointer once. Reaching a node from this walk means
+  // a cycle; reaching a prior completed walk or an absent parent is safe.
+  for (const start of parents.keys()) {
+    const path = new Set<string>();
+    let current = start;
+    for (let parent = parents.get(current); parent; parent = parents.get(current)) {
+      path.add(current);
+      parents.delete(current);
+      current = parent;
+    }
+    if (path.has(current)) return invalid(`nodes: parent cycle involving node "${current}".`);
+  }
+
+  const edges: GraphEdge[] = [];
+  const edgeIds = new Set<string>();
+  for (const [i, value] of edgesRaw.entries()) {
+    const where = `edges[${i}]`;
+    const edge = readEdge(value, where);
+    if (typeof edge === "string") return invalid(edge);
+    if (edgeIds.has(edge.id)) return invalid(`${where}: duplicate edge id "${edge.id}".`);
+    edgeIds.add(edge.id);
+    if (known.has(edge.from) && known.has(edge.to)) edges.push(edge);
+  }
+
+  const exportedAt = raw["exportedAt"];
+  return {
+    ok: true,
+    envelope: {
       schemaVersion: version,
       exportedAt: typeof exportedAt === "string" ? exportedAt : new Date().toISOString(),
-      project: projectRaw,
+      project,
       nodes,
       edges,
-    };
-
-    return envelope;
-  });
-}
-
-/**
- * Parse and validate. Edges pointing at nodes the file does not contain are
- * dropped, not imported: a dangling edge renders as a connection to nowhere and
- * would be harder to find later than it is to discard now.
- */
-export function parseEnvelope(text: string): ImportResult {
-  return Effect.runSync(
-    parseEnvelopeEffect(text).pipe(
-      Effect.map((envelope): ImportResult => ({ ok: true, envelope })),
-      Effect.catchAll((err) => Effect.succeed<ImportResult>({ ok: false, error: err.message })),
-    ),
-  );
+    },
+  };
 }
 
 /* -------------------------------- download -------------------------------- */

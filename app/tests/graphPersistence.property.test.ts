@@ -179,6 +179,36 @@ describe("graph persistence properties", () => {
     expect(storage.nodes.has("b")).toBe(true);
   });
 
+  test("reloading pulled records cannot roll back a local edit made during the read", async () => {
+    const read = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    class ReloadStorage extends MemoryGraphStorageAdapter {
+      block = false;
+
+      override async getAllNodes() {
+        const snapshot = await super.getAllNodes();
+        if (this.block) {
+          this.block = false;
+          read.resolve();
+          await release.promise;
+        }
+        return snapshot;
+      }
+    }
+    const storage = new ReloadStorage();
+    const engine = await open(storage);
+    await storage.putNodes([scene("pulled", "a")]);
+    storage.block = true;
+    const reloading = engine.reloadScoped();
+    await read.promise;
+    engine.patchNode("s", { title: "edited during reload" });
+    release.resolve();
+    await reloading;
+    expect(engine.getState().nodes["s"]?.title).toBe("edited during reload");
+    expect(engine.getState().nodes["pulled"]).toBeDefined();
+    await engine.forceSave();
+  });
+
   test("failed save prevents switching away from unsaved edits", async () => {
     const storage = new GatedStorage();
     const engine = await open(storage);

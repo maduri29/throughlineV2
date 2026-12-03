@@ -205,3 +205,10 @@
     max-height: calc(100dvh - 32px);
   }
 }
+
+@media (max-width: 360px) {
+  .tln-lens-tab {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+}

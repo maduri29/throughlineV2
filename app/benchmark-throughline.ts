@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildEnvelope, envelopeToJson, parseEnvelope } from "./src/data/envelope";
 import { assembleExport } from "./src/data/fountain";
 import { autoScheduleDays } from "./src/data/scopes";
 import type { GraphEdge, GraphNode } from "./src/types";
+import type { Membership } from "./src/data/boneyard/types";
+import { activeCollectionMembers } from "./src/views/boneyard/useBoneyardSearch";
 
 // Run: bun --cwd app benchmark-throughline.ts [baseline ref, defaults to origin/main]
 const ref = process.argv[2] ?? "origin/main";
@@ -26,6 +29,10 @@ try {
   const { assembleExport: baselineExport } = await baseline<{
     assembleExport: typeof assembleExport;
   }>("fountain");
+
+  const { parseEnvelope: baselineImport } = await baseline<{
+    parseEnvelope: typeof parseEnvelope;
+  }>("envelope");
 
   function time(before: () => unknown, after: () => unknown, n: number) {
     const a: number[] = [];
@@ -118,6 +125,56 @@ try {
     assert.equal(before(), after(), "Fountain exports must be byte-for-byte identical");
     console.log(
       `Fountain export, ${count} scenes / ${Object.keys(edges).length} edges: ${time(before, after, samples)}`,
+    );
+  }
+  for (const [count, groups, samples] of [
+    [120, 4, 21],
+    [5000, 20, 7],
+  ] as const) {
+    const { project, nodes, edges } = fixtures(count, groups);
+    const text = envelopeToJson(buildEnvelope(project, nodes, edges));
+    const before = () => baselineImport(text);
+    const after = () => parseEnvelope(text);
+    const old = before();
+    const next = after();
+    assert(old.ok && next.ok, "both parsers must accept this valid backup");
+    assert.deepEqual(old, next, "valid imports must be identical");
+    console.log(
+      `Backup parser, ${count} scenes / ${Object.keys(edges).length} edges: ${time(before, after, samples)}`,
+    );
+  }
+
+  for (const [ideaCount, membershipCount, samples] of [
+    [120, 240, 21],
+    [5000, 20000, 7],
+  ] as const) {
+    const ideas = Array.from({ length: ideaCount }, (_, i) => {
+      return { id: `idea-${i}` };
+    });
+    const collectionId = "selected";
+    const memberships: Membership[] = Array.from({ length: membershipCount }, (_, i) => ({
+      id: `membership-${i}`,
+      ideaId: ideas[i % ideaCount]!.id,
+      collectionId: i % 3 ? "other" : collectionId,
+      deleted: i % 7 === 0,
+    }));
+    const before = () =>
+      ideas.filter((idea) =>
+        memberships.some(
+          (m) => !m.deleted && m.ideaId === idea.id && m.collectionId === collectionId,
+        ),
+      );
+    const filterWith = (members: ReadonlySet<string>) =>
+      ideas.filter((idea) => members.has(idea.id));
+    const warmMembers = activeCollectionMembers(memberships, collectionId);
+    const cold = () => filterWith(activeCollectionMembers(memberships, collectionId));
+    const warm = () => filterWith(warmMembers);
+    assert.deepEqual(before(), cold(), "Boneyard collection results must match in order");
+    console.log(
+      `Boneyard collection, ${ideaCount} ideas / ${membershipCount} memberships (cold): ${time(before, cold, samples)}`,
+    );
+    console.log(
+      `Boneyard collection, ${ideaCount} ideas / ${membershipCount} memberships (cached): ${time(before, warm, samples)}`,
     );
   }
 } finally {

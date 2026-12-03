@@ -84,6 +84,23 @@ describe("characterDetails", () => {
     expect(details.get("b")?.relations).toEqual([{ otherId: "a", label: "rival" }]);
   });
 
+  test("deduplicates targets without changing appearance order or first labeled relation", () => {
+    const g = graph();
+    const extra = [
+      E("t2", "takes_place_at", "s2", "second"),
+      E("t3", "takes_place_at", "fb", "first"),
+      E("t4", "takes_place_at", "s2", "first"),
+      E("m2", "embodies", "a", "other"),
+      E("m3", "embodies", "a", "th"),
+      E("r3", "relates_to", "b", "a", "later label"),
+    ];
+    for (const edge of extra) g.edges[edge.id] = edge;
+    const d = characterDetails(g.nodes["p1"]!, g.nodes, g.edges).get("a")!;
+    expect(d.locationIds).toEqual(["first", "loc", "second"]);
+    expect(d.themeIds).toEqual(["th", "other"]);
+    expect(d.relations).toEqual([{ otherId: "b", label: "rival" }]);
+  });
+
   test("edge-less characters yield empty detail", () => {
     const d = details.get("c");
     expect(d?.sceneIds).toEqual([]);

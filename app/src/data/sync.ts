@@ -5,13 +5,7 @@ import { accountStorageKey, getWorkspaceAccount } from "./account";
 import { authenticatedFetch } from "../lib/auth-client";
 import { getSyncStorage, type SyncStorageAdapter } from "./syncStorage";
 
-import {
-  changedRecords,
-  recordKey,
-  sameContent,
-  type CloudRecord,
-  type CloudConflict,
-} from "./sync-protocol";
+import { changedRecords, recordKey, type CloudRecord, type CloudConflict } from "./sync-protocol";
 
 function getSyncConflictsEffect(
   storage: SyncStorageAdapter = getSyncStorage(),
@@ -128,8 +122,9 @@ export type SyncResult = {
 };
 
 function executeSyncEffect(
-  beforeApply?: () => Promise<void>,
+  saveLocal?: () => Promise<boolean>,
   storage: SyncStorageAdapter = getSyncStorage(),
+  fetchSync = authenticatedFetch,
 ): Effect.Effect<SyncResult, never> {
   return Effect.gen(function* () {
     const syncKey = getSyncKey();
@@ -141,6 +136,14 @@ function executeSyncEffect(
         pulledEdges: [],
       };
     }
+
+    const couldNotSave: SyncResult = {
+      ok: false,
+      message: "Could not save recent edits. Retry saving before syncing.",
+      pulledNodes: [],
+      pulledEdges: [],
+    };
+    if (saveLocal && !(yield* Effect.tryPromise(saveLocal))) return couldNotSave;
 
     const [localNodes, localEdges, baseline] = yield* Effect.all(
       [
@@ -155,7 +158,7 @@ function executeSyncEffect(
     const retrySchedule = Schedule.exponential(100).pipe(Schedule.intersect(Schedule.recurs(2)));
 
     const res = yield* Effect.tryPromise(() =>
-      authenticatedFetch("/api/sync", {
+      fetchSync("/api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ protocol: 2, changes }),
@@ -185,81 +188,21 @@ function executeSyncEffect(
       };
     }
 
-    const sent = new Map<string, GraphNode | GraphEdge>([
-      ...localNodes.map((n) => [`nodes:${n.id}`, n] as const),
-      ...localEdges.map((e) => [`edges:${e.id}`, e] as const),
-    ]);
+    if (saveLocal && !(yield* Effect.tryPromise(saveLocal))) return couldNotSave;
 
-    if (beforeApply) {
-      yield* Effect.tryPromise(() => beforeApply());
-    }
-
-    const [liveNodes, liveEdges] = yield* Effect.all(
-      [Effect.tryPromise(() => storage.getNodes()), Effect.tryPromise(() => storage.getEdges())],
-      { concurrency: "unbounded" },
-    );
-
-    const live = new Map<string, GraphNode | GraphEdge>([
-      ...liveNodes.map((n) => [`nodes:${n.id}`, n] as const),
-      ...liveEdges.map((e) => [`edges:${e.id}`, e] as const),
-    ]);
-
-    const pulledNodes: GraphNode[] = [];
-    const pulledEdges: GraphEdge[] = [];
-    let deleted = false;
-    const conflicts: CloudConflict[] = [];
-    const nextBaseline = new Map(baseline.map((r) => [recordKey(r), r]));
-
-    const nodesToPut: GraphNode[] = [];
-    const edgesToPut: GraphEdge[] = [];
-    const nodesToDelete: string[] = [];
-    const edgesToDelete: string[] = [];
-
-    for (const record of data.records) {
-      const key = recordKey(record);
-      const before = sent.get(key) ?? null;
-      const current = live.get(key) ?? null;
-      // Preserve edits made while the network request was in flight.
-      if (!sameContent(before, current) && !sameContent(before, record.data)) {
-        conflicts.push({ ...record, local: current });
-        continue;
-      }
-      nextBaseline.set(key, record);
-      if (!sameContent(before, current) || sameContent(current, record.data)) continue;
-
-      if (record.data === null) {
-        if (record.kind === "nodes") nodesToDelete.push(record.id);
-        else edgesToDelete.push(record.id);
-        deleted = true;
-      } else {
-        if (record.kind === "nodes") {
-          const node = record.data as GraphNode;
-          nodesToPut.push(node);
-          pulledNodes.push(node);
-        } else {
-          const edge = record.data as GraphEdge;
-          edgesToPut.push(edge);
-          pulledEdges.push(edge);
-        }
-      }
-    }
-
-    yield* Effect.all(
-      [
-        Effect.tryPromise(() => storage.putNodes(nodesToPut)),
-        Effect.tryPromise(() => storage.putEdges(edgesToPut)),
-        Effect.tryPromise(() => storage.deleteNodes(nodesToDelete)),
-        Effect.tryPromise(() => storage.deleteEdges(edgesToDelete)),
-        Effect.tryPromise(() => storage.setBaseline([...nextBaseline.values()])),
-        Effect.tryPromise(() => storage.setConflicts(conflicts)),
-      ],
-      { concurrency: "unbounded" },
+    const records = data.records;
+    const { pulledNodes, pulledEdges, deleted, conflicts } = yield* Effect.tryPromise(() =>
+      storage.applyCloudGraph({
+        records,
+        sentNodes: localNodes,
+        sentEdges: localEdges,
+      }),
     );
 
     const boneyardSyncEffect = Effect.gen(function* () {
       const revisions = yield* Effect.tryPromise(() => storage.getBoneyardRevisions());
       const ideaResponse = yield* Effect.tryPromise(() =>
-        authenticatedFetch("/api/boneyard-sync", {
+        fetchSync("/api/boneyard-sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ syncKey, revisions }),
@@ -323,8 +266,9 @@ function executeSyncEffect(
 }
 
 export async function executeSync(
-  beforeApply?: () => Promise<void>,
+  saveLocal?: () => Promise<boolean>,
   storage: SyncStorageAdapter = getSyncStorage(),
+  fetchSync = authenticatedFetch,
 ): Promise<SyncResult> {
-  return Effect.runPromise(executeSyncEffect(beforeApply, storage));
+  return Effect.runPromise(executeSyncEffect(saveLocal, storage, fetchSync));
 }

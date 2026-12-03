@@ -147,7 +147,8 @@ export default function ScriptSequenceRail({
   ) => {
     e.stopPropagation();
     if (epIdx >= groupItems.length - 1 || !onMoveScene) return;
-    const beforeId = epIdx + 2 < groupItems.length ? groupItems[epIdx + 2]?.item.scene.id : undefined;
+    const beforeId =
+      epIdx + 2 < groupItems.length ? groupItems[epIdx + 2]?.item.scene.id : undefined;
     onMoveScene(sceneId, containerId, beforeId);
   };
 
@@ -187,7 +188,9 @@ export default function ScriptSequenceRail({
           <button
             type="button"
             className="tln-script__rail-add-top"
-            onClick={() => onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)}
+            onClick={() =>
+              onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
+            }
             title="Add a new scene"
             aria-label="Add a new scene"
           >
@@ -349,13 +352,15 @@ export default function ScriptSequenceRail({
                               <span className="tln-script__item-slug-preview">{itemSlug}</span>
                             </div>
 
-                            <span className="tln-script__ttl">
-                              {sc.title || "Untitled Scene"}
-                            </span>
+                            <span className="tln-script__ttl">{sc.title || "Untitled Scene"}</span>
                           </button>
 
                           {/* Quick item actions (reorder & delete) */}
-                          <div className="tln-script__item-actions" role="toolbar" aria-label="Scene actions">
+                          <div
+                            className="tln-script__item-actions"
+                            role="toolbar"
+                            aria-label="Scene actions"
+                          >
                             {onMoveScene && group.items.length > 1 && (
                               <>
                                 <button
@@ -412,7 +417,9 @@ export default function ScriptSequenceRail({
         <button
           type="button"
           className="tln-script__add-btn"
-          onClick={() => onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)}
+          onClick={() =>
+            onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
+          }
           title="Add a new scene"
         >
           <Plus size={14} aria-hidden="true" />

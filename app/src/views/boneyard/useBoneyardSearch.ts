@@ -1,10 +1,22 @@
 import { useMemo, useState } from "react";
 import type { Idea, Membership, Thought } from "../../data/boneyard/types";
 
-export interface UseBoneyardSearchOptions {
+interface UseBoneyardSearchOptions {
   ideas: Idea[];
   thoughts: Thought[];
   memberships: Membership[];
+}
+
+/** Membership is existential: duplicate active rows still admit an idea once. */
+export function activeCollectionMembers(
+  memberships: readonly Membership[],
+  collectionId: string,
+): Set<string> {
+  const ideaIds = new Set<string>();
+  for (const m of memberships) {
+    if (!m.deleted && m.collectionId === collectionId) ideaIds.add(m.ideaId);
+  }
+  return ideaIds;
 }
 
 export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardSearchOptions) {
@@ -45,6 +57,11 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
     [ideas, thoughtsByIdea],
   );
 
+  const selectedMembers = useMemo(
+    () => (collectionId ? activeCollectionMembers(memberships, collectionId) : null),
+    [collectionId, memberships],
+  );
+
   const matches = useMemo(() => {
     return ideas.filter((idea) => {
       if (
@@ -54,17 +71,10 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
       ) {
         return false;
       }
-      if (
-        collectionId &&
-        !memberships.some(
-          (m) => !m.deleted && m.ideaId === idea.id && m.collectionId === collectionId,
-        )
-      ) {
-        return false;
-      }
+      if (selectedMembers && !selectedMembers.has(idea.id)) return false;
       return !term || !!searchIndex.get(idea.id)?.includes(term);
     });
-  }, [ideas, filter, collectionId, memberships, term, searchIndex]);
+  }, [ideas, filter, selectedMembers, term, searchIndex]);
 
   return {
     query,
@@ -77,7 +87,6 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
     setVisibleLimit,
     term,
     thoughtsByIdea,
-    searchIndex,
     matches,
   };
 }

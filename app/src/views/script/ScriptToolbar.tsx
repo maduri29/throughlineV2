@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Pencil, Search, Upload, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import ScriptDownloads from "../ScriptDownloads";
 import { useGraphStore } from "../../store";
 import ScriptTypographyMenu from "./ScriptTypographyMenu";
@@ -94,7 +103,9 @@ export default function ScriptToolbar({
   const currentContainer = currentItem?.container;
   const prevScene = currentIndex > 0 ? sequence[currentIndex - 1]?.scene : undefined;
   const nextScene =
-    currentIndex >= 0 && currentIndex < totalScenes - 1 ? sequence[currentIndex + 1]?.scene : undefined;
+    currentIndex >= 0 && currentIndex < totalScenes - 1
+      ? sequence[currentIndex + 1]?.scene
+      : undefined;
 
   const onImportFile = async (file: File) => {
     const raw = await file.text();
@@ -213,11 +224,19 @@ export default function ScriptToolbar({
               {currentContainer && (
                 <span className="tln-script__scene-picker-ep">{currentContainer.title}</span>
               )}
-              <ChevronDown size={12} className="tln-script__scene-picker-caret" aria-hidden="true" />
+              <ChevronDown
+                size={12}
+                className="tln-script__scene-picker-caret"
+                aria-hidden="true"
+              />
             </button>
 
             {pickerOpen && (
-              <div className="tln-script__scene-picker-popover" role="dialog" aria-label="Jump to scene">
+              <div
+                className="tln-script__scene-picker-popover"
+                role="dialog"
+                aria-label="Jump to scene"
+              >
                 <div className="tln-script__picker-search">
                   <Search size={13} aria-hidden="true" />
                   <input
@@ -435,15 +454,11 @@ export default function ScriptToolbar({
               <span className="tln-slug-banner__badge">
                 {currentIndex >= 0 ? `#${currentIndex + 1}` : "SCENE"}
               </span>
-              <span className="tln-slug-banner__title">
-                {scene?.title || "Untitled Scene"}
-              </span>
+              <span className="tln-slug-banner__title">{scene?.title || "Untitled Scene"}</span>
               <span className="tln-slug-banner__sep" aria-hidden="true">
                 ·
               </span>
-              <span className="tln-slug-banner__slug">
-                {slug || "INT. UNTITLED - DAY"}
-              </span>
+              <span className="tln-slug-banner__slug">{slug || "INT. UNTITLED - DAY"}</span>
             </button>
             {onPatchScene && (
               <button
