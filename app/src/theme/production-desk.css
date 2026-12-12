@@ -14,6 +14,7 @@
     --accent-hover: #164331;
     --accent-fg: #fff;
     --tint: #dce9d9;
+    --selection: #bcdbb7;
   }
 
   :root,
@@ -28,12 +29,14 @@
     --card-elevated: #304637;
     --ink: #edf4e6;
     --ink-2: #bacbbe;
+    --dim: #9aad9c;
     --line: #344b3d;
     --line-strong: #607d69;
     --accent: #bfec98;
     --accent-hover: #d0f6b4;
     --accent-fg: #1c3325;
     --tint: #31482f;
+    --selection: #4a6845;
   }
 }
 
@@ -56,7 +59,7 @@
 
 .tln-header .tln-logo-lockup__title {
   font: 750 19px/1.15 var(--font-display);
-  letter-spacing: -0.05em;
+  letter-spacing: -0.035em;
   text-transform: none;
 }
 
@@ -387,5 +390,109 @@
 
   .tln-map .tln-addmenu__list {
     inset-inline: auto 0;
+  }
+}
+
+/* The story title and its tools share a line when there is room. */
+@media (min-width: 1280px) {
+  .tln-app > .tln-story-bar {
+    grid-template-columns: minmax(90px, 1fr) auto minmax(max-content, 1fr);
+    gap: 16px;
+  }
+
+  .tln-story-bar .tln-lens-tabs {
+    grid-area: 1 / 2;
+  }
+
+  .tln-story-bar .tln-story-bar__actions {
+    grid-area: 1 / 3;
+  }
+}
+
+.tln-story-bar .tln-lens-tabs {
+  padding: 4px;
+  gap: 4px;
+}
+
+.tln-story-bar .tln-lens-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.tln-story-bar .tln-status {
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.tln-app ::selection {
+  background: var(--selection, var(--tint));
+  color: var(--ink);
+}
+
+/* A production slate, not a hero: a clear label, then the working surface. */
+.tln-app .lens-masthead {
+  display: flex;
+  flex-shrink: 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: clamp(10px, 1.15vw, 16px) clamp(12px, 1.6vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.tln-app .lens-masthead :is(h1, h2) {
+  margin: 0;
+  color: inherit;
+  font: 680 clamp(23px, 2.5vw, 36px)/1.12 var(--font-display);
+  letter-spacing: -0.034em;
+  overflow-wrap: anywhere;
+}
+
+.lens-masthead p {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.lens-masthead__counts {
+  display: flex;
+  flex-shrink: 0;
+  gap: clamp(8px, 1.05vw, 15px);
+}
+
+.lens-masthead__counts > div {
+  display: grid;
+  gap: 3px;
+  align-content: center;
+  padding-inline-start: clamp(7px, 1vw, 14px);
+  border-inline-start: 1px solid var(--line);
+}
+
+.lens-masthead__counts strong {
+  font: 680 clamp(16px, 1.55vw, 23px)/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.lens-masthead__counts span {
+  color: var(--ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@container story-lens (max-width: 460px) {
+  .tln-app .lens-masthead {
+    gap: 8px;
+    padding: 9px 11px;
+  }
+}
+
+@media (max-width: 470px) {
+  .tln-story-bar .tln-lens-tab {
+    min-width: 0;
+    padding-inline: 2px;
   }
 }

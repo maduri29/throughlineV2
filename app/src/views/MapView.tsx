@@ -94,15 +94,12 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
 
   return (
     <section className="tln-map" aria-label="Story Map">
-      <header className="map-hero">
+      <header className="map-hero lens-masthead">
         <div>
-          <span className="map-kicker">
-            <span aria-hidden="true" /> Story planning
-          </span>
           <h2>Map</h2>
           <p>See what connects. Find what’s missing.</p>
         </div>
-        <div className="map-metrics">
+        <div className="lens-masthead__counts">
           <div>
             <strong>{count}</strong>
             <span>Elements</span>

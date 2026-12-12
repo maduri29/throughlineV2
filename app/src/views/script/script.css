@@ -138,14 +138,6 @@
     border-inline: 1px solid var(--line);
   }
 
-  .tln-script--focus .tln-script__ta .cm-gutters {
-    display: none;
-  }
-
-  .tln-script--focus .tln-script__ta .cm-activeLine {
-    background: transparent;
-  }
-
   .tln-script--focus .tln-script__ta .cm-content {
     padding: clamp(26px, 6vw, 64px) clamp(20px, 8vw, 72px);
   }
@@ -1400,21 +1392,6 @@
     padding: 20px 24px;
   }
 
-  .tln-script__ta .cm-gutters {
-    background: var(--panel);
-    color: var(--dim);
-    border-right: 1px solid var(--line);
-  }
-
-  .tln-script__ta .cm-activeLineGutter {
-    background: var(--card);
-    color: var(--accent);
-  }
-
-  .tln-script__ta .cm-activeLine {
-    background: var(--tint);
-  }
-
   /* Live syntax colours */
   .tln-cm-heading {
     font-weight: 700;
@@ -1831,33 +1808,20 @@
 @layer views {
   .tln-script:not(.tln-script--focus) .tln-script__header {
     margin: 13px clamp(10px, 2.5vw, 32px) 9px;
-    padding: 10px clamp(10px, 2vw, 23px);
-    border: 1px solid #496758;
-    border-radius: 13px;
-    background: radial-gradient(ellipse at 88% -35%, #6a956b85, transparent 67%), #183227;
-    --ink: #eff7e9;
-    --accent: #d4edbd;
-    --line: #567465;
-    --card: #223e31;
-    --tint: #365540;
-  }
-  .tln-script:not(.tln-script--focus) .tln-script__header h1 {
-    font: 750 clamp(23px, 3vw, 36px)/1.04 var(--font-display);
-    letter-spacing: -0.055em;
   }
   .tln-script__draft-count {
     display: flex;
     align-items: center;
     gap: 5px;
     margin-inline-end: 6px;
-    color: #dcebd7;
+    color: var(--ink-2);
     font-size: 11px;
     white-space: nowrap;
   }
   .tln-script__draft-count strong {
     font-variant-numeric: tabular-nums;
     font-size: 14px;
-    color: #f2f7e9;
+    color: var(--ink);
   }
   .tln-script__rail-head,
   .tln-script__rail-search,
@@ -2023,4 +1987,32 @@
       font-size: 13px;
     }
   }
+}
+
+/* CodeMirror injects unlayered base styles; theme overrides must share that layer. */
+.tln-script__ta .cm-gutters {
+  background: var(--panel);
+  color: var(--dim);
+  border-right: 1px solid var(--line);
+}
+
+.tln-script__ta .cm-activeLineGutter {
+  background: var(--card);
+  color: var(--accent);
+}
+
+.tln-script__ta .cm-activeLine {
+  background: var(--tint);
+}
+
+.tln-script--focus .tln-script__ta .cm-gutters {
+  display: none;
+}
+
+.tln-script--focus .tln-script__ta .cm-activeLine {
+  background: transparent;
+}
+
+.tln-script__ta .cm-content {
+  caret-color: var(--ink);
 }

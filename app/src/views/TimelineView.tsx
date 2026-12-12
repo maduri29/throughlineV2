@@ -112,16 +112,13 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
       className={`sequence-board${ws.selected ? " has-editor" : ""}`}
       aria-label="Sequence board"
     >
-      <header className="sequence-board__header">
+      <header className="sequence-board__header lens-masthead">
         <div className="sb-hero-copy">
-          <span className="sequence-board__eyebrow">
-            <span aria-hidden="true" /> Story planning
-          </span>
           <h2>Timeline</h2>
           <p>Plan the cut. Check when it happens.</p>
         </div>
         <div className="sb-hero-right">
-          <div className="sb-metrics">
+          <div className="lens-masthead__counts">
             <div>
               <strong>{ws.sequence.length}</strong>
               <span>Scenes</span>
