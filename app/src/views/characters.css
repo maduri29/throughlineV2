@@ -22,68 +22,14 @@
   cursor: not-allowed;
 }
 .cast-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex: 0 0 auto;
   margin: 15px var(--cast-pad) 12px;
-  padding: 15px clamp(12px, 3vw, 29px);
-  background:
-    radial-gradient(ellipse at 90% 10%, #56756070, transparent 62%),
-    repeating-linear-gradient(110deg, transparent 0 35px, #a9d0ad24 36px, transparent 37px 56px),
-    #19352a;
-  border: 1px solid #496758;
-  border-radius: 15px;
-  color: #f2f7e9;
 }
-.cast-hero__kicker,
 .character-dossier__eyebrow {
   color: #d1ebc6;
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-}
-.cast-hero__kicker::before {
-  content: "";
-  display: inline-block;
-  vertical-align: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin-right: 7px;
-  background: currentColor;
-}
-.cast-hero h2 {
-  margin: 4px 0;
-  font: 750 clamp(26px, 3.6vw, 45px)/1 var(--font-display);
-  letter-spacing: -0.05em;
-}
-.cast-hero p {
-  margin: 0;
-  color: #e2eddb;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.cast-hero__metrics {
-  display: flex;
-  flex-shrink: 0;
-  gap: 14px;
-}
-.cast-hero__metrics > div {
-  display: grid;
-  gap: 3px;
-  padding-left: 10px;
-  border-left: 1px solid #a6ceae80;
-}
-.cast-hero__metrics strong {
-  font: 720 clamp(20px, 3vw, 31px)/1 var(--font-display);
-  font-variant-numeric: tabular-nums;
-}
-.cast-hero__metrics span {
-  color: #dcebd7;
-  font-size: 11px;
 }
 .cast-body {
   display: grid;
@@ -677,9 +623,6 @@
   }
   .cast-hero p {
     display: none;
-  }
-  .cast-hero__metrics {
-    gap: 9px;
   }
   .cast-body {
     display: flex;

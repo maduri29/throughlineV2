@@ -52,8 +52,7 @@ export function SequenceSceneEditor({
       <aside className="sb-editor sb-editor--empty" aria-label="Timeline index">
         <header>
           <div>
-            <span className="sequence-board__eyebrow">Jump to</span>
-            <h3>{mode === "screenplay" ? "Sequences" : "Story days"}</h3>
+            <h3>{mode === "screenplay" ? "Jump to sequence" : "Jump to story day"}</h3>
           </div>
           <Clapperboard size={21} aria-hidden="true" />
         </header>
@@ -88,10 +87,10 @@ export function SequenceSceneEditor({
     >
       <header>
         <div>
-          <span className="sequence-board__eyebrow">
+          <h3>{selected.title}</h3>
+          <span className="sb-editor__scene-number">
             Scene {String(sceneNumber).padStart(2, "0")}
           </span>
-          <h3>{selected.title}</h3>
         </div>
         <button
           className="sb-close"

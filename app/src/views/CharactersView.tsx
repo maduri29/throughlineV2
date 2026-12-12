@@ -24,13 +24,12 @@ export default function CharactersView({ onOpenNode }: { onOpenNode: (id: string
       ref={root}
       className={`characters-workspace${dossierOpen ? " characters-workspace--dossier" : ""}`}
     >
-      <header className="cast-hero">
+      <header className="cast-hero lens-masthead">
         <div>
-          <span className="cast-hero__kicker">Story planning</span>
           <h2>Characters</h2>
           <p>Build the cast. See where each character enters the story.</p>
         </div>
-        <div className="cast-hero__metrics">
+        <div className="lens-masthead__counts">
           <div>
             <strong>{ws.characters.length}</strong>
             <span>Cast</span>

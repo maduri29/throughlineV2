@@ -248,11 +248,13 @@ export default function ScriptView() {
       className={`tln-script ${mobileClass}${focusMode ? " tln-script--focus" : ""}${reading ? " tln-script--reading" : ""}`}
       style={typoStyles}
     >
-      <header className="tln-script__header">
+      <header className={focusMode ? "tln-script__header" : "tln-script__header lens-masthead"}>
         <div className="tln-script__header-copy">
-          <span className="tln-script__workspace-label">
-            {focusMode ? "Focus mode" : reading ? "Reading room" : "Writing desk"}
-          </span>
+          {(focusMode || reading) && (
+            <span className="tln-script__workspace-label">
+              {focusMode ? "Focus mode" : "Reading room"}
+            </span>
+          )}
           <h1>
             {focusMode ? scene?.title || "Untitled scene" : reading ? project.title : "Script"}
           </h1>
