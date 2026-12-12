@@ -347,3 +347,11 @@ describe("private Fountain block boundaries across surfaces", () => {
     expect(classifySceneLines(inline)[2]?.kind).toBe("scene_heading");
   });
 });
+
+test("retains the exact CRLF bytes of private lines in an imported body", () => {
+  const body = ["Visible.", "", "/*", "Private notes.", " \t*/"].join("\r\n");
+  const source = ["INT. HARBOR - DAY", "", body, "", "EXT. PIER - NIGHT", "", "Outside."].join(
+    "\r\n",
+  );
+  expect(splitSceneChunks(source)[0]?.body).toBe(body);
+});
