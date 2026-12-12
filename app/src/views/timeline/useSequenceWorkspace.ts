@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useGraphStore } from "../../store";
 import { scriptSequence } from "../../data/fountain";
+import { matchesDraft, timelineLocations, type DraftFilter } from "./timelineModel";
 import type { GraphNode } from "../../types";
 
 export function useSequenceWorkspace() {
@@ -13,7 +14,7 @@ export function useSequenceWorkspace() {
   const [groupName, setGroupName] = useState("");
   const [addingGroup, setAddingGroup] = useState(false);
   const [query, setQuery] = useState("");
-  const [undrafted, setUndrafted] = useState(false);
+  const [status, setStatus] = useState<DraftFilter>("all");
   const [filter, setFilter] = useState("all");
   const [collapsed, setCollapsed] = useState<string[]>([]);
 
@@ -54,6 +55,20 @@ export function useSequenceWorkspace() {
     [groups, project?.id, sequence, groupFor],
   );
 
+  const locations = useMemo(() => timelineLocations(nodes, edges), [nodes, edges]);
+  const sceneNumbers = useMemo(
+    () => new Map(sequence.map(({ scene }, index) => [scene.id, index + 1])),
+    [sequence],
+  );
+  const sequenceCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of sequence) {
+      const id = groupFor(item.container);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [sequence, groupFor]);
+
   const drafted = useMemo(() => {
     let count = 0;
     for (const item of sequence) {
@@ -92,27 +107,35 @@ export function useSequenceWorkspace() {
   const selectedIndex = selected ? siblings.findIndex((item) => item.scene.id === selected.id) : -1;
   const lowerQuery = useMemo(() => query.trim().toLowerCase(), [query]);
 
+  const activeGroup = visibleGroups.some((group) => group.id === filter) ? filter : "all";
   const matching = useMemo(() => {
-    if (!sequence.length) return [];
-    const matchAll = filter === "all";
     return sequence.filter((item) => {
-      if (undrafted && item.scene.fountain?.trim()) return false;
-      if (!matchAll && groupFor(item.container) !== filter) return false;
+      if (!matchesDraft(item.scene, status)) return false;
+      if (activeGroup !== "all" && groupFor(item.container) !== activeGroup) return false;
       if (!lowerQuery) return true;
       const sc = item.scene;
-      return (
-        sc.title.toLowerCase().includes(lowerQuery) ||
-        Boolean(sc.synopsis && sc.synopsis.toLowerCase().includes(lowerQuery)) ||
-        Boolean(sc.turningPoint && sc.turningPoint.toLowerCase().includes(lowerQuery))
-      );
+      return [
+        sc.title,
+        sc.synopsis,
+        sc.turningPoint,
+        item.container?.title,
+        locations.get(sc.id),
+        sc.storyTime?.tod,
+        sc.storyTime?.eraLabel,
+      ].some((value) => value?.toLowerCase().includes(lowerQuery));
     });
-  }, [sequence, filter, groupFor, lowerQuery, undrafted]);
+  }, [sequence, activeGroup, groupFor, lowerQuery, status, locations]);
 
-  const add = (groupId: string) => {
+  const resetFilters = () => {
     setQuery("");
     setFilter("all");
+    setStatus("all");
+  };
+
+  const add = (groupId: string) => {
+    resetFilters();
     setCollapsed((v) => v.filter((id) => id !== groupId));
-    state.addScene(groupId);
+    return state.addScene(groupId);
   };
 
   const createGroup = () => {
@@ -120,12 +143,13 @@ export function useSequenceWorkspace() {
     state.addNodeOfType("episode", groupName.trim());
     setGroupName("");
     setAddingGroup(false);
-    setFilter("all");
+    resetFilters();
   };
 
   return {
-    nodes,
-    edges,
+    locations,
+    sceneNumbers,
+    sequenceCounts,
     project,
     projectId,
     sequence,
@@ -138,11 +162,13 @@ export function useSequenceWorkspace() {
     siblings,
     selectedIndex,
     matching,
-    undrafted,
-    setUndrafted,
+    status,
+    setStatus,
+    resetFilters,
+    lowerQuery,
     query,
     setQuery,
-    filter,
+    filter: activeGroup,
     setFilter,
     collapsed,
     setCollapsed,

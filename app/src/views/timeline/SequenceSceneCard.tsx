@@ -1,15 +1,19 @@
+import { ChevronRight, GripVertical } from "lucide-react";
+import type { PointerEvent } from "react";
 import type { GraphNode } from "../../types";
+import { draftStatus } from "./timelineModel";
+
+const STATUS_LABEL = { review: "Needs work", drafted: "Drafted", outline: "Outline" };
 
 interface SequenceSceneCardProps {
   scene: GraphNode;
   number: number;
   isSelected: boolean;
-  isDragging: boolean;
-  isDropTarget: boolean;
-  location?: string;
-  queryActive: boolean;
+  isDragging?: boolean;
+  isDropTarget?: boolean;
+  metadata: string[];
   onSelect: () => void;
-  onStartDrag: () => void;
+  onStartDrag?: (event: PointerEvent<HTMLElement>) => void;
 }
 
 export function SequenceSceneCard({
@@ -18,11 +22,11 @@ export function SequenceSceneCard({
   isSelected,
   isDragging,
   isDropTarget,
-  location,
-  queryActive,
+  metadata,
   onSelect,
   onStartDrag,
 }: SequenceSceneCardProps) {
+  const status = draftStatus(scene);
   return (
     <li
       className={`sequence-board__card${isSelected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}${isDropTarget ? " is-drop-target" : ""}`}
@@ -30,14 +34,11 @@ export function SequenceSceneCard({
     >
       <span
         className="sequence-board__number"
-        title="Drag to reorder"
-        onPointerDown={(event) => {
-          if (event.button !== 0 || queryActive) return;
-          event.preventDefault();
-          onStartDrag();
-        }}
+        data-draggable={Boolean(onStartDrag)}
+        title={onStartDrag ? "Drag to move scene" : "Screenplay scene number"}
+        onPointerDown={onStartDrag}
       >
-        <span aria-hidden="true">⠿</span>
+        {onStartDrag && <GripVertical aria-hidden="true" size={14} />}
         {String(number).padStart(2, "0")}
       </span>
       <button
@@ -48,21 +49,17 @@ export function SequenceSceneCard({
       >
         <span className="sb-scene-top">
           <strong className="sequence-board__title">{scene.title}</strong>
-          <span
-            className={`sb-status${scene.needsWork ? " needs-work" : scene.fountain?.trim() ? " drafted" : ""}`}
-          >
-            {scene.needsWork ? "Needs work" : scene.fountain?.trim() ? "Drafted" : "Outline"}
-          </span>
+          <span className={`sb-status ${status}`}>{STATUS_LABEL[status]}</span>
         </span>
+        {metadata.length > 0 && (
+          <span className="sequence-board__location">{metadata.join(" · ")}</span>
+        )}
         <span className={`sequence-board__synopsis${scene.synopsis ? "" : " is-empty"}`}>
-          {scene.synopsis || "Add what happens in this scene"}
+          {scene.synopsis || "No outline yet"}
         </span>
         {scene.turningPoint && <span className="sequence-board__turn">↳ {scene.turningPoint}</span>}
-        {location && <span className="sequence-board__location">{location}</span>}
       </button>
-      <span className="sb-chevron" aria-hidden="true">
-        ›
-      </span>
+      <ChevronRight className="sb-chevron" aria-hidden="true" size={16} />
     </li>
   );
 }

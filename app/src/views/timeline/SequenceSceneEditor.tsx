@@ -1,4 +1,6 @@
-import { Pencil } from "lucide-react";
+import { ArrowDown, Clapperboard, X } from "lucide-react";
+import { useState } from "react";
+import { TODS, type Tod } from "../../types";
 import type { GraphNode } from "../../types";
 
 interface SequenceSceneEditorProps {
@@ -13,7 +15,10 @@ interface SequenceSceneEditorProps {
   onScript: () => void;
   onPatch: (id: string, patch: Partial<GraphNode>) => void;
   onMoveScene: (sceneId: string, containerId: string, beforeId?: string) => void;
-  onForceSave: () => Promise<void>;
+  onForceSave: () => Promise<boolean>;
+  stops: Array<{ id: string; title: string; count: number }>;
+  onJump: (id: string) => void;
+  mode: "screenplay" | "chronology";
   onFilterChange: (f: string) => void;
   onDeleteScene?: (id: string) => void;
 }
@@ -31,44 +36,72 @@ export function SequenceSceneEditor({
   onPatch,
   onMoveScene,
   onForceSave,
+  stops,
+  onJump,
+  mode,
   onFilterChange,
   onDeleteScene,
 }: SequenceSceneEditorProps) {
+  const [saveState, setSaveState] = useState<"ready" | "saving" | "error">("ready");
+  const commitFocusedField = () => {
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && field.closest(".sb-editor")) field.blur();
+  };
   if (!selected) {
     return (
-      <aside className="sb-editor sb-editor--empty">
-        <div>
-          <span className="sb-empty-icon" aria-hidden="true">
-            <Pencil size={22} />
-          </span>
-          <h3>Make every scene count</h3>
-          <p>
-            Select a scene to shape its outline, find its turning point, or move it in the story.
-          </p>
-          <span>Drag the numbered grip to reorder.</span>
+      <aside className="sb-editor sb-editor--empty" aria-label="Timeline index">
+        <header>
+          <div>
+            <span className="sequence-board__eyebrow">Jump to</span>
+            <h3>{mode === "screenplay" ? "Sequences" : "Story days"}</h3>
+          </div>
+          <Clapperboard size={21} aria-hidden="true" />
+        </header>
+        <div className="sb-index">
+          {stops.map((stop) => (
+            <button key={stop.id} onClick={() => onJump(stop.id)}>
+              <strong>{stop.title}</strong>
+              <span>{stop.count}</span>
+              <ArrowDown size={13} aria-hidden="true" />
+            </button>
+          ))}
+          <p>Select a scene to edit its outline, set its story day, or change its position.</p>
         </div>
       </aside>
     );
   }
+
+  const storyTime = selected.storyTime ?? { storyDay: null, tod: null, eraLabel: null };
 
   return (
     <aside
       className="sb-editor"
       aria-label="Scene editor"
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          if (event.target instanceof HTMLElement) event.target.blur();
+          onClose();
+        }
       }}
       key={selected.id}
     >
       <header>
         <div>
           <span className="sequence-board__eyebrow">
-            SCENE {String(sceneNumber).padStart(2, "0")}
+            Scene {String(sceneNumber).padStart(2, "0")}
           </span>
-          <h3>Shape this scene</h3>
+          <h3>{selected.title}</h3>
         </div>
-        <button className="sb-close" aria-label="Close scene editor" onClick={onClose}>
-          ×
+        <button
+          className="sb-close"
+          aria-label="Close scene editor"
+          onClick={() => {
+            commitFocusedField();
+            onClose();
+          }}
+        >
+          <X size={20} aria-hidden="true" />
         </button>
       </header>
       <div className="sb-editor-body">
@@ -76,11 +109,12 @@ export function SequenceSceneEditor({
           Scene title
           <input
             id="tln-inspector-title"
+            key={selected.title}
             defaultValue={selected.title}
             onBlur={(event) => {
-              if (event.target.value !== selected.title) {
-                onPatch(selected.id, { title: event.target.value });
-              }
+              const title = event.currentTarget.value.trim();
+              event.currentTarget.value = title || selected.title;
+              if (title && title !== selected.title) onPatch(selected.id, { title });
             }}
           />
         </label>
@@ -88,6 +122,7 @@ export function SequenceSceneEditor({
           What happens?
           <textarea
             aria-label={`Outline for ${selected.title}`}
+            key={selected.synopsis ?? ""}
             defaultValue={selected.synopsis ?? ""}
             placeholder="The action, discovery or conflict that drives this scene."
             rows={5}
@@ -103,6 +138,7 @@ export function SequenceSceneEditor({
           <span className="sb-field-help">Give the scene a reason to be here.</span>
           <textarea
             aria-label={`Turning point for ${selected.title}`}
+            key={selected.turningPoint ?? ""}
             defaultValue={selected.turningPoint ?? ""}
             placeholder="By the end of this scene…"
             rows={3}
@@ -113,6 +149,49 @@ export function SequenceSceneEditor({
             }}
           />
         </label>
+        <fieldset className="sb-time">
+          <legend>Story time</legend>
+          <div>
+            <label>
+              Story day
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                placeholder="Not set"
+                key={storyTime.storyDay ?? ""}
+                defaultValue={storyTime.storyDay ?? ""}
+                onBlur={({ currentTarget: input }) => {
+                  if (input.validity.badInput) {
+                    input.value = String(storyTime.storyDay ?? "");
+                    return;
+                  }
+                  const day = input.value === "" ? null : input.valueAsNumber;
+                  if ((day === null || Number.isFinite(day)) && day !== storyTime.storyDay) {
+                    onPatch(selected.id, { storyTime: { ...storyTime, storyDay: day } });
+                  }
+                }}
+              />
+            </label>
+            <label>
+              Time of day
+              <select
+                value={storyTime.tod ?? ""}
+                onChange={(event) =>
+                  onPatch(selected.id, {
+                    storyTime: { ...storyTime, tod: (event.target.value || null) as Tod | null },
+                  })
+                }
+              >
+                <option value="">Not set</option>
+                {TODS.map((tod) => (
+                  <option key={tod}>{tod}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p>Blank days stay unscheduled. Use negative days for events before Day 0.</p>
+        </fieldset>
         <div className="sb-placement">
           <label>
             Sequence
@@ -134,7 +213,7 @@ export function SequenceSceneEditor({
           <div className="sb-move">
             <span>Position</span>
             <button
-              disabled={selectedIndex === 0}
+              disabled={selectedIndex <= 0}
               aria-label={`Move ${selected.title} earlier`}
               onClick={() =>
                 onMoveScene(selected.id, selectedGroup, siblings[selectedIndex - 1]?.scene.id)
@@ -143,7 +222,7 @@ export function SequenceSceneEditor({
               ↑ Earlier
             </button>
             <button
-              disabled={selectedIndex === siblings.length - 1}
+              disabled={selectedIndex < 0 || selectedIndex === siblings.length - 1}
               aria-label={`Move ${selected.title} later`}
               onClick={() =>
                 onMoveScene(selected.id, selectedGroup, siblings[selectedIndex + 2]?.scene.id)
@@ -163,6 +242,9 @@ export function SequenceSceneEditor({
         </label>
       </div>
       <footer>
+        {saveState === "error" && (
+          <p role="alert">Couldn’t save on this device. Try again before leaving.</p>
+        )}
         {onDeleteScene && (
           <button
             type="button"
@@ -180,14 +262,27 @@ export function SequenceSceneEditor({
         )}
         <button
           className="sb-quiet"
-          onClick={() => {
-            void onForceSave();
-            onClose();
+          disabled={saveState === "saving"}
+          onClick={async () => {
+            commitFocusedField();
+            setSaveState("saving");
+            try {
+              if (await onForceSave()) onClose();
+              else setSaveState("error");
+            } catch {
+              setSaveState("error");
+            }
           }}
         >
-          Save scene
+          {saveState === "saving" ? "Saving…" : "Save scene"}
         </button>
-        <button className="sb-primary" onClick={onScript}>
+        <button
+          className="sb-primary"
+          onClick={() => {
+            commitFocusedField();
+            onScript();
+          }}
+        >
           Open script ↗
         </button>
       </footer>

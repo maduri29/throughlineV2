@@ -1,30 +1,32 @@
 import type React from "react";
-import type { GraphEdge, GraphNode } from "../../types";
-import { locationTitleFor } from "../../data/fountain";
+import type { SequenceItem } from "../../data/fountain";
+import type { GraphNode } from "../../types";
+import { sceneCountLabel, storyDayLabel } from "./timelineModel";
 import { SequenceSceneCard } from "./SequenceSceneCard";
 
 interface SequenceGroupLaneProps {
   group: GraphNode;
   groupIndex: number;
-  projectId: string;
   isShut: boolean;
   isUngrouped: boolean;
   isSingleGroup: boolean;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
-  items: Array<{ scene: GraphNode; container: GraphNode | null }>;
-  sequence: Array<{ scene: GraphNode; container: GraphNode | null }>;
+  items: SequenceItem[];
+  total: number;
+  numbers: Map<string, number>;
+  locations: Map<string, string>;
   selectedId?: string;
   draggingId?: string | null;
   dropTargetId?: string | null;
-  queryActive: boolean;
-  nodes: Record<string, GraphNode>;
-  edges: Record<string, GraphEdge>;
+  isDropLane: boolean;
+  canDrag: boolean;
+  collapseDisabled: boolean;
   onToggleCollapse: () => void;
   onMoveGroup: (direction: number) => void;
   onRenameGroup: (title: string) => void;
   onSelectScene: (id: string) => void;
-  onStartDrag: (id: string) => void;
+  onStartDrag: (id: string, event: React.PointerEvent<HTMLElement>) => void;
   onAddScene: () => void;
   onDeleteGroup?: (id: string) => void;
 }
@@ -38,13 +40,15 @@ export function SequenceGroupLane({
   canMoveEarlier,
   canMoveLater,
   items,
-  sequence,
+  total,
+  numbers,
+  locations,
   selectedId,
   draggingId,
   dropTargetId,
-  queryActive,
-  nodes,
-  edges,
+  isDropLane,
+  canDrag,
+  collapseDisabled,
   onToggleCollapse,
   onMoveGroup,
   onRenameGroup,
@@ -53,84 +57,102 @@ export function SequenceGroupLane({
   onAddScene,
   onDeleteGroup,
 }: SequenceGroupLaneProps) {
-  const color = ["#54958b", "#af8860", "#8c82b7", "#5b8faf"][groupIndex % 4];
+  const tag = isUngrouped ? "—" : String(groupIndex).padStart(2, "0");
 
   return (
     <section
-      className="sequence-board__group"
+      className={`sequence-board__group${isDropLane ? " is-drop-lane" : ""}`}
       data-sequence-id={group.id}
+      tabIndex={-1}
       aria-label={isUngrouped ? "Ungrouped scenes" : group.title}
-      style={{ "--sequence-color": color } as React.CSSProperties}
     >
       <header>
         <button
           className="sb-collapse"
           aria-label={`${isShut ? "Expand" : "Collapse"} ${group.title}`}
           aria-expanded={!isShut}
+          disabled={collapseDisabled}
           onClick={onToggleCollapse}
         >
           {isShut ? "▸" : "▾"}
         </button>
+        <span className="sb-group-index" aria-hidden="true">
+          {tag}
+        </span>
         {isUngrouped ? (
           <h3>{isSingleGroup ? "Your scenes" : "Ungrouped"}</h3>
         ) : (
           <input
             aria-label={`Sequence name: ${group.title}`}
-            value={group.title}
-            onChange={(event) => onRenameGroup(event.target.value)}
+            key={group.title}
+            defaultValue={group.title}
+            onBlur={({ currentTarget: input }) => {
+              const title = input.value.trim();
+              input.value = title || group.title;
+              if (title && title !== group.title) onRenameGroup(title);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                event.currentTarget.value = group.title;
+                event.currentTarget.blur();
+              }
+            }}
           />
         )}
-        <span>{items.length}</span>
-        <details className="sb-sequence-menu">
-          <summary aria-label={`Options for ${group.title}`}>···</summary>
-          <div>
-            <button disabled={!canMoveEarlier} onClick={() => onMoveGroup(-1)}>
-              Move sequence earlier
-            </button>
-            <button disabled={!canMoveLater} onClick={() => onMoveGroup(1)}>
-              Move sequence later
-            </button>
-            {!isUngrouped && onDeleteGroup && (
-              <button
-                style={{ color: "var(--danger)" }}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Delete sequence "${group.title}"? Any scenes inside will be kept as ungrouped.`,
-                    )
-                  ) {
-                    onDeleteGroup(group.id);
-                  }
-                }}
-              >
-                Delete sequence
+        <span className="sb-group-count">
+          {items.length !== total ? `${items.length}/` : ""}
+          {sceneCountLabel(total)}
+        </span>
+        {!isUngrouped && (
+          <details className="sb-sequence-menu">
+            <summary aria-label={`Options for ${group.title}`}>···</summary>
+            <div>
+              <button disabled={!canMoveEarlier} onClick={() => onMoveGroup(-1)}>
+                Move sequence earlier
               </button>
-            )}
-          </div>
-        </details>
+              <button disabled={!canMoveLater} onClick={() => onMoveGroup(1)}>
+                Move sequence later
+              </button>
+              {!isUngrouped && onDeleteGroup && (
+                <button
+                  disabled={total > 0}
+                  style={{ color: "var(--danger)" }}
+                  onClick={() => {
+                    if (window.confirm(`Delete the empty sequence "${group.title}"?`)) {
+                      onDeleteGroup(group.id);
+                    }
+                  }}
+                >
+                  {total ? "Move scenes out to delete" : "Delete sequence"}
+                </button>
+              )}
+            </div>
+          </details>
+        )}
       </header>
 
       {!isShut && (
         <>
           <ol>
             {items.map(({ scene }) => {
-              const number = sequence.findIndex((item) => item.scene.id === scene.id) + 1;
-              const location = [locationTitleFor(scene.id, nodes, edges), scene.storyTime?.tod]
-                .filter(Boolean)
-                .join(" · ");
+              const metadata = [
+                scene.storyTime?.storyDay == null ? null : storyDayLabel(scene.storyTime.storyDay),
+                scene.storyTime?.tod,
+                locations.get(scene.id),
+              ].filter((part): part is string => Boolean(part));
 
               return (
                 <SequenceSceneCard
                   key={scene.id}
                   scene={scene}
-                  number={number}
+                  number={numbers.get(scene.id) ?? 0}
                   isSelected={selectedId === scene.id}
                   isDragging={draggingId === scene.id}
                   isDropTarget={dropTargetId === scene.id && draggingId !== scene.id}
-                  location={location}
-                  queryActive={queryActive}
+                  metadata={metadata}
                   onSelect={() => onSelectScene(scene.id)}
-                  onStartDrag={() => onStartDrag(scene.id)}
+                  onStartDrag={canDrag ? (event) => onStartDrag(scene.id, event) : undefined}
                 />
               );
             })}
@@ -138,9 +160,7 @@ export function SequenceGroupLane({
           <button className="sequence-board__add" onClick={onAddScene}>
             + Add scene
           </button>
-          {items.length === 0 && (
-            <p className="sb-empty-sequence">Start with a moment, a conflict, or a discovery.</p>
-          )}
+          {total === 0 && <p className="sb-empty-sequence">No scenes in this sequence yet.</p>}
         </>
       )}
     </section>
