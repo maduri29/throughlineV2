@@ -1,4 +1,6 @@
+import { ChevronRight, Search, X } from "lucide-react";
 import { useState } from "react";
+import type { AppearanceFilter, RoleFilter } from "./castFilters";
 import type { CharacterDetail } from "../../data/characters";
 import type { GraphNode } from "../../types";
 import { CharacterPoster } from "./CharacterPoster";
@@ -14,6 +16,12 @@ interface CharacterRosterProps {
   draftActive: boolean;
   castQuery: string;
   onCastQueryChange: (q: string) => void;
+  roleFilter: RoleFilter;
+  onRoleFilterChange: (role: RoleFilter) => void;
+  roleOptions: [string, string][];
+  appearanceFilter: AppearanceFilter;
+  onAppearanceFilterChange: (filter: AppearanceFilter) => void;
+  onReset: () => void;
   onCreate: () => void;
   onChoose: (id: string) => void;
   details: Map<string, CharacterDetail> | null | undefined;
@@ -26,6 +34,12 @@ export function CharacterRoster({
   draftActive,
   castQuery,
   onCastQueryChange,
+  roleFilter,
+  onRoleFilterChange,
+  roleOptions,
+  appearanceFilter,
+  onAppearanceFilterChange,
+  onReset,
   onCreate,
   onChoose,
   details,
@@ -43,10 +57,10 @@ export function CharacterRoster({
     <aside className="characters-roster" aria-label="Character roster">
       <div className="characters-roster__heading">
         <div>
-          <span className="characters-roster__eyebrow">Your cast</span>
-          <h2>
-            Characters <small>{charactersCount}</small>
-          </h2>
+          <h3>Cast roster</h3>
+          <span>
+            {visibleCharacters.length} of {charactersCount} shown
+          </span>
         </div>
         <button
           className="characters-roster__add"
@@ -60,7 +74,7 @@ export function CharacterRoster({
 
       <div className="characters-roster__search">
         <label>
-          <span aria-hidden="true">⌕</span>
+          <Search size={16} aria-hidden="true" />
           <input
             aria-label="Find a character"
             placeholder="Find a character…"
@@ -74,22 +88,53 @@ export function CharacterRoster({
             aria-label="Clear character search"
             onClick={() => onCastQueryChange("")}
           >
-            ×
+            <X size={16} aria-hidden="true" />
           </button>
         )}
       </div>
 
-      {charactersCount > 1 && (
-        <select
-          className="cast-order"
-          aria-label="Sort cast"
-          value={order}
-          onChange={(event) => setOrder(event.target.value)}
-        >
-          <option value="name">Name (A–Z)</option>
-          <option value="scenes">Most scenes</option>
-          <option value="relations">Most connections</option>
-        </select>
+      {charactersCount > 0 && (
+        <div className="cast-filters">
+          <select
+            aria-label="Filter cast by role"
+            value={roleFilter.kind === "role" ? "role:" + roleFilter.role : roleFilter.kind}
+            onChange={(event) => {
+              const option = event.target.value;
+              onRoleFilterChange(
+                option === "all" || option === "unset"
+                  ? { kind: option }
+                  : { kind: "role", role: option.slice(5) },
+              );
+            }}
+          >
+            <option value="all">All roles</option>
+            <option value="unset">No role</option>
+            {roleOptions.map(([key, label]) => (
+              <option key={key} value={"role:" + key}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter cast by appearance"
+            value={appearanceFilter}
+            onChange={(event) => onAppearanceFilterChange(event.target.value as AppearanceFilter)}
+          >
+            <option value="all">All appearances</option>
+            <option value="linked">Linked to scenes</option>
+            <option value="unlinked">No linked scenes</option>
+          </select>
+          <select
+            className="cast-order"
+            aria-label="Sort cast"
+            value={order}
+            onChange={(event) => setOrder(event.target.value)}
+          >
+            <option value="name">Name (A–Z)</option>
+            <option value="scenes">Most scenes</option>
+            <option value="relations">Most connections</option>
+          </select>
+        </div>
       )}
       <div className="characters-roster__list">
         {cast.map((item) => (
@@ -104,11 +149,6 @@ export function CharacterRoster({
             onClick={() => onChoose(item.id)}
           >
             <CharacterPoster id={item.id} title={item.title} src={item.posterImage} />
-            {item.id === activeId && (
-              <span className="characters-roster__selected" aria-hidden="true">
-                Viewing
-              </span>
-            )}
             <span className="characters-roster__copy">
               <strong>{item.title || "Untitled character"}</strong>
               <small>
@@ -120,14 +160,18 @@ export function CharacterRoster({
               </span>
               {item.synopsis && <span className="characters-roster__intro">{item.synopsis}</span>}
             </span>
+            <ChevronRight size={16} aria-hidden="true" className="cast-row-chevron" />
           </button>
         ))}
 
         {charactersCount === 0 && <p className="characters-roster__empty">The cast starts here.</p>}
         {charactersCount > 0 && visibleCharacters.length === 0 && (
-          <p className="characters-roster__empty" role="status">
-            No characters match “{castQuery}”. Try a name, role or trait.
-          </p>
+          <div className="characters-roster__empty">
+            <p role="status">No characters match your search or filters.</p>
+            <button type="button" className="character-dossier__cancel" onClick={onReset}>
+              Clear cast filters
+            </button>
+          </div>
         )}
       </div>
     </aside>
