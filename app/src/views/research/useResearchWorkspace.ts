@@ -25,6 +25,15 @@ function newId(): string {
     : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function sourceUrl(note: string): URL | null {
+  if (!/^https?:\/\/[^\s]+$/i.test(note)) return null;
+  try {
+    return new URL(note);
+  } catch {
+    return null;
+  }
+}
+
 export type ResearchTypeFilter = "all" | "beats" | "notes" | "links" | "files";
 
 export function useResearchWorkspace() {
@@ -169,10 +178,9 @@ export function useResearchWorkspace() {
       return;
     }
     setProblem(null);
-    const extra: Partial<GraphNode> = {};
-    if (draftNote.trim()) {
-      extra.synopsis = draftNote.trim();
-    }
+    const note = draftNote.trim();
+    const link = sourceUrl(note);
+    const extra = link ? { url: link.href } : { synopsis: note || undefined };
     addReference(t, scope === "all" || scope === "shared" ? null : scope, extra)
       .then((id) => {
         setOpenId(id);
@@ -325,6 +333,13 @@ export function useResearchWorkspace() {
     saveTelugu,
     attach,
     patchReference,
-    deleteReference,
+    deleteReference: async (id: string) => {
+      setProblem(null);
+      try {
+        await deleteReference(id);
+      } catch {
+        setProblem("Could not delete this research item. Try again.");
+      }
+    },
   };
 }

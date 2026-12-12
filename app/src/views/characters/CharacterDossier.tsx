@@ -154,8 +154,7 @@ export function CharacterDossier({
                 {onDelete && (
                   <button
                     type="button"
-                    className="character-dossier__cancel"
-                    style={{ color: "var(--danger)" }}
+                    className="character-dossier__cancel character-dossier__cancel--danger"
                     onClick={() => {
                       if (
                         window.confirm(

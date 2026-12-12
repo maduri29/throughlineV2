@@ -468,7 +468,22 @@
     cursor: pointer;
     display: grid;
     place-items: center;
+    flex: 0 0 28px;
+    min-height: 28px;
     padding: 0;
+  }
+  @media (pointer: coarse) {
+    .map-search {
+      min-height: 46px;
+      padding-inline-end: 0;
+    }
+    .map-search input {
+      min-height: 44px;
+    }
+    .map-search button {
+      flex-basis: 44px;
+      min-height: 44px;
+    }
   }
   .map-chips button {
     min-height: 29px;

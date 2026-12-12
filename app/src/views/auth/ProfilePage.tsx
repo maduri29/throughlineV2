@@ -5,6 +5,7 @@ import { authenticatedFetch } from "../../lib/auth-client";
 import SyncSettings from "./SyncSettings";
 
 type Invitations = { code: string | null; used: number; limit: number; remaining: number };
+type Profile = { status: "loading" | "unavailable" } | { status: "ready"; username?: string };
 
 export default function ProfilePage({
   user,
@@ -19,7 +20,7 @@ export default function ProfilePage({
   onSignOut: () => void;
   onImport: () => void;
 }) {
-  const [profile, setProfile] = useState<{ username?: string }>({});
+  const [profile, setProfile] = useState<Profile>({ status: "loading" });
   const [invitations, setInvitations] = useState<Invitations | null>(null);
   const [loadError, setLoadError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
@@ -29,10 +30,18 @@ export default function ProfilePage({
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load your profile.");
         const data = await response.json();
-        if (active) setProfile(data);
+        if (active) {
+          setProfile({
+            status: "ready",
+            username: typeof data.username === "string" ? data.username.trim() : undefined,
+          });
+        }
       })
       .catch(() => {
-        if (active) setLoadError("Could not load your profile. Reload to try again.");
+        if (active) {
+          setProfile({ status: "unavailable" });
+          setLoadError("Could not load your profile. Reload to try again.");
+        }
       });
     void authenticatedFetch("/api/auth/invitations")
       .then(async (response) => {
@@ -60,7 +69,13 @@ export default function ProfilePage({
         <dl className="profile-details">
           <div>
             <dt>Username</dt>
-            <dd>{profile.username ?? "Loading…"}</dd>
+            <dd>
+              {profile.status === "ready"
+                ? profile.username || "Not set"
+                : profile.status === "loading"
+                  ? "Loading…"
+                  : "Unavailable"}
+            </dd>
           </div>
           <div>
             <dt>Email</dt>

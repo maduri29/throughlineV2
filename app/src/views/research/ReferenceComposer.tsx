@@ -70,7 +70,8 @@ export function ReferenceComposer({
         <div className="rs-capture__expanded">
           <textarea
             className="rs-capture__textarea"
-            placeholder="Initial notes, quotes, observations, or paste a link (optional)…"
+            placeholder="Notes or a single source URL (optional)…"
+            aria-label="Notes or source URL"
             rows={2}
             value={draftNote}
             onChange={(e) => onDraftNoteChange(e.target.value)}

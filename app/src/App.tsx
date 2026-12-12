@@ -1,9 +1,9 @@
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGraphStore } from "./store";
 import { useWorkspaceTheme } from "./shell/useWorkspaceTheme";
-import { type Lens } from "./shell/navigation";
+import { LENSES, type Lens } from "./shell/navigation";
 import { AppHeader } from "./shell/AppHeader";
 import { StoryBar } from "./shell/StoryBar";
 import { useGlobalShortcuts } from "./shell/useGlobalShortcuts";
@@ -40,12 +40,13 @@ export default function App() {
     );
 
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const [lens, setLens] = useState<Lens>("map");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { theme, toggleTheme } = useWorkspaceTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const requestedLens = useSearchParams().get("view");
+  const lens = LENSES.find((item) => item.id === requestedLens)?.id ?? "map";
 
   useAutoSync();
 
@@ -70,13 +71,16 @@ export default function App() {
   const level: "library" | "workspace" = routeId ? "workspace" : "library";
 
   const selectLens = (nextLens: Lens) => {
-    setLens(nextLens);
     setDetailsOpen(false);
-  };
-
-  const openCurrentStory = () => {
-    const id = useGraphStore.getState().projectId;
-    if (id && !routeId) router.push(`/stories/${encodeURIComponent(id)}`);
+    const id = routeId ?? useGraphStore.getState().projectId;
+    if (!id) return;
+    const here = new URL(window.location.href);
+    const story = routeId ? new URL(here) : new URL(`/stories/${encodeURIComponent(id)}`, here);
+    if (nextLens === "map") story.searchParams.delete("view");
+    else story.searchParams.set("view", nextLens);
+    if (story.href === here.href) return;
+    if (routeId) window.history.pushState(null, "", story);
+    else router.push(story.pathname + story.search);
   };
 
   useEffect(() => {
@@ -92,12 +96,10 @@ export default function App() {
   }, [routeId]);
 
   const jumpTo = (id: string, type: string): void => {
-    openCurrentStory();
-    if (type === "character") {
-      setLens("characters");
-      setDetailsOpen(false);
-    } else if (type !== "scene" || (lens !== "script" && lens !== "timeline")) {
-      setLens("map");
+    if (type === "character") selectLens("characters");
+    else if (type === "scene" && (lens === "script" || lens === "timeline")) selectLens(lens);
+    else {
+      selectLens("map");
       setDetailsOpen(true);
     }
     useGraphStore.getState().select([id]);
@@ -202,7 +204,7 @@ export default function App() {
                     </div>
                   }
                 >
-                  <TimelineView onScript={() => setLens("script")} />
+                  <TimelineView onScript={() => selectLens("script")} />
                 </Suspense>
               ) : null}
               {lens === "characters" ? (
@@ -216,7 +218,7 @@ export default function App() {
                   <CharactersView
                     onOpenNode={(id) => {
                       const type = useGraphStore.getState().nodes[id]?.type;
-                      setLens(type === "scene" ? "script" : "map");
+                      selectLens(type === "scene" ? "script" : "map");
                       setDetailsOpen(type !== "scene");
                     }}
                   />
@@ -253,10 +255,7 @@ export default function App() {
             onNavigate={(href) => router.push(href)}
             onToggleTheme={toggleTheme}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
-            onSelectLens={(nextLens) => {
-              openCurrentStory();
-              selectLens(nextLens);
-            }}
+            onSelectLens={selectLens}
             onAddScene={() => {
               const pid = useGraphStore.getState().projectId;
               if (pid) {

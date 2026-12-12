@@ -92,6 +92,13 @@
 .character-dossier__start button:hover {
   background: var(--accent-hover);
 }
+.character-dossier__cancel--danger {
+  color: #ffaaaa;
+}
+[data-theme="light"] .character-dossier__cancel--danger {
+  color: #a1242f;
+}
+
 .character-dossier__cancel:hover,
 .character-dossier__link:hover {
   background: var(--tint);
