@@ -1,3 +1,4 @@
+import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -187,12 +188,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
           </section>
         ) : (
           <>
-            {recent && (
+            {recent && !query.trim() && (
               <section
                 className="tln-library__welcome tln-library__resume"
                 aria-labelledby="resume-title"
               >
-                <DraftSheets />
+                <DraftSheets story={recent} />
                 <div className="tln-library__feature-copy">
                   <p className="tln-library__feature-label">Last opened</p>
                   <h2 id="resume-title">{recent.title}</h2>
@@ -260,7 +261,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
               </div>
             </div>
             <p className="tln-sr-only" role="status">
-              {visible.length} stories shown
+              {visible.length} {visible.length === 1 ? "story" : "stories"} shown
             </p>
             {visible.length ? (
               <div className={`tln-library__grid tln-library__grid--${layout}`}>
@@ -304,21 +305,58 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   );
 }
 
-function DraftSheets() {
+// React Bits SpotlightCard interaction, adapted for a single paper stack.
+function DraftSheets({ story }: { story?: GraphNode }) {
+  const reduced = useReducedMotion();
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const spring = { stiffness: 240, damping: 28 };
+  const lightX = useSpring(x, spring);
+  const lightY = useSpring(y, spring);
+
   return (
-    <div className="draft-sheets" aria-hidden="true">
+    <div
+      className="draft-sheets"
+      aria-hidden="true"
+      onPointerMove={
+        reduced
+          ? undefined
+          : (event) => {
+              if (event.pointerType !== "mouse") return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              x.set(event.clientX - bounds.left);
+              y.set(event.clientY - bounds.top);
+            }
+      }
+    >
+      {!reduced && <motion.div className="draft-sheets__light" style={{ x: lightX, y: lightY }} />}
       <div className="draft-sheets__page">
-        <strong>INT. WRITING ROOM — NIGHT</strong>
-        <i />
-        <i />
-        <i />
-        <div className="draft-sheets__dialogue">
-          <i />
-          <i />
-          <i />
-        </div>
-        <i />
-        <i />
+        {story ? (
+          <div className="draft-title">
+            <strong>{story.title}</strong>
+            {story.author && (
+              <span>
+                Written by
+                <br />
+                {story.author}
+              </span>
+            )}
+          </div>
+        ) : (
+          <>
+            <strong>INT. WRITING ROOM — NIGHT</strong>
+            <i />
+            <i />
+            <i />
+            <div className="draft-sheets__dialogue">
+              <i />
+              <i />
+              <i />
+            </div>
+            <i />
+            <i />
+          </>
+        )}
       </div>
     </div>
   );
