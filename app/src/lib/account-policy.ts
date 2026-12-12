@@ -37,13 +37,6 @@ export function parseAccounts(raw: string | undefined): Account[] {
   }
 }
 
-export function resolveAccount(accounts: Account[], login: string): Account | undefined {
-  const normalized = login.trim().toLowerCase();
-  return accounts.find(
-    (account) => account.email === normalized || account.username === normalized,
-  );
-}
-
 export function accountSyncKey(uid: string): string {
   return `user:${uid}`;
 }

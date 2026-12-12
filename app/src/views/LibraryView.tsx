@@ -1,5 +1,15 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Film, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+  ShieldCheck,
+  Upload,
+  X,
+} from "lucide-react";
 import { describeUsage } from "../data/durability";
 import { selectStories, type StorySort } from "../data/library";
 import { useStoryLibrary } from "./library/useStoryLibrary";
@@ -13,10 +23,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<GraphNode | null>(null);
   const [query, setQuery] = useState("");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [sort, setSort] = useState<StorySort>("library");
   const importInput = useRef<HTMLInputElement>(null);
   const newStoryButton = useRef<HTMLButtonElement>(null);
   const empty = library.projects.length === 0;
+  const recent = library.projects.find(({ id }) => id === library.projectId);
   const visible = useMemo(
     () => selectStories(library.projects, query, sort, library.stats),
     [library.projects, query, sort, library.stats],
@@ -42,11 +54,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         )}
         <header className="tln-library__head">
           <div>
-            <p className="tln-library__eyebrow">
-              <span /> THE WRITING ROOM
-            </p>
-            <h1 className="tln-library__title">Your stories</h1>
-            <p className="tln-library__count">A little structure. A world of possibilities.</p>
+            <h1 className="tln-library__title">Story library</h1>
           </div>
           <div className="tln-library__actions">
             <button
@@ -98,48 +106,47 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         )}
         {empty ? (
           <section className="tln-library__welcome" aria-labelledby="welcome-title">
-            <div className="tln-library__welcome-copy">
-              <BookOpen size={30} strokeWidth={1.25} aria-hidden="true" />
-              <h2 id="welcome-title">
-                Every story starts
-                <br />
-                with a possibility.
-              </h2>
-              <p>
-                Give that idea somewhere to go. Connect scenes, get to know your characters, and
-                turn the pieces into a screenplay.
-              </p>
+            <DraftSheets />
+            <div className="tln-library__feature-copy">
+              <h2 id="welcome-title">Start a screenplay</h2>
+              <p>Write a screenplay, map your scenes, and build your cast in one workspace.</p>
               <button
                 className="tln-library__sample"
                 disabled={library.pending}
                 onClick={() => void library.sample()}
               >
-                Open the sample story <ArrowRight size={17} aria-hidden="true" />
+                Open the sample story <ArrowRight size={16} aria-hidden="true" />
               </button>
-            </div>
-            <div className="tln-library__outline" aria-label="Your writing workflow">
-              <span className="tln-library__outline-label">FROM FIRST THOUGHT TO FINAL DRAFT</span>
-              {[
-                ["01", "Find the spark", "Capture an idea worth following."],
-                ["02", "Shape the story", "Connect your scenes and characters."],
-                ["03", "Write it into being", "Bring it all together on the page."],
-              ].map(([number, title, detail]) => (
-                <div className="tln-library__step" key={number}>
-                  <span>{number}</span>
-                  <div>
-                    <strong>{title}</strong>
-                    <p>{detail}</p>
-                  </div>
-                </div>
-              ))}
             </div>
           </section>
         ) : (
           <>
+            {recent && (
+              <section
+                className="tln-library__welcome tln-library__resume"
+                aria-labelledby="resume-title"
+              >
+                <DraftSheets />
+                <div className="tln-library__feature-copy">
+                  <p className="tln-library__feature-label">Last opened</p>
+                  <h2 id="resume-title">{recent.title}</h2>
+                  {recent.synopsis && <p>{recent.synopsis}</p>}
+                  <button
+                    className="tln-library__sample"
+                    disabled={library.pending}
+                    onClick={() => void library.open(recent.id)}
+                  >
+                    Resume story <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </section>
+            )}
             <div className="tln-library__toolbar">
-              <h2>
-                All stories <span>{library.projects.length}</span>
-              </h2>
+              <div>
+                <h2>
+                  All stories <span>{library.projects.length}</span>
+                </h2>
+              </div>
               <div className="tln-library__filters">
                 <div className="tln-library__search">
                   <Search size={16} aria-hidden="true" />
@@ -164,13 +171,33 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                   <option value="title">Title A–Z</option>
                   <option value="scenes">Most scenes</option>
                 </select>
+                <div className="tln-library__layout" role="group" aria-label="Story layout">
+                  <button
+                    type="button"
+                    title="Grid view"
+                    aria-label="Grid view"
+                    aria-pressed={layout === "grid"}
+                    onClick={() => setLayout("grid")}
+                  >
+                    <LayoutGrid size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    title="List view"
+                    aria-label="List view"
+                    aria-pressed={layout === "list"}
+                    onClick={() => setLayout("list")}
+                  >
+                    <List size={17} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
             <p className="tln-sr-only" role="status">
               {visible.length} stories shown
             </p>
             {visible.length ? (
-              <div className="tln-library__grid">
+              <div className={`tln-library__grid tln-library__grid--${layout}`}>
                 {visible.map((story) => (
                   <StoryCard
                     key={story.id}
@@ -203,11 +230,28 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                 ? `Stored in this browser, protected from automatic cleanup${describeUsage(library.durability) ? ` · ${describeUsage(library.durability)}` : ""}`
                 : "Stored in this browser. Keep a backup of your work."}
           </p>
-          <span>
-            <Film size={14} aria-hidden="true" /> Made for the stories only you can tell.
-          </span>
         </footer>
       </div>
     </main>
+  );
+}
+
+function DraftSheets() {
+  return (
+    <div className="draft-sheets" aria-hidden="true">
+      <div className="draft-sheets__page">
+        <strong>INT. WRITING ROOM — NIGHT</strong>
+        <i />
+        <i />
+        <i />
+        <div className="draft-sheets__dialogue">
+          <i />
+          <i />
+          <i />
+        </div>
+        <i />
+        <i />
+      </div>
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import type { GraphEdge, GraphNode } from "../../types";
 
 export function useStoryLibrary(onOpen: (id: string) => void) {
   const projects = useGraphStore((s) => s.projects);
+  const projectId = useGraphStore((s) => s.projectId);
   const durability = useGraphStore((s) => s.durability);
   const [stats, setStats] = useState<Record<string, StoryStats>>({});
   const [statsError, setStatsError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
 
   return {
     projects,
+    projectId,
     durability,
     stats,
     statsError,

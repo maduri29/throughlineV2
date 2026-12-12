@@ -30,7 +30,10 @@
   margin-bottom: 26px;
 }
 .by-title {
-  font: 600 46px/1.1 var(--font-sans);
+  font:
+    400 clamp(44px, 6vw, 76px)/1.05 Georgia,
+    serif;
+  letter-spacing: -0.05em;
   margin: 0 0 12px;
 }
 .by-subtitle {
@@ -503,4 +506,26 @@
 .by-conflict > section {
   padding: 12px 0;
   border-top: 1px solid var(--line);
+}
+
+.by-inspire {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.by-inspire span {
+  flex: 1 1 240px;
+  font:
+    italic 19px/1.4 Georgia,
+    serif;
+  color: var(--ink);
+}
+.by-inspire .tln-btn {
+  color: var(--accent);
+}
+.by-page .by-capture {
+  background: linear-gradient(115deg, var(--tint), transparent 65%), var(--panel);
+  border-color: var(--line-strong);
 }

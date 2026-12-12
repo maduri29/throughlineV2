@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { accountSyncKey, parseAccounts, resolveAccount } from "../src/lib/account-policy";
+import { accountSyncKey, parseAccounts } from "../src/lib/account-policy";
 
 const accounts = [
   { username: "writer1", email: "writer1@example.com", uid: "uid-one" },
@@ -8,13 +8,6 @@ const accounts = [
 ];
 
 describe("private account policy", () => {
-  it("resolves usernames and emails without case sensitivity", () => {
-    const group = parseAccounts(JSON.stringify(accounts));
-    expect(group).toHaveLength(3);
-    expect(resolveAccount(group, " WRITER1 ")?.uid).toBe("uid-one");
-    expect(resolveAccount(group, "WRITER2@example.com")?.uid).toBe("uid-two");
-    expect(resolveAccount(group, "stranger")).toBeUndefined();
-  });
   it("rejects missing, invalid and excessive account configuration", () => {
     for (const raw of [
       undefined,

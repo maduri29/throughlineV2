@@ -9,6 +9,7 @@
 // Import validates rather than trusts. A hand-edited or half-written file that
 // merges silently would corrupt the graph in ways undo cannot reach, so every
 // record is checked and anything unrecognised is rejected with a reason.
+import { kebab } from "./fountain";
 import { Effect } from "effect";
 import {
   EDGE_TYPES,
@@ -298,16 +299,6 @@ export function parseEnvelope(text: string): ImportResult {
 }
 
 /* -------------------------------- download -------------------------------- */
-
-export function kebab(title: string): string {
-  return (
-    title
-      .trim()
-      .replace(/[^\p{L}\p{N}\p{M}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "untitled"
-  );
-}
 
 export function downloadEnvelope(env: Envelope): void {
   const url = URL.createObjectURL(

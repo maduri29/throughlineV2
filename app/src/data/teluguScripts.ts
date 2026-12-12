@@ -17,9 +17,6 @@ export type TeluguScript = {
   writer: string;
   director: string;
   genre: string;
-  /** Which lane of the shelf this belongs to — one only, no overlaps.
-      Absent on bonus entries, which render outside the lanes. */
-  shelf?: "comedy" | "crime" | "society" | "epic";
   /** Honest label: "Shooting script PDF", "Censor script PDF", "Transcript", … */
   format: string;
   /** Who hosts it, e.g. "Film Companion Scripts". */
@@ -37,37 +34,6 @@ export type TeluguScript = {
   /** One or two lines on what a Story Lane writer should steal from it. */
   studyNote: string;
 };
-
-export type ShelfLane = {
-  id: "comedy" | "crime" | "society" | "epic";
-  name: string;
-  blurb: string;
-};
-
-/** Lanes are by story family, never by format — a transcript sits beside the
-    shooting scripts it keeps company with, badged honestly on its card. */
-export const SHELF_LANES: ShelfLane[] = [
-  {
-    id: "comedy",
-    name: "Comedy & romance",
-    blurb: "Jokes with architecture underneath — love stories that still turn.",
-  },
-  {
-    id: "crime",
-    name: "Crime & mystery",
-    blurb: "Clues planted in plain sight — comedies that investigate.",
-  },
-  {
-    id: "society",
-    name: "Society & power",
-    blurb: "Neighbourhoods, collectors, patriarchs — the world outside the window.",
-  },
-  {
-    id: "epic",
-    name: "Epic & obsession",
-    blurb: "Obsession at full volume — voice, scale, and the interval engine.",
-  },
-];
 
 export type ShelfKind = "movie" | "series" | "book";
 
@@ -99,7 +65,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Tharun Bhascker",
     director: "Tharun Bhascker",
     genre: "Rom-com",
-    shelf: "comedy",
     format: "Shooting script PDF",
     source: "Film Companion Scripts",
     pageUrl: "https://www.filmcompanion.in/companion-zone/download-the-script-of-pelli-choopulu",
@@ -118,7 +83,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Swaroop RSJ, Naveen Polishetty",
     director: "Swaroop RSJ",
     genre: "Detective comedy-thriller",
-    shelf: "crime",
     format: "Scene-divided shooting script PDF",
     source: "Film Companion Scripts",
     pageUrl:
@@ -139,7 +103,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Vivek Athreya",
     director: "Vivek Athreya",
     genre: "Crime caper / comedy",
-    shelf: "crime",
     format: "Screenplay PDF",
     source: "Film Companion Scripts",
     pageUrl: "https://www.filmcompanion.in/companion-zone/download-the-script-of-brochevarevarura",
@@ -158,7 +121,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Anudeep KV",
     director: "Anudeep KV",
     genre: "Comedy",
-    shelf: "comedy",
     format: "Censor script PDF (signed)",
     source: "Film Companion via Scrite",
     pageUrl: "https://www.scrite.io/download-jathi-ratnalu-telugu-movie-script-pdf/",
@@ -177,7 +139,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Venkatesh Maha",
     director: "Venkatesh Maha",
     genre: "Anthology / slice-of-life",
-    shelf: "society",
     format: "Full script PDF (English)",
     source: "Scriptick library",
     pageUrl: "https://scriptick.in/en/popular.html",
@@ -194,7 +155,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Deva Katta",
     director: "Deva Katta",
     genre: "Political drama",
-    shelf: "society",
     format: "152-page screenplay PDF (Telugu)",
     source: "Director via Idlebrain",
     pageUrl: "https://www.idlebrain.com/news/today/republic-screenplay.html",
@@ -212,7 +172,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Deva Katta",
     director: "Deva Katta",
     genre: "Political family drama",
-    shelf: "society",
     format: "Shooting draft script PDF, Mar 2009 (Telugu)",
     source: "Director via Idlebrain",
     pageUrl: "https://www.idlebrain.com/news/2000march20/prasthanam-screenplay.html",
@@ -229,7 +188,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Vivek Athreya",
     director: "Vivek Athreya",
     genre: "Romantic drama",
-    shelf: "comedy",
     format: "Published screenplay book (Telugu + English)",
     source: "Kinige / Bommalaata",
     pageUrl: "https://pdfcoffee.com/mentalmadilocinemascreenplay-free-kinigedotcom-pdf-free.html",
@@ -246,7 +204,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "Sandeep Reddy Vanga",
     director: "Sandeep Reddy Vanga",
     genre: "Romantic drama",
-    shelf: "epic",
     format: "Full dialogue transcript (English)",
     source: "Scripts.com",
     pageUrl: "https://www.scripts.com/script/arjun_reddy_3089",
@@ -262,7 +219,6 @@ export const TELUGU_SCRIPTS: TeluguScript[] = [
     writer: "K. V. Vijayendra Prasad",
     director: "S. S. Rajamouli",
     genre: "Epic action",
-    shelf: "epic",
     format: "Full dialogue transcript (English)",
     source: "Scripts.com",
     pageUrl: "https://www.scripts.com/script/baahubali:_the_beginning_3365",

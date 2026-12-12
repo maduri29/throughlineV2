@@ -4,7 +4,6 @@ import { expect, test } from "bun:test";
 import {
   SERIES_SPOTLIGHT,
   SHELF_BOOKS,
-  SHELF_LANES,
   TELUGU_SCRIPTS,
   shelfCategoryLabel,
   shelfCategoryOf,
@@ -59,21 +58,6 @@ test("poster hotlinks are wikimedia https URLs or absent", () => {
   for (const s of [...TELUGU_SCRIPTS, ...SERIES_SPOTLIGHT]) {
     if (s.posterUrl === undefined) continue;
     expect(s.posterUrl.startsWith("https://upload.wikimedia.org/")).toBe(true);
-  }
-});
-
-test("every film sits in exactly one lane, and no lane is empty", () => {
-  const laneIds = new Set(SHELF_LANES.map((l) => l.id));
-  expect(laneIds.size).toBe(SHELF_LANES.length);
-  for (const s of TELUGU_SCRIPTS) {
-    // Films must name a lane (bonus entries are exempt — they render outside).
-    expect(typeof s.shelf).toBe("string");
-    if (s.shelf) expect(laneIds.has(s.shelf)).toBe(true);
-  }
-  for (const l of SHELF_LANES) {
-    expect(l.name.trim().length).toBeGreaterThan(0);
-    expect(l.blurb.trim().length).toBeGreaterThan(0);
-    expect(TELUGU_SCRIPTS.some((s) => s.shelf === l.id)).toBe(true);
   }
 });
 

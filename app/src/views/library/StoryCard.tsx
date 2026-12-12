@@ -2,6 +2,24 @@ import { ArrowUpRight, Film, Trash2, Users } from "lucide-react";
 import type { GraphNode } from "../../types";
 import type { StoryStats } from "../../data/library";
 
+const palettes = ["dusk", "lagoon", "night", "desert"];
+
+export function StoryCover({ seed }: { seed: string }) {
+  let hash = 0;
+  for (const character of seed) hash = (Math.imul(hash, 31) + character.charCodeAt(0)) | 0;
+  return (
+    <span
+      className="tln-storycover"
+      data-palette={palettes[Math.abs(hash) % palettes.length]}
+      aria-hidden="true"
+    >
+      <span className="tln-storycover__sun" />
+      <span className="tln-storycover__ridge" />
+      <span className="tln-storycover__foreground" />
+    </span>
+  );
+}
+
 export function StoryCard({
   story,
   stats,
@@ -18,37 +36,35 @@ export function StoryCard({
   return (
     <div className="tln-storycard-wrap">
       <button className="tln-storycard" disabled={disabled} onClick={onOpen}>
-        <span className="tln-storycard__top">
-          <Film size={18} aria-hidden="true" />
-          <span>Story project</span>
-          <ArrowUpRight className="tln-storycard__arrow" size={20} aria-hidden="true" />
-        </span>
-        <span className="tln-storycard__title">{story.title}</span>
-        <span className="tln-storycard__by">
-          {story.author ? `by ${story.author}` : "Your next draft starts here"}
-        </span>
-        <span className="tln-storycard__synopsis">
-          {story.synopsis || "Build the world. Find the characters. Follow the story."}
-        </span>
-        <span className="tln-storycard__stats">
-          <span>
-            <Film size={14} aria-hidden="true" />{" "}
-            {stats ? `${stats.scenes} scene${stats.scenes === 1 ? "" : "s"}` : "Counts unavailable"}
-          </span>
-          {stats && (
+        <StoryCover seed={story.id} />
+        <span className="tln-storycard__body">
+          <span className="tln-storycard__title">{story.title}</span>
+          {story.author && <span className="tln-storycard__by">by {story.author}</span>}
+          {story.synopsis && <span className="tln-storycard__synopsis">{story.synopsis}</span>}
+          <span className="tln-storycard__stats">
             <span>
-              <Users size={14} aria-hidden="true" /> {stats.characters} in the cast
+              <Film size={14} aria-hidden="true" />{" "}
+              {stats
+                ? `${stats.scenes} scene${stats.scenes === 1 ? "" : "s"}`
+                : "Counts unavailable"}
             </span>
-          )}
+            {stats && (
+              <span>
+                <Users size={14} aria-hidden="true" /> {stats.characters} in the cast
+              </span>
+            )}
+          </span>
         </span>
+        <ArrowUpRight className="tln-storycard__arrow" size={18} aria-hidden="true" />
       </button>
       <button
         className="tln-storycard-delete"
         disabled={disabled}
+        title="Delete project"
         aria-label={`Delete project ${story.title}`}
         onClick={onDelete}
       >
-        <Trash2 size={14} aria-hidden="true" /> Delete project
+        <Trash2 size={15} aria-hidden="true" />
       </button>
     </div>
   );

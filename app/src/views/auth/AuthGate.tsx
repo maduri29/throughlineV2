@@ -11,7 +11,8 @@ import {
   type User,
 } from "firebase/auth";
 import { firebaseAuth, prepareAuth } from "../../lib/auth-client";
-import { getWorkspaceAccount, setWorkspaceAccount } from "../../data/account";
+import { ArrowRight, Feather, Eye, EyeOff } from "lucide-react";
+import { openLocalStudio, getWorkspaceAccount, setWorkspaceAccount } from "../../data/account";
 import "./auth.css";
 import { usePathname } from "next/navigation";
 import ProfilePage from "./ProfilePage";
@@ -42,10 +43,16 @@ function loginError(error: unknown): string {
   return error instanceof Error ? error.message : "Unable to sign in. Please try again.";
 }
 
+const studioKey = "storyLane.localStudio";
+const allowStudio = process.env.NODE_ENV === "development";
+
 export default function AuthGate({ children }: { children: ReactNode }) {
-  const [phase, setPhase] = useState<"checking" | "setup" | "login" | "ready">("checking");
+  const [phase, setPhase] = useState<"studio" | "checking" | "setup" | "login" | "ready">(
+    "checking",
+  );
   const [user, setUser] = useState<User | null>(null);
   const [login, setLogin] = useState("");
+  const [reveal, setReveal] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,7 +84,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const config = await response.json();
         if (disposed) return;
         if (!config.configured) {
-          setPhase("setup");
+          if (allowStudio && sessionStorage.getItem(studioKey)) {
+            openLocalStudio();
+            setPhase("studio");
+          } else setPhase("setup");
           return;
         }
         setRegistrationEnabled(config.registrationEnabled === true);
@@ -259,6 +269,33 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  if (phase === "studio") {
+    if (!pathname.startsWith("/profile")) return <div className="auth-workspace">{children}</div>;
+    return (
+      <main className="auth-page">
+        <section className="auth-card">
+          <h1>Local studio</h1>
+          <p>
+            Your work lives in this browser on this device. Export backups before clearing site data
+            or changing browsers.
+          </p>
+          <a className="tln-btn tln-btn--accent" href="/stories">
+            Return to stories
+          </a>
+          <button
+            className="tln-btn"
+            onClick={() => {
+              sessionStorage.removeItem(studioKey);
+              window.location.assign("/");
+            }}
+          >
+            Leave studio
+          </button>
+        </section>
+      </main>
+    );
+  }
+
   if (phase === "ready" && user) {
     if (pathname.startsWith("/profile"))
       return (
@@ -275,15 +312,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page doorway">
+      <div className="lookout" aria-hidden="true" />
       <section className="auth-card" aria-labelledby="login-heading">
-        <img className="auth-mark" src="/brand/story-lane-mark.svg" alt="" width="52" height="52" />
-        <span className="auth-eyebrow">STORY LANE</span>
+        <div className="studio-brand">
+          <Feather size={25} /> Story Lane
+        </div>
         <h1 id="login-heading">
           {phase === "checking"
             ? "Opening your workspace"
             : phase === "setup"
-              ? "Your stories deserve a private space"
+              ? allowStudio
+                ? "Write your screenplay."
+                : "Set up your workspace"
               : creating
                 ? "Make room for your story."
                 : "Back to your story."}
@@ -292,13 +333,30 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           <p role="status">Checking your saved sign-in…</p>
         ) : phase === "setup" ? (
           <>
-            <p>Private login is being set up. Your existing work is safely kept on this device.</p>
-            <p className="auth-help">
-              The workspace owner needs to connect Firebase and provision your account before you
-              can sign in.
-            </p>
+            {allowStudio ? (
+              <>
+                <p>
+                  Capture a thought, map your characters, and write your screenplay in one place.
+                </p>
+                <button
+                  className="tln-btn tln-btn--accent enter-studio"
+                  onClick={() => {
+                    sessionStorage.setItem(studioKey, "1");
+                    openLocalStudio();
+                    setPhase("studio");
+                  }}
+                >
+                  Open local studio <ArrowRight size={18} />
+                </button>
+                <p className="auth-help">
+                  Saved in this browser only. Export backups to keep a separate copy.
+                </p>
+              </>
+            ) : (
+              <p>Ask the workspace owner to connect Firebase and provision your account.</p>
+            )}
             <button className="tln-btn" onClick={() => window.location.reload()}>
-              Check again
+              {allowStudio ? "Recheck account setup" : "Check again"}
             </button>
           </>
         ) : (
@@ -340,10 +398,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 onChange={(event) => setLogin(event.target.value)}
                 disabled={busy}
               />
-              <label htmlFor="login-password">Password</label>
+              <div className="password-row">
+                <label htmlFor="login-password">Password</label>
+                <button
+                  type="button"
+                  aria-label={reveal ? "Hide password" : "Show password"}
+                  onClick={() => setReveal(!reveal)}
+                >
+                  {reveal ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
               <input
                 id="login-password"
-                type="password"
+                type={reveal ? "text" : "password"}
                 autoComplete={creating ? "new-password" : "current-password"}
                 minLength={creating ? 8 : undefined}
                 required
@@ -394,6 +461,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                   disabled={busy || (!creating && remaining === 0)}
                   onClick={() => {
                     setCreating(!creating);
+                    setReveal(false);
                     setPassword("");
                     setError("");
                     setNotice("");

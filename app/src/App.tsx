@@ -69,6 +69,16 @@ export default function App() {
         : "stories";
   const level: "library" | "workspace" = routeId ? "workspace" : "library";
 
+  const selectLens = (nextLens: Lens) => {
+    setLens(nextLens);
+    setDetailsOpen(false);
+  };
+
+  const openCurrentStory = () => {
+    const id = useGraphStore.getState().projectId;
+    if (id && !routeId) router.push(`/stories/${encodeURIComponent(id)}`);
+  };
+
   useEffect(() => {
     if (pathname !== "/" || status === "booting") return;
     const pid = useGraphStore.getState().projectId;
@@ -82,12 +92,11 @@ export default function App() {
   }, [routeId]);
 
   const jumpTo = (id: string, type: string): void => {
-    const pid = useGraphStore.getState().projectId;
-    if (pid && !routeId) router.push(`/stories/${pid}`);
+    openCurrentStory();
     if (type === "character") {
       setLens("characters");
       setDetailsOpen(false);
-    } else if (lens !== "script" && lens !== "timeline") {
+    } else if (type !== "scene" || (lens !== "script" && lens !== "timeline")) {
       setLens("map");
       setDetailsOpen(true);
     }
@@ -144,10 +153,7 @@ export default function App() {
             onUndo={undo}
             onRedo={redo}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
-            onSelectLens={(l) => {
-              setLens(l);
-              setDetailsOpen(false);
-            }}
+            onSelectLens={selectLens}
           />
 
           <div className="tln-workspace">
@@ -166,7 +172,13 @@ export default function App() {
                 </button>
               </div>
             )}
-            <div className="tln-workspace__lens">
+            <div
+              className="tln-workspace__lens"
+              id="story-lens-panel"
+              role="tabpanel"
+              aria-labelledby={`story-lens-${lens}`}
+              tabIndex={0}
+            >
               {lens === "map" ? (
                 <Suspense
                   fallback={
@@ -238,8 +250,8 @@ export default function App() {
             onToggleTheme={toggleTheme}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             onSelectLens={(nextLens) => {
-              setLens(nextLens);
-              setDetailsOpen(false);
+              openCurrentStory();
+              selectLens(nextLens);
             }}
             onAddScene={() => {
               const pid = useGraphStore.getState().projectId;

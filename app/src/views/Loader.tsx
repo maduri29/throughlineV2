@@ -36,18 +36,15 @@ export default function Loader({
   label = "FADE IN:",
   inline = false,
   kind = "clap",
-  line = "INT. KITCHEN - NIGHT",
 }: {
   /** Screenplay-flavoured caption; keep it short ("FADE IN:", "Rolling…"). */
   label?: string;
   /** Row variant for status lines (clap only); default is the centred mark. */
   inline?: boolean;
   kind?: LoaderKind;
-  /** The line the slug types; keep it slug-short. */
-  line?: string;
 }) {
   if (kind === "countdown") return <Countdown label={label} />;
-  if (kind === "slug") return <Slug line={line} />;
+  if (kind === "slug") return <Slug />;
   return (
     <div className={`tln-loader${inline ? " tln-loader--inline" : ""}`} role="status">
       <span className="tln-clap" aria-hidden="true">
@@ -78,7 +75,8 @@ function Countdown({ label }: { label: string }) {
   );
 }
 
-function Slug({ line }: { line: string }) {
+function Slug() {
+  const line = "INT. KITCHEN - NIGHT";
   const reduced = useReducedMotion();
   const [ti, setTi] = useState(0);
   useEffect(() => {

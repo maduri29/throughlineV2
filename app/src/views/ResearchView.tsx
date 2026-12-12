@@ -37,8 +37,7 @@ export default function ResearchView() {
             </p>
             <h1 className="tln-library__title">Research</h1>
             <p className="tln-library__count">
-              Material that informs the work: beat sheets, field guides, field notes — and a
-              screenplay shelf.
+              Collect references and study scripts, series, and craft books.
             </p>
           </div>
           <div className="tln-library__actions rs-head__actions">

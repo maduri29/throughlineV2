@@ -13,6 +13,7 @@ export function useSequenceWorkspace() {
   const [groupName, setGroupName] = useState("");
   const [addingGroup, setAddingGroup] = useState(false);
   const [query, setQuery] = useState("");
+  const [undrafted, setUndrafted] = useState(false);
   const [filter, setFilter] = useState("all");
   const [collapsed, setCollapsed] = useState<string[]>([]);
 
@@ -95,6 +96,7 @@ export function useSequenceWorkspace() {
     if (!sequence.length) return [];
     const matchAll = filter === "all";
     return sequence.filter((item) => {
+      if (undrafted && item.scene.fountain?.trim()) return false;
       if (!matchAll && groupFor(item.container) !== filter) return false;
       if (!lowerQuery) return true;
       const sc = item.scene;
@@ -104,7 +106,7 @@ export function useSequenceWorkspace() {
         Boolean(sc.turningPoint && sc.turningPoint.toLowerCase().includes(lowerQuery))
       );
     });
-  }, [sequence, filter, groupFor, lowerQuery]);
+  }, [sequence, filter, groupFor, lowerQuery, undrafted]);
 
   const add = (groupId: string) => {
     setQuery("");
@@ -136,6 +138,8 @@ export function useSequenceWorkspace() {
     siblings,
     selectedIndex,
     matching,
+    undrafted,
+    setUndrafted,
     query,
     setQuery,
     filter,

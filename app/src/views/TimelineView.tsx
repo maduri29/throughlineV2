@@ -23,7 +23,9 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
           <h2>
             Scene by scene<span>{ws.sequence.length}</span>
           </h2>
-          <p>Shape the order. Find the turning points.</p>
+          {ws.sequence.length > 0 && (
+            <progress aria-label="Drafted scenes" value={ws.drafted} max={ws.sequence.length} />
+          )}
         </div>
         <button
           className="sb-primary"
@@ -88,8 +90,17 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
       )}
 
       <nav className="sb-filters" aria-label="Filter sequences">
-        <button aria-pressed={ws.filter === "all"} onClick={() => ws.setFilter("all")}>
+        <button
+          aria-pressed={ws.filter === "all" && !ws.undrafted}
+          onClick={() => {
+            ws.setFilter("all");
+            ws.setUndrafted(false);
+          }}
+        >
           All scenes <span>{ws.sequence.length}</span>
+        </button>
+        <button aria-pressed={ws.undrafted} onClick={() => ws.setUndrafted(!ws.undrafted)}>
+          Needs a draft <span>{ws.sequence.length - ws.drafted}</span>
         </button>
         {ws.visibleGroups
           .filter((g) => g.id !== ws.project?.id)
@@ -114,14 +125,15 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
 
           {ws.matching.length === 0 &&
             ws.sequence.length > 0 &&
-            (ws.query || ws.filter !== "all") && (
+            (ws.query || ws.undrafted || ws.filter !== "all") && (
               <div className="sb-empty">
                 <h3>No matching scenes</h3>
-                <p>Try a different title or a few words from the outline.</p>
+                <p>Try another search or clear the filters.</p>
                 <button
                   className="sb-quiet"
                   onClick={() => {
                     ws.setQuery("");
+                    ws.setUndrafted(false);
                     ws.setFilter("all");
                   }}
                 >
@@ -137,8 +149,8 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
                 const items = ws.matching.filter(
                   (item) => ws.groupFor(item.container) === group.id,
                 );
-                if (ws.query && !items.length) return null;
-                const isShut = ws.collapsed.includes(group.id) && !ws.query;
+                if ((ws.query || ws.undrafted) && !items.length) return null;
+                const isShut = ws.collapsed.includes(group.id) && !ws.query && !ws.undrafted;
 
                 return (
                   <SequenceGroupLane

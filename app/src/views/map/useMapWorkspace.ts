@@ -35,6 +35,7 @@ export function useMapWorkspace() {
   const screenToFlow = useReactFlow().screenToFlowPosition;
 
   const [filters, setFilters] = useState<Filters>(ALL_ON);
+  const [loadedProject, setLoadedProject] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeq = useRef(1);
@@ -44,12 +45,13 @@ export function useMapWorkspace() {
     if (!projectId) return;
     let alive = true;
     void metaGet<string>(`filters.${projectId}`).then((raw) => {
-      if (!alive || !raw) return;
+      if (!alive) return;
       try {
-        setFilters({ ...ALL_ON, ...(JSON.parse(raw) as Partial<Filters>) });
+        setFilters({ ...ALL_ON, ...(JSON.parse(raw ?? "{}") as Partial<Filters>) });
       } catch {
-        /* keep defaults on corrupt state */
+        setFilters(ALL_ON);
       }
+      setLoadedProject(projectId);
     });
     return () => {
       alive = false;
@@ -57,9 +59,9 @@ export function useMapWorkspace() {
   }, [projectId]);
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || loadedProject !== projectId) return;
     void metaSet(`filters.${projectId}`, JSON.stringify(filters));
-  }, [filters, projectId]);
+  }, [filters, projectId, loadedProject]);
 
   const toggleFilter = useCallback((chip: Chip) => {
     setFilters((f) => ({ ...f, [chip]: !f[chip] }));
@@ -219,6 +221,7 @@ export function useMapWorkspace() {
   return {
     filters,
     toggleFilter,
+    resetFilters: () => setFilters(ALL_ON),
     addNodeOfType,
     rfNodes,
     rfEdges,

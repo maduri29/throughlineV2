@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search, UserRound } from "lucide-react";
+import { Moon, Search, Sun, UserRound } from "lucide-react";
 import Logo from "../views/Logo";
 import { SECTIONS } from "./navigation";
 
@@ -21,30 +20,39 @@ export function AppHeader({
   toggleTheme,
   onOpenPalette,
 }: AppHeaderProps) {
-  const router = useRouter();
-
   return (
     <>
       <header className="tln-header">
-        <button className="tln-brand" onClick={() => router.push("/stories")} title="All stories">
+        <Link
+          href="/stories"
+          className="tln-brand"
+          title="All stories"
+          aria-label="Story Lane, all stories"
+        >
           <Logo />
-        </button>
+        </Link>
 
-        {section !== "story" && (
-          <nav className="tln-nav" aria-label="Sections">
-            {SECTIONS.map((sec) => (
-              <button
+        <nav className="tln-nav" aria-label="Sections">
+          {SECTIONS.map((sec) => {
+            const current =
+              section === sec.id
+                ? "page"
+                : section === "story" && sec.id === "stories"
+                  ? "location"
+                  : undefined;
+            return (
+              <Link
                 key={sec.id}
-                aria-current={section === sec.id ? "page" : undefined}
-                className={`tln-nav__tab${section === sec.id ? " tln-nav__tab--on" : ""}`}
-                onClick={() => router.push(sec.href)}
+                href={sec.href}
+                aria-current={current}
+                className={`tln-nav__tab${current ? " tln-nav__tab--on" : ""}`}
               >
                 {sec.icon}
                 <span className="tln-nav__label">{sec.label}</span>
-              </button>
-            ))}
-          </nav>
-        )}
+              </Link>
+            );
+          })}
+        </nav>
 
         <div className="tln-header__actions">
           <button
@@ -56,51 +64,20 @@ export function AppHeader({
             title="Quick search (Ctrl+K / ⌘K)"
           >
             <Search size={16} aria-hidden="true" />
-            <span>Quick search</span>
+            <span>Search or run a command</span>
             <kbd>⌘ / Ctrl K</kbd>
           </button>
 
           <button
             className="tln-tool tln-tool--theme"
             onClick={toggleTheme}
-            title={
-              theme === "dark"
-                ? "Switch to Archival Print (Light)"
-                : "Switch to Director's Studio (Dark)"
-            }
+            title={theme === "dark" ? "Use light theme" : "Use dark theme"}
             aria-label="Toggle theme"
           >
             {theme === "dark" ? (
-              <svg
-                className="tln-tool__icon"
-                viewBox="0 0 16 16"
-                width="15"
-                height="15"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="8" r="3.2" />
-                <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" />
-              </svg>
+              <Sun size={16} aria-hidden="true" />
             ) : (
-              <svg
-                className="tln-tool__icon"
-                viewBox="0 0 16 16"
-                width="15"
-                height="15"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M13.5 9.5a5.5 5.5 0 1 1-7-7 4.5 4.5 0 0 0 7 7z" />
-              </svg>
+              <Moon size={16} aria-hidden="true" />
             )}
           </button>
 

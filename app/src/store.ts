@@ -1,3 +1,4 @@
+import { isLocalStudio } from "./data/account";
 // Story Lane state: normalized in-memory maps over IndexedDB (ADR-0001) with a
 // full persisted undo/redo op-log (ADR-0003) and hybrid autosave (ADR-0004).
 // Persistence and graph mutation engine are encapsulated in headless GraphEngine.
@@ -30,12 +31,9 @@ type Actions = {
   select: (ids: string[]) => void;
   addNode: (partial: Pick<GraphNode, "type" | "title"> & Partial<GraphNode>) => string;
   patchNode: (id: string, patch: Partial<GraphNode>) => void;
-  /** Schedule scenes in one undoable step; days come from autoScheduleDays. */
-  scheduleScenes: (plan: Array<{ id: string; day: number | null }>) => void;
   deleteSelection: () => void;
   deleteNodes: (ids: string[]) => void;
   connect: (from: string, to: string, type: EdgeType, label?: string) => boolean;
-  patchEdge: (id: string, patch: Partial<GraphEdge>) => void;
   deleteEdge: (id: string) => void;
   setOrder: (containerId: string, order: string[]) => void;
   moveScene: (sceneId: string, containerId: string, beforeId?: string) => void;
@@ -56,12 +54,6 @@ type Actions = {
   ) => Promise<string>;
   patchReference: (id: string, patch: Partial<GraphNode>) => Promise<void>;
   deleteReference: (id: string) => Promise<void>;
-  /** Jot an idea into the boneyard; resolves to its id. */
-  addSeed: (title: string) => Promise<string>;
-  patchSeed: (id: string, patch: Partial<GraphNode>) => Promise<void>;
-  deleteSeed: (id: string) => Promise<void>;
-  /** Turn an idea into a story, keeping the link back (CONTEXT: Grew Into). */
-  growSeed: (id: string) => Promise<string | null>;
   /** Put the sample story on the shelf, on request only; resolves to its id. */
   openSample: () => Promise<string | null>;
   /** Storage bucket status; null until boot has asked. */
@@ -131,8 +123,6 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
 
     patchNode: (id, patch) => graphEngine.patchNode(id, patch),
 
-    scheduleScenes: (plan) => graphEngine.scheduleScenes(plan),
-
     deleteSelection: () => {
       graphEngine.deleteNodes(get().selection);
       set({ selection: [] });
@@ -145,8 +135,6 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
     },
 
     connect: (from, to, type, label) => graphEngine.connect(from, to, type, label),
-
-    patchEdge: (id, patch) => graphEngine.patchEdge(id, patch),
 
     deleteEdge: (id) => graphEngine.deleteEdge(id),
 
@@ -189,14 +177,6 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
 
     deleteReference: (id) => graphEngine.deleteReference(id),
 
-    addSeed: (title) => graphEngine.addSeed(title),
-
-    patchSeed: (id, patch) => graphEngine.patchSeed(id, patch),
-
-    deleteSeed: (id) => graphEngine.deleteSeed(id),
-
-    growSeed: (id) => graphEngine.growSeed(id),
-
     openSample: async () => {
       const id = await graphEngine.openSample();
       set({ selection: [] });
@@ -214,6 +194,7 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
     forceSave: () => graphEngine.forceSave(),
 
     syncNow: async () => {
+      if (isLocalStudio()) return;
       if (graphEngine.isDeletingProject() || get().syncStatus === "syncing") return;
       set({ syncStatus: "syncing", syncMessage: null });
       const res = await executeSync(() => graphEngine.forceSave());

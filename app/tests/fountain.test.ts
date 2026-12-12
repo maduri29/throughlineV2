@@ -225,6 +225,7 @@ describe("sequence board export order", () => {
 
 describe("kebab filename generation", () => {
   test("generates clean hyphenated ASCII filenames", () => {
+    expect(kebab("Project Inception 2026")).toBe("project-inception-2026");
     expect(kebab("My Screenplay Title")).toBe("my-screenplay-title");
     expect(kebab("Action / Adventure - Part 1!")).toBe("action-adventure-part-1");
   });

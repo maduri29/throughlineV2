@@ -1,7 +1,5 @@
 import { describe, expect, it, beforeEach, afterAll } from "bun:test";
 import {
-  getSyncKey,
-  setSyncKey,
   getLastSyncedAt,
   executeSync,
   getSyncConflicts,
@@ -43,19 +41,6 @@ describe("sync data helpers", () => {
   afterAll(() => {
     // @ts-expect-error test cleanup
     delete globalThis.window;
-  });
-
-  it("handles syncKey getter and setter correctly", () => {
-    expect(getSyncKey()).toBe("");
-
-    setSyncKey("my-test-key");
-    expect(getSyncKey()).toBe("my-test-key");
-
-    // Setting empty string clears sync key and last synced timestamp
-    mockStorage.setItem("throughline.last_synced_at", "123456");
-    setSyncKey("   ");
-    expect(getSyncKey()).toBe("");
-    expect(getLastSyncedAt()).toBeNull();
   });
 
   it("retrieves last synced timestamp when present and valid", () => {

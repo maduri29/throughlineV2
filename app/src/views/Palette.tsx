@@ -11,6 +11,7 @@ import {
   Search,
   SunMoon,
   UserPlus,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -113,12 +114,12 @@ export default function Palette({
 
     // Action Commands
     const commands: Item[] = [];
-    if (onOpenDiagnostics) {
+    if (onOpenDiagnostics && projectId) {
       commands.push({
         id: "cmd-diagnostics",
         group: "Commands",
-        label: "Story Architecture Diagnostics",
-        sub: "Effect-powered narrative health check for cycles, orphans, and craft gaps",
+        label: "Story diagnostics",
+        sub: "Find disconnected beats, cycles, and gaps in your story",
         icon: Activity,
         execute: onOpenDiagnostics,
       });
@@ -127,43 +128,43 @@ export default function Palette({
       commands.push({
         id: "cmd-theme",
         group: "Commands",
-        label: "Toggle Theme",
+        label: "Toggle theme",
         sub: "Switch between dark and light workspace themes",
         icon: SunMoon,
         execute: onToggleTheme,
       });
     }
-    if (onSelectLens) {
+    if (onSelectLens && projectId) {
       commands.push(
         {
           id: "cmd-lens-map",
           group: "Commands",
-          label: "Switch to Story Map",
-          sub: "View beat-board canvas and relationship graph",
+          label: "Story map",
+          sub: "Open the story canvas and its relationship graph",
           icon: LayoutGrid,
           execute: () => onSelectLens("map"),
         },
         {
           id: "cmd-lens-timeline",
           group: "Commands",
-          label: "Switch to Sequence Board",
-          sub: "Arrange scenes chronologically into sequences and episodes",
+          label: "Timeline",
+          sub: "Open the sequence board to arrange scenes, sequences, and episodes",
           icon: Calendar,
           execute: () => onSelectLens("timeline"),
         },
         {
           id: "cmd-lens-characters",
           group: "Commands",
-          label: "Switch to Character Dossiers",
-          sub: "Explore cast roster, arcs, and character profiles",
+          label: "Characters",
+          sub: "Open the cast roster, arcs, and character dossiers",
           icon: Users,
           execute: () => onSelectLens("characters"),
         },
         {
           id: "cmd-lens-script",
           group: "Commands",
-          label: "Switch to Script Editor",
-          sub: "Write screenplay in Fountain with live preview & Telugu font support",
+          label: "Script editor",
+          sub: "Write in Fountain and preview the formatted screenplay",
           icon: FileText,
           execute: () => onSelectLens("script"),
         },
@@ -173,7 +174,7 @@ export default function Palette({
       commands.push({
         id: "cmd-add-scene",
         group: "Commands",
-        label: "Add New Scene",
+        label: "Add scene",
         sub: "Create a new scene card in the current story",
         icon: Plus,
         execute: onAddScene,
@@ -183,7 +184,7 @@ export default function Palette({
       commands.push({
         id: "cmd-add-character",
         group: "Commands",
-        label: "Add New Character",
+        label: "Add character",
         sub: "Create a new character in the story's cast roster",
         icon: UserPlus,
         execute: onAddCharacter,
@@ -210,6 +211,16 @@ export default function Palette({
             : "Explore your sources and references",
       href: section.href,
     }));
+    if (q && matchesTerms("account profile settings save sync")) {
+      places.push({
+        id: "account",
+        group: "Places",
+        label: "Account",
+        sub: "Manage your profile and cloud sync",
+        href: "/profile",
+        icon: UserRound,
+      });
+    }
 
     const stories: Item[] = projects
       .filter((story) =>
@@ -251,10 +262,21 @@ export default function Palette({
         type: node.type,
       }));
 
-    if (q) {
-      return [...filteredCommands, ...stories, ...storyNodes, ...places];
+    if (!q) {
+      const shortcuts = projectId
+        ? filteredCommands.filter((item) => item.id.startsWith("cmd-lens-"))
+        : [];
+      return [...shortcuts, ...places, ...stories.slice(0, 5), ...storyNodes.slice(0, 5)];
     }
-    return [...filteredCommands.slice(0, 4), ...places, ...stories, ...storyNodes];
+    const titleScore = (item: Item) => {
+      const title = item.label.toLowerCase();
+      if (title === q) return 2;
+      return Number(title.startsWith(q));
+    };
+    return [places, stories, storyNodes, filteredCommands]
+      .map((group) => group.sort((a, b) => titleScore(b) - titleScore(a)))
+      .sort((a, b) => (b[0] ? titleScore(b[0]) : 0) - (a[0] ? titleScore(a[0]) : 0))
+      .flat();
   }, [
     q,
     nodes,
@@ -290,7 +312,10 @@ export default function Palette({
       className="tln-palette"
       aria-label="Quick search and commands"
       aria-describedby={`${id}-scope`}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onKeyDown={(event) => {
         // Keep map and editor shortcuts from acting behind the modal.
         if (!((event.ctrlKey || event.metaKey) && ["k", "s"].includes(event.key.toLowerCase()))) {
@@ -331,7 +356,7 @@ export default function Palette({
           aria-autocomplete="list"
           aria-controls={`${id}-results`}
           aria-activedescendant={items.length ? `${id}-item-${safeActive}` : undefined}
-          placeholder="Find a story, scene, or type a command (diagnostics, theme, lens)…"
+          placeholder="Search or run a command…"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -353,8 +378,8 @@ export default function Palette({
           <X size={18} aria-hidden="true" />
         </button>
       </div>
-      <p className="tln-palette__scope" id={`${id}-scope`}>
-        Stories · Commands · Scenes & characters in your current story
+      <p className="sr-only" id={`${id}-scope`}>
+        Search your stories, current story content, or workspace commands.
       </p>
       <div
         className="tln-palette__list"
@@ -419,11 +444,19 @@ export default function Palette({
         </div>
       )}
       <div className="tln-palette__hint">
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> navigate <kbd>↵</kbd> run/open <kbd>esc</kbd> close
+        <span className="tln-palette__keys">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> Select
+          </span>
+          <span>
+            <kbd>↵</kbd> Open
+          </span>
+          <span>
+            <kbd>Esc</kbd> Close
+          </span>
         </span>
         <span role="status">
-          {items.length} {items.length === 1 ? "result" : "results"} shown
+          {items.length} {items.length === 1 ? "result" : "results"}
         </span>
       </div>
     </dialog>

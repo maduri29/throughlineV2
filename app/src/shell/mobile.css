@@ -6,103 +6,86 @@
 }
 
 @media (max-width: 700px) {
+  .tln-app {
+    --shell-gutter: 12px;
+  }
+
   .tln-header {
-    gap: 6px 10px;
-    padding: 8px 12px;
-  }
-  .tln-story-bar {
-    padding: 8px 12px;
-    gap: 8px;
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 8px;
     min-height: auto;
+    padding-top: 6px;
   }
-  .tln-story-bar__left {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-  }
-  .tln-story-bar__meta {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-    gap: 6px;
-    flex: 1;
-  }
-  .tln-story-bar__title {
-    font-size: 14px;
-    max-width: calc(100vw - 200px);
-  }
-  .tln-story-bar__divider {
-    display: none;
-  }
-  .tln-story-bar__actions {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    gap: 6px;
-  }
-  .tln-story-bar .tln-tools,
-  .tln-story-bar .tln-status,
-  .tln-story-bar .tln-tool--lone {
-    flex-shrink: 0;
-  }
-  .tln-story-bar__right {
-    width: 100%;
-  }
-  .tln-header .tln-brand {
-    width: auto;
-    min-height: 44px;
-  }
-  .tln-header .tln-brand .tln-logo {
-    width: 32px;
-    height: 32px;
-  }
-  .tln-logo-lockup {
-    gap: 7px;
-  }
-  .tln-logo-lockup__title {
-    font-size: 18px;
-  }
-  .tln-logo-lockup__subtitle {
-    font-size: 10px;
-  }
-  .tln-header .tln-header__actions :is(.tln-tool, .tln-sync-btn, .tln-quick-search) {
-    min-width: 36px;
-    width: 36px;
-    min-height: 44px;
-    height: 44px;
-  }
-  .tln-header .tln-brand,
-  .tln-header .tln-tool,
-  .tln-sync-btn {
-    min-height: 44px;
-  }
-  .tln-header .tln-tool {
-    min-width: 44px;
-  }
-  .tln-lens-tabs {
-    order: 12;
-    width: 100%;
-    display: flex;
-    overflow-x: auto;
-    flex-shrink: 0;
-  }
-  .tln-lens-tab {
-    flex: 1;
-    min-height: 44px;
-    padding: 6px 8px;
-  }
-  .tln-nav {
+
+  .tln-header__actions {
+    grid-column: 2;
+    grid-row: 1;
     gap: 4px;
   }
+
+  .tln-header .tln-header__actions :is(.tln-tool, .tln-quick-search) {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tln-brand .tln-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .tln-logo-lockup {
+    gap: 6px;
+  }
+
+  .tln-logo-lockup__title {
+    font-size: 15px;
+    letter-spacing: 0.015em;
+  }
+
+  .tln-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: 4px;
+  }
+
   .tln-nav__tab {
     min-height: 44px;
     flex: 1;
-    justify-content: center;
   }
+
+  .tln-story-bar {
+    gap: 6px 5px;
+    padding-block: 6px;
+  }
+
+  .tln-story-bar__actions {
+    gap: 4px;
+  }
+
+  .tln-story-bar__actions > .script-downloads summary {
+    height: 36px;
+    width: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tln-story-bar__actions > .script-downloads summary span {
+    display: none;
+  }
+
+  .tln-story-bar__actions :is(.tln-tool, .tln-status) {
+    height: 36px;
+  }
+
+  .tln-lens-tab {
+    min-height: 44px;
+    padding-inline: 2px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+
   .tln-workspace {
     position: relative;
     flex-direction: column;
@@ -130,7 +113,7 @@
     display: flex;
     position: absolute;
     z-index: 30;
-    inset: 49px 0 0;
+    inset: 53px 0 0;
     width: auto;
     overflow-y: auto;
     border-left: 0;
@@ -139,10 +122,6 @@
     width: auto;
     flex-shrink: 0;
     overflow: visible;
-  }
-  .tln-chars {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
   }
   .tln-jot,
   .tln-seed__row,
@@ -158,9 +137,6 @@
   .tln-seed__title {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .tln-boneyard__filters {
-    flex-wrap: wrap;
   }
   .tln-library__head {
     max-width: 100%;
@@ -180,12 +156,6 @@
   .tln-script__ta .cm-content {
     font-size: 16px;
   }
-  .tln-sync-input-row {
-    flex-wrap: wrap;
-  }
-  .tln-sync-input-row input {
-    min-width: 0;
-  }
 }
 @media (max-width: 700px) {
   .tln-chips {
@@ -199,9 +169,5 @@
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
-  }
-  .tln-palette {
-    width: calc(100vw - 24px);
-    max-height: calc(100dvh - 32px);
   }
 }

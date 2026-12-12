@@ -32,23 +32,22 @@
   [data-theme="dark"] {
     color-scheme: dark;
     /* Shadcn / Zinc Dark Theme */
-    --bg: #101214;
-    --panel: #15181b;
-    --card: #1c2024;
-    --card-elevated: #2b3035;
-    --ink: #fafafa;
-    --ink-2: #a1a1aa;
-    --dim: #71717a;
-    --line: #2b3035;
-    --line-strong: #3f3f46;
-    --line-focus: #8ddaaf;
+    --bg: #111115;
+    --panel: #19181b;
+    --card: #211f22;
+    --card-elevated: #302a2b;
+    --ink: #f4ecdc;
+    --ink-2: #b9ad9c;
+    --dim: #887e76;
+    --line: #302a2b;
+    --line-strong: #594744;
 
-    /* Story Lane: mint from the selected Shot / Reverse Shot identity. */
-    --accent: #8ddaaf;
-    --accent-hover: #b0ebc9;
-    --accent-fg: #101214;
-    --tint: rgba(141, 218, 175, 0.1);
-    --glow: rgba(141, 218, 175, 0.2);
+    /* Story Lane: sunset. */
+    --accent: #e9a368;
+    --accent-hover: #f5bd83;
+    --accent-fg: #171211;
+    --tint: rgba(233, 163, 104, 0.12);
+    --glow: rgba(233, 163, 104, 0.2);
 
     /* Graph Hues */
     --scene: #38bdf8;
@@ -63,8 +62,6 @@
     --warn: #c6a573;
     --danger: #ef4444;
 
-    --fb: #f97316;
-
     /* Shadows (Shadcn crisp subtle elevations) */
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
     --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
@@ -75,23 +72,22 @@
   [data-theme="light"] {
     color-scheme: light;
     /* Shadcn / Zinc Light Theme */
-    --bg: #ffffff;
-    --panel: #f4f4f5;
-    --card: #ffffff;
-    --card-elevated: #fafafa;
-    --ink: #101214;
-    --ink-2: #52525b;
-    --dim: #71717a;
-    --line: #e4e4e7;
-    --line-strong: #d4d4d8;
-    --line-focus: #247454;
+    --bg: #f0eadf;
+    --panel: #e8dfd0;
+    --card: #f7f1e7;
+    --card-elevated: #e5d9c5;
+    --ink: #241d1b;
+    --ink-2: #66584e;
+    --dim: #88796d;
+    --line: #d6c9b8;
+    --line-strong: #bfae99;
 
-    /* A deeper mint-family green keeps light-theme controls legible. */
-    --accent: #247454;
-    --accent-hover: #195a40;
-    --accent-fg: #ffffff;
-    --tint: rgba(36, 116, 84, 0.08);
-    --glow: rgba(36, 116, 84, 0.16);
+    /* A deeper burnt orange keeps light-theme controls legible. */
+    --accent: #9b4b30;
+    --accent-hover: #773623;
+    --accent-fg: #fff6e9;
+    --tint: rgba(155, 75, 48, 0.1);
+    --glow: rgba(155, 75, 48, 0.18);
 
     /* Graph Hues */
     --scene: #0284c7;
@@ -106,8 +102,6 @@
     --warn: #d97706;
     --danger: #dc2626;
 
-    --fb: #ea580c;
-
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
     --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
@@ -120,7 +114,6 @@
     --font-sans:
       "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
     --font-display: "Cinzel", Georgia, "Palatino Linotype", Palatino, "Times New Roman", serif;
-    --font-cinzel: "Cinzel", Georgia, serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --font-script: "Courier Prime", "Courier New", Courier, monospace;
     --font-script-family: "Noto Sans Telugu", "Courier Prime", "Courier New", sans-serif;

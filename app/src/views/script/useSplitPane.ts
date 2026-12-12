@@ -11,6 +11,26 @@ export function useSplitPane(initialPct = 50) {
   const [collapsed, setCollapsed] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
+  const onDividerKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    switch (event.key) {
+      case "ArrowLeft":
+        setSplitPct((value) => Math.max(MIN_PCT, value - 5));
+        break;
+      case "ArrowRight":
+        setSplitPct((value) => Math.min(MAX_PCT, value + 5));
+        break;
+      case "Home":
+        setSplitPct(MIN_PCT);
+        break;
+      case "End":
+        setSplitPct(MAX_PCT);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  }, []);
+
   /* Divider drag clamped to 15–85%. */
   const onDividerDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -34,5 +54,6 @@ export function useSplitPane(initialPct = 50) {
     setCollapsed,
     wrapRef,
     onDividerDown,
+    onDividerKeyDown,
   };
 }

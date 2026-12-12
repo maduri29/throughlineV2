@@ -283,14 +283,6 @@ export function scopedScenesByProjectEffect(
   );
 }
 
-export function summarizeStories(
-  projects: GraphNode[],
-  nodes: GraphNode[],
-  edges: GraphEdge[],
-): Record<string, StoryStats> {
-  return Effect.runSync(summarizeStoriesEffect(projects, nodes, edges));
-}
-
 export function selectStories(
   projects: GraphNode[],
   query: string,

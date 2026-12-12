@@ -1,6 +1,11 @@
+import { useState } from "react";
 import type { CharacterDetail } from "../../data/characters";
 import type { GraphNode } from "../../types";
 import { CharacterPoster } from "./CharacterPoster";
+
+function countLabel(count: number = 0, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
 
 interface CharacterRosterProps {
   charactersCount: number;
@@ -25,6 +30,15 @@ export function CharacterRoster({
   onChoose,
   details,
 }: CharacterRosterProps) {
+  const [order, setOrder] = useState("name");
+  function weight(id: string) {
+    const detail = details?.get(id);
+    return (order === "scenes" ? detail?.sceneIds.length : detail?.relations.length) ?? 0;
+  }
+  const cast =
+    order === "name"
+      ? visibleCharacters
+      : [...visibleCharacters].sort((a, b) => weight(b.id) - weight(a.id));
   return (
     <aside className="characters-roster" aria-label="Character roster">
       <div className="characters-roster__heading">
@@ -65,8 +79,20 @@ export function CharacterRoster({
         )}
       </div>
 
+      {charactersCount > 1 && (
+        <select
+          className="cast-order"
+          aria-label="Sort cast"
+          value={order}
+          onChange={(event) => setOrder(event.target.value)}
+        >
+          <option value="name">Name (A–Z)</option>
+          <option value="scenes">Most scenes</option>
+          <option value="relations">Most connections</option>
+        </select>
+      )}
       <div className="characters-roster__list">
-        {visibleCharacters.map((item) => (
+        {cast.map((item) => (
           <button
             key={item.id}
             className={`characters-roster__item${item.id === activeId ? " is-selected" : ""}`}
@@ -89,7 +115,8 @@ export function CharacterRoster({
                 {[item.role, item.age].filter(Boolean).join(" · ") || "Add character details"}
               </small>
               <span className="characters-roster__meta">
-                {details?.get(item.id)?.sceneIds.length ?? 0} scenes
+                {countLabel(details?.get(item.id)?.sceneIds.length, "scene")} ·{" "}
+                {countLabel(details?.get(item.id)?.relations.length, "link")}
               </span>
               {item.synopsis && <span className="characters-roster__intro">{item.synopsis}</span>}
             </span>

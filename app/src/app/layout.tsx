@@ -16,6 +16,7 @@ import "../shell/mobile.css";
 import "../views/palette.css";
 import "../views/boneyard/boneyard.css";
 import "../views/research/research.css";
+import "../theme/production-desk.css";
 
 export const metadata: Metadata = {
   title: "Story Lane",

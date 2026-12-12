@@ -73,11 +73,9 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
     <main className={`tln-library by-page${selectedId ? " by-page--selected" : ""}`}>
       <header className="by-header">
         <div>
-          <p className="by-eyebrow">ROOM TO WANDER</p>
+          <p className="by-eyebrow">IDEA NOTEBOOK</p>
           <h1 className="by-title">Boneyard</h1>
-          <p className="by-subtitle">
-            Loose thoughts. Unexpected connections. Stories still becoming.
-          </p>
+          <p className="by-subtitle">Save a fragment, connect ideas, or grow them into a story.</p>
         </div>
         <div className="by-actions">
           <button

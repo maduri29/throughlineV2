@@ -69,7 +69,7 @@
   animation: typo-fade-in 0.15s ease-out;
 }
 
-@media (max-width: 768px) {
+@container story-lens (max-width: 840px) {
   .tln-script-typo__scrim {
     display: block;
     position: fixed;

@@ -1,12 +1,12 @@
 /** Option 07 transparent header lockup: shot / reverse shot dialogue frames. */
-export default function Logo({ size = 44 }: { size?: number }) {
+export default function Logo() {
   return (
     <span className="tln-logo-lockup">
       <svg
         className="tln-logo"
         viewBox="0 0 128 128"
-        width={size}
-        height={size}
+        width={44}
+        height={44}
         aria-hidden="true"
         focusable="false"
       >
@@ -23,7 +23,6 @@ export default function Logo({ size = 44 }: { size?: number }) {
       </svg>
       <span className="tln-logo-lockup__type">
         <span className="tln-logo-lockup__title">Story Lane</span>
-        <span className="tln-logo-lockup__subtitle">Stories made for the screen</span>
       </span>
     </span>
   );

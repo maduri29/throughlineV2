@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChevronDown, Clapperboard, Globe } from "lucide-react";
 import {
   SHELF_BOOKS,
@@ -64,10 +65,19 @@ export function ResearchShelf({
   onSaveBook,
   scopeTitle,
 }: ResearchShelfProps) {
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().trim().split(/\s+/);
   const inShelf = (t: TeluguScript | SeriesSpotlight | ShelfBook): boolean => {
     const c = shelfCategoryOf(t);
+    const credits =
+      "author" in t
+        ? [t.author, t.blurb, t.why]
+        : [t.writer, t.director, t.genre, t.logline, t.studyNote];
+    const index = [t.title, t.year, c.lang, ...credits].join(" ").toLowerCase();
     return (
-      (shelfWhat === "all" || c.kind === shelfWhat) && (shelfLang === "all" || c.lang === shelfLang)
+      words.every((word) => index.includes(word)) &&
+      (shelfWhat === "all" || c.kind === shelfWhat) &&
+      (shelfLang === "all" || c.lang === shelfLang)
     );
   };
 
@@ -82,11 +92,17 @@ export function ResearchShelf({
         <span className="tln-sheets__label rs-blueprints__label">
           <Clapperboard size={14} aria-hidden="true" /> Screenplay study shelf
         </span>
-        <span className="rs-blueprints__hint">
-          Scripts, series and craft books — filter by what and language, open to read.
-        </span>
+        <span className="rs-blueprints__hint">Search by title, creator, year, or subject.</span>
       </div>
       <div className="rs-telugu__filtersbar">
+        <input
+          className="shelf-search"
+          type="search"
+          aria-label="Search study shelf"
+          placeholder="Search the shelf…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         <div className="rs-telugu__filter">
           <label htmlFor="rs-telugu-what">What</label>
           <div className="rs-scope-filter" title="Show one kind of shelf item">
@@ -207,10 +223,11 @@ export function ResearchShelf({
       {shelfVisible === 0 && (
         <div className="rs-empty">
           <h2>Nothing on this shelf combination</h2>
-          <p>Try widening the filters — every language pairs with something.</p>
+          <p>Try another search or clear the filters.</p>
           <button
             className="tln-btn"
             onClick={() => {
+              setQuery("");
               onShelfWhatChange("all");
               onShelfLangChange("all");
             }}

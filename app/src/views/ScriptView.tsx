@@ -1,8 +1,5 @@
-// Script lens (T6 contract): split textarea + live preview, draggable 15–85%
-// divider, collapsible preview, graph-owned locked slug, full-template
-// skeletons with bracketed hints, whole-project .fountain export.
-import { useMemo, useState } from "react";
-import { Eye, ListOrdered, PenLine } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff, ListOrdered, Maximize, Minimize, PenLine } from "lucide-react";
 import {
   parseFountain,
   renderPreview,
@@ -33,7 +30,18 @@ export default function ScriptView() {
 
   const [sceneId, setSceneId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"scenes" | "edit" | "preview">("edit");
+  const [focusMode, setFocusMode] = useState(false);
   const [typography, setTypography] = useState<ScriptTypographyState>(() => loadScriptTypography());
+
+  useEffect(() => {
+    if (!focusMode) return;
+    document.querySelector<HTMLElement>(".tln-script--focus .cm-content")?.focus();
+    const exitFocusMode = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) setFocusMode(false);
+    };
+    window.addEventListener("keydown", exitFocusMode);
+    return () => window.removeEventListener("keydown", exitFocusMode);
+  }, [focusMode]);
 
   const handleTypographyChange = (next: ScriptTypographyState) => {
     setTypography(next);
@@ -59,20 +67,20 @@ export default function ScriptView() {
 
   // Derived initial pick — no setState-in-effect cascade.
   const selectedId = useGraphStore((s) => s.selection[0]);
-  const effectiveSceneId =
-    sceneId ??
-    (sequence.some((item) => item.scene.id === selectedId) ? selectedId : undefined) ??
-    sequence[0]?.scene.id ??
-    null;
+  const currentIndex = sequence.findIndex((item) => item.scene.id === sceneId);
+  const selectedIndex = sequence.findIndex((item) => item.scene.id === selectedId);
+  const sceneIndex = currentIndex >= 0 ? currentIndex : Math.max(selectedIndex, 0);
+  const effectiveSceneId = sequence[sceneIndex]?.scene.id ?? null;
 
-  const { buffers, scheduleScene, flushScene } = useScriptBuffers(sceneId);
-  const { splitPct, collapsed, setCollapsed, wrapRef, onDividerDown } = useSplitPane();
+  const { buffers, scheduleScene, flushScene } = useScriptBuffers(effectiveSceneId);
+  const { splitPct, collapsed, setCollapsed, wrapRef, onDividerDown, onDividerKeyDown } =
+    useSplitPane();
 
   const scene = effectiveSceneId ? nodeMap[effectiveSceneId] : undefined;
-  const storedText = scene?.fountain?.trim() ? (scene.fountain ?? "") : "";
-  const text =
-    (effectiveSceneId ? buffers[effectiveSceneId] : undefined) ??
-    (scene ? storedText || skeletonBody(scene) : "");
+  const savedText = scene?.fountain;
+  const draftText = effectiveSceneId ? buffers[effectiveSceneId] : undefined;
+  const isWritingTemplate = draftText == null && savedText == null;
+  const text = draftText ?? savedText ?? (scene ? skeletonBody(scene) : "");
 
   const locationTitle =
     locationBySceneId.get(scene?.id ?? "") ??
@@ -82,7 +90,20 @@ export default function ScriptView() {
       ? scene.title
       : null);
   const slug = scene ? slugFor(scene, locationTitle) : "";
-  const previewHtml = useMemo(() => renderPreview(parseFountain(text).els), [text]);
+  const { previewHtml, wordCount, dialogueBeats } = useMemo(() => {
+    const { els } = parseFountain(text);
+    let wordCount = 0;
+    let dialogueBeats = 0;
+    for (const element of els) {
+      if (element.type === "dialogue") dialogueBeats += 1;
+      if (element.type === "action" || element.type === "dialogue" || element.type === "lyric") {
+        wordCount +=
+          element.text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)
+            ?.length ?? 0;
+      }
+    }
+    return { previewHtml: renderPreview(els), wordCount, dialogueBeats };
+  }, [text]);
 
   const handleInsertCueSnippet = () => {
     if (!scene) return;
@@ -133,9 +154,7 @@ export default function ScriptView() {
 
       // Check if a location with this title already exists in the graph
       const existingLoc = Object.values(store.nodes).find(
-        (n) =>
-          n.type === "location" &&
-          n.title.trim().toLowerCase() === cleanLoc.toLowerCase(),
+        (n) => n.type === "location" && n.title.trim().toLowerCase() === cleanLoc.toLowerCase(),
       );
 
       if (existingLoc) {
@@ -185,10 +204,44 @@ export default function ScriptView() {
       </div>
     );
 
-  const mobileClass = `tln-script--mobile-${mobileTab}`;
+  const mobileClass = `tln-script--mobile-${focusMode ? "edit" : mobileTab}`;
+  const previewHidden = collapsed || focusMode;
 
   return (
-    <div className={`tln-script ${mobileClass}`} style={typoStyles}>
+    <div
+      className={`tln-script ${mobileClass}${focusMode ? " tln-script--focus" : ""}`}
+      style={typoStyles}
+    >
+      <header className="tln-script__header">
+        <div className="tln-script__header-copy">
+          <span className="tln-script__workspace-label">
+            {focusMode ? "Focus mode" : "Screenplay"}
+          </span>
+          <h1>{focusMode ? scene?.title || "Untitled scene" : project.title}</h1>
+        </div>
+        <div className="tln-script__header-actions">
+          <button
+            className="tln-script__view-button tln-script__preview-toggle"
+            type="button"
+            aria-controls="script-preview"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            {collapsed ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
+            {collapsed ? "Show preview" : "Hide preview"}
+          </button>
+          <button
+            className="tln-script__view-button tln-script__focus-toggle"
+            type="button"
+            onClick={() => setFocusMode((value) => !value)}
+            disabled={!scene && !focusMode}
+          >
+            {focusMode ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
+            {focusMode ? "Exit focus" : "Focus"}
+          </button>
+        </div>
+      </header>
+
       <nav className="tln-script__mobile-nav" aria-label="Script mobile navigation">
         <button
           type="button"
@@ -219,71 +272,114 @@ export default function ScriptView() {
         </button>
       </nav>
 
-      <ScriptSequenceRail
-        sequence={sequence}
-        effectiveSceneId={effectiveSceneId}
-        locationBySceneId={locationBySceneId}
-        onSelectScene={(id) => {
-          setSceneId(id);
-          setMobileTab("edit");
-        }}
-        onAddScene={handleAddScene}
-        onMoveScene={handleMoveScene}
-        onDeleteScene={handleDeleteScene}
-        onCloseMobileRail={() => setMobileTab("edit")}
-      />
+      <div className="tln-script__workspace">
+        <ScriptSequenceRail
+          sequence={sequence}
+          effectiveSceneId={effectiveSceneId}
+          locationBySceneId={locationBySceneId}
+          onSelectScene={(id) => {
+            setSceneId(id);
+            setMobileTab("edit");
+          }}
+          onAddScene={handleAddScene}
+          onMoveScene={handleMoveScene}
+          onDeleteScene={handleDeleteScene}
+          onCloseMobileRail={() => setMobileTab("edit")}
+        />
 
-      <div className="tln-script__main" ref={wrapRef}>
-        <div
-          className="tln-script__edit"
-          style={{ flexBasis: collapsed ? "100%" : `${splitPct}%` }}
-        >
-          <ScriptToolbar
-            slug={slug}
-            scene={scene}
-            onPatchScene={handlePatchScene}
-            typography={typography}
-            onTypographyChange={handleTypographyChange}
-            onInsertCueSnippet={handleInsertCueSnippet}
-            sequence={sequence}
-            effectiveSceneId={effectiveSceneId}
-            onSelectScene={(id) => {
-              setSceneId(id);
-              setMobileTab("edit");
-            }}
-            locationBySceneId={locationBySceneId}
-          />
-
-          {scene ? (
-            <FountainEditor
-              className="tln-script__ta"
-              value={text}
-              onChange={(v) => scheduleScene(scene.id, v)}
-              onBlur={() => flushScene(scene.id)}
+        <div className="tln-script__writing">
+          {scene && (
+            <ScriptToolbar
+              slug={slug}
+              scene={scene}
+              onPatchScene={handlePatchScene}
+              typography={typography}
+              onTypographyChange={handleTypographyChange}
+              onInsertCueSnippet={handleInsertCueSnippet}
+              sequence={sequence}
+              effectiveSceneId={effectiveSceneId}
+              onSelectScene={(id) => {
+                setSceneId(id);
+                setMobileTab("edit");
+              }}
+              locationBySceneId={locationBySceneId}
             />
-          ) : (
-            <div className="tln-script__empty">Select a scene on the left.</div>
           )}
-        </div>
 
-        {!collapsed ? (
-          <>
-            <div className="tln-script__divider" onMouseDown={onDividerDown} />
+          <div className="tln-script__main" ref={wrapRef}>
             <div
-              className="tln-script__preview"
-              dangerouslySetInnerHTML={{ __html: previewHtml }}
+              className="tln-script__edit"
+              style={{ flexBasis: previewHidden ? "100%" : `${splitPct}%` }}
+              id="screenplay-editor"
+            >
+              {scene ? (
+                <>
+                  {focusMode && <p className="tln-script__focus-slug">{slug}</p>}
+                  <FountainEditor
+                    className="tln-script__ta"
+                    value={text}
+                    onChange={(v) => scheduleScene(scene.id, v)}
+                    onBlur={() => flushScene(scene.id)}
+                  />
+                  <footer className="tln-script__metrics" aria-label="Writing metrics">
+                    <span>
+                      Scene {sceneIndex + 1} of {sequence.length}
+                    </span>
+                    <span>
+                      {isWritingTemplate ? 0 : wordCount}{" "}
+                      {wordCount === 1 && !isWritingTemplate ? "word" : "words"}
+                    </span>
+                    <span>
+                      {isWritingTemplate ? 0 : dialogueBeats}{" "}
+                      {dialogueBeats === 1 && !isWritingTemplate
+                        ? "dialogue block"
+                        : "dialogue blocks"}
+                    </span>
+                  </footer>
+                </>
+              ) : (
+                <div className="tln-script__empty">
+                  <p>Add a scene to start writing.</p>
+                  <button
+                    className="tln-script__view-button"
+                    type="button"
+                    onClick={() => handleAddScene()}
+                  >
+                    Add scene
+                  </button>
+                </div>
+              )}
+            </div>
+            <div
+              className={`tln-script__divider${previewHidden ? " tln-script__pane-hidden" : ""}`}
+              role="separator"
+              aria-label="Writing and preview split"
+              aria-orientation="vertical"
+              aria-controls="screenplay-editor"
+              aria-valuemin={15}
+              aria-valuemax={85}
+              aria-valuenow={Math.round(splitPct)}
+              tabIndex={0}
+              onMouseDown={onDividerDown}
+              onKeyDown={onDividerKeyDown}
             />
-          </>
-        ) : null}
-
-        <button
-          className="tln-script__collapse"
-          onClick={() => setCollapsed((c) => !c)}
-          title={collapsed ? "Show preview" : "Hide preview"}
-          aria-label={collapsed ? "Show script preview" : "Hide script preview"}
-        >
-          {collapsed ? "◀" : "▶"}
-        </button>
+            <section
+              id="script-preview"
+              aria-label="Formatted screenplay preview"
+              className={`tln-script__preview${previewHidden ? " tln-script__pane-hidden" : ""}`}
+            >
+              <div className="tln-script__preview-label">Scene preview</div>
+              {scene ? (
+                <article className="tln-script__paper">
+                  <h2 className="tln-f-slug">{slug}</h2>
+                  <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
+                </article>
+              ) : (
+                <p className="tln-script__empty">Select a scene to preview it.</p>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
     </div>
   );

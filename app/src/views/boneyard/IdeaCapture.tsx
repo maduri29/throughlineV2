@@ -1,6 +1,16 @@
+import { useState } from "react";
 import type { RefObject } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Shuffle, X } from "lucide-react";
 import { DraftWarning } from "./Draft";
+
+const prompts = [
+  "A stranger knows the ending of your protagonist’s story. What do they ask for in return?",
+  "Two people arrive at the same place to say goodbye to different versions of the same person.",
+  "The power goes out. Who keeps talking, and who finally tells the truth?",
+  "Write a reunion where only one person remembers the last time they met.",
+  "What would your character refuse to sell, even on the worst day of their life?",
+  "Every morning the town wakes up one minute earlier. Who notices first?",
+];
 
 export interface IdeaCaptureProps {
   composerRef: RefObject<HTMLTextAreaElement | null>;
@@ -19,8 +29,38 @@ export function IdeaCapture({
   pending,
   draftError,
 }: IdeaCaptureProps) {
+  const [prompt, setPrompt] = useState<number | null>(null);
   return (
     <section className="by-capture" aria-label="Capture an idea">
+      <div className="by-inspire">
+        <button
+          className="tln-btn"
+          type="button"
+          onClick={() => {
+            setPrompt((current) =>
+              current === null
+                ? Math.floor(Math.random() * prompts.length)
+                : (current + 1) % prompts.length,
+            );
+            composerRef.current?.focus();
+          }}
+        >
+          <Shuffle size={14} /> {prompt === null ? "Give me a prompt" : "Another prompt"}
+        </button>
+        {prompt !== null && (
+          <>
+            <span aria-live="polite">{prompts[prompt]}</span>
+            <button
+              className="tln-btn"
+              type="button"
+              aria-label="Dismiss prompt"
+              onClick={() => setPrompt(null)}
+            >
+              <X size={15} />
+            </button>
+          </>
+        )}
+      </div>
       <textarea
         ref={composerRef}
         aria-label="New idea"

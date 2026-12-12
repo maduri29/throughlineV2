@@ -1,5 +1,6 @@
-import { useRouter } from "next/navigation";
-import { Activity, Cloud, CloudCheck, Laptop, RefreshCw } from "lucide-react";
+import { isLocalStudio } from "../data/account";
+import Link from "next/link";
+import { Activity, Cloud, CloudCheck, Laptop, Redo2, RefreshCw, Undo2 } from "lucide-react";
 import ScriptDownloads from "../views/ScriptDownloads";
 import { LENSES, type Lens } from "./navigation";
 
@@ -8,7 +9,7 @@ const SAVE_LABEL: Record<string, string> = {
   saved: "Saved on this device",
   saving: "Saving…",
   dirty: "Unsaved edits",
-  error: "Save failed — retry with Ctrl+S",
+  error: "Save failed. Use Ctrl+S or ⌘S to retry.",
 };
 
 interface StoryBarProps {
@@ -38,133 +39,120 @@ export function StoryBar({
   onOpenDiagnostics,
   onSelectLens,
 }: StoryBarProps) {
-  const router = useRouter();
+  const local = isLocalStudio();
+  const saveLabel = SAVE_LABEL[status] ?? "Saved";
 
   return (
     <div className="tln-story-bar">
-      <div className="tln-story-bar__left">
-        <nav className="tln-story-bar__crumbs" aria-label="Story navigation">
-          <button className="tln-story-bar__crumb" onClick={() => router.push("/stories")}>
-            Stories
+      <p className="tln-story-bar__title" title={projectTitle} aria-label="Current story">
+        {projectTitle ?? "Opening story…"}
+      </p>
+
+      <div
+        className="tln-lens-tabs"
+        role="tablist"
+        aria-label="Story lenses"
+        onKeyDown={(event) => {
+          const current = LENSES.findIndex((item) => item.id === lens);
+          const last = LENSES.length - 1;
+          const positions: Record<string, number> = {
+            ArrowLeft: current === 0 ? last : current - 1,
+            ArrowRight: current === last ? 0 : current + 1,
+            Home: 0,
+            End: last,
+          };
+          const next = LENSES[positions[event.key] ?? -1];
+          if (!next) return;
+          event.preventDefault();
+          onSelectLens(next.id);
+          event.currentTarget.querySelector<HTMLElement>(`#story-lens-${next.id}`)?.focus();
+        }}
+      >
+        {LENSES.map((item) => (
+          <button
+            key={item.id}
+            id={`story-lens-${item.id}`}
+            role="tab"
+            aria-selected={lens === item.id}
+            aria-controls={lens === item.id ? "story-lens-panel" : undefined}
+            tabIndex={lens === item.id ? 0 : -1}
+            className={`tln-lens-tab${lens === item.id ? " tln-lens-tab--on" : ""}`}
+            onClick={() => onSelectLens(item.id)}
+          >
+            {item.icon}
+            <span className="tln-lens-tab__label">{item.label}</span>
           </button>
-          <span className="tln-story-bar__crumb-separator" aria-hidden="true">
-            /
-          </span>
-          <span className="tln-story-bar__title" title={projectTitle ?? ""}>
-            {projectTitle ?? ""}
-          </span>
-        </nav>
+        ))}
+      </div>
 
-        <span className="tln-story-bar__divider" aria-hidden="true" />
-
-        <div className="tln-story-bar__actions">
-          <span className="tln-tools">
-            <button
-              className="tln-tool"
-              onClick={onUndo}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-            >
-              <svg
-                className="tln-tool__icon"
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3.5 6.5h6a3.5 3.5 0 0 1 0 7H7" />
-                <path d="M6.5 3.5 3.5 6.5l3 3" />
-              </svg>
-            </button>
-            <button
-              className="tln-tool"
-              onClick={onRedo}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Shift+Z)"
-              aria-label="Redo"
-            >
-              <svg
-                className="tln-tool__icon"
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12.5 6.5h-6a3.5 3.5 0 0 0 0 7H9" />
-                <path d="m9.5 3.5 3 3-3 3" />
-              </svg>
-            </button>
-          </span>
-
-          <ScriptDownloads />
-
+      <div className="tln-story-bar__actions">
+        <span className="tln-tools">
           <button
             className="tln-tool"
-            onClick={onOpenDiagnostics}
-            title="Story Architecture & Health Diagnostics (powered by Effect)"
-            aria-label="Story Health Diagnostics"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z / ⌘Z)"
+            aria-label="Undo"
           >
-            <Activity size={15} />
+            <Undo2 size={16} aria-hidden="true" />
           </button>
-
           <button
-            className="tln-status"
-            onClick={() => router.push("/profile#sync")}
-            title={
-              syncMessage ??
-              `${SAVE_LABEL[status] ?? "Saved"} • Cloud: ${syncStatus}. View save and sync status in your profile.`
-            }
-            aria-label={
-              syncMessage ?? `${SAVE_LABEL[status] ?? "Saved on this device"}, cloud ${syncStatus}`
-            }
+            className="tln-tool"
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="Redo (Ctrl+Shift+Z / ⇧⌘Z)"
+            aria-label="Redo"
           >
-            <span className={`tln-status__part tln-status__local--${status}`}>
-              <i className="tln-status__dot" aria-hidden="true" />
-              <Laptop size={13} className="tln-status__device-icon" aria-hidden="true" />
-              <span className="sr-only">{SAVE_LABEL[status] ?? "Saved"}</span>
-            </span>
+            <Redo2 size={16} aria-hidden="true" />
+          </button>
+        </span>
+
+        <ScriptDownloads />
+
+        <button
+          className="tln-tool tln-tool--lone"
+          onClick={onOpenDiagnostics}
+          title="Story health diagnostics"
+          aria-label="Story Health Diagnostics"
+        >
+          <Activity size={16} aria-hidden="true" />
+        </button>
+
+        <Link
+          href={local ? "/profile" : "/profile#sync"}
+          className="tln-status"
+          title={
+            local
+              ? `${saveLabel} · Local studio`
+              : (syncMessage ?? `${saveLabel} · Cloud: ${syncStatus}. View save and sync status.`)
+          }
+          aria-label={
+            local
+              ? `${saveLabel}, local studio`
+              : (syncMessage ?? `${saveLabel}, cloud ${syncStatus}`)
+          }
+        >
+          <span className={`tln-status__part tln-status__local--${status}`} aria-hidden="true">
+            <i className="tln-status__dot" />
+            <Laptop size={14} className="tln-status__device-icon" />
+          </span>
+          {local ? (
+            <span className="tln-status__label">{saveLabel}</span>
+          ) : (
             <span
               className={`tln-status__cloud tln-status__cloud--${syncStatus}`}
               aria-hidden="true"
             >
               {syncStatus === "syncing" ? (
-                <RefreshCw size={12} className="tln-spin" />
+                <RefreshCw size={13} className="tln-spin" />
               ) : syncStatus === "synced" ? (
-                <CloudCheck size={13} />
+                <CloudCheck size={14} />
               ) : (
-                <Cloud size={13} />
+                <Cloud size={14} />
               )}
             </span>
-          </button>
-        </div>
-      </div>
-
-      <div className="tln-story-bar__right">
-        <span className="tln-lens-tabs" role="tablist" aria-label="Story lenses">
-          {LENSES.map((l) => (
-            <button
-              key={l.id}
-              role="tab"
-              aria-selected={lens === l.id}
-              className={`tln-lens-tab${lens === l.id ? " tln-lens-tab--on" : ""}`}
-              onClick={() => onSelectLens(l.id)}
-            >
-              {l.icon}
-              <span className="tln-lens-tab__label">{l.label}</span>
-            </button>
-          ))}
-        </span>
+          )}
+        </Link>
       </div>
     </div>
   );

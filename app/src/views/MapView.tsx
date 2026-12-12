@@ -27,6 +27,7 @@ function MapInner() {
     <div className="tln-map" onDoubleClick={ws.onDoubleClick}>
       <MapToolbar
         filters={ws.filters}
+        onReset={ws.resetFilters}
         onToggleFilter={ws.toggleFilter}
         onAddNodeType={ws.addNodeOfType}
       />

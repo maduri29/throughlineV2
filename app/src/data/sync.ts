@@ -1,7 +1,7 @@
 import { Effect, Schedule } from "effect";
 import type { GraphEdge, GraphNode } from "../types";
 import { parseRevisions } from "./boneyard/validation";
-import { accountStorageKey, getWorkspaceAccount } from "./account";
+import { accountStorageKey, getWorkspaceAccount, isLocalStudio } from "./account";
 import { authenticatedFetch } from "../lib/auth-client";
 import { getSyncStorage, type SyncStorageAdapter } from "./syncStorage";
 
@@ -82,22 +82,12 @@ export async function resolveSyncConflicts(
 const SYNC_KEY_STORAGE = "throughline.sync_key";
 const LAST_SYNCED_STORAGE = "throughline.last_synced_at";
 
-export function getSyncKey(): string {
+function getSyncKey(): string {
+  if (isLocalStudio()) return "";
   const uid = getWorkspaceAccount();
   if (uid) return `user:${uid}`;
   if (typeof window === "undefined") return "";
   return localStorage.getItem(SYNC_KEY_STORAGE) ?? "";
-}
-
-export function setSyncKey(key: string): void {
-  if (getWorkspaceAccount()) return;
-  if (typeof window === "undefined") return;
-  if (!key.trim()) {
-    localStorage.removeItem(SYNC_KEY_STORAGE);
-    localStorage.removeItem(LAST_SYNCED_STORAGE);
-  } else {
-    localStorage.setItem(SYNC_KEY_STORAGE, key.trim());
-  }
 }
 
 export function getLastSyncedAt(): number | null {

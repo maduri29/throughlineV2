@@ -83,7 +83,6 @@
   padding: 14px;
 }
 .characters-roster__item {
-  display: flex;
   width: 100%;
   min-width: 0;
   gap: 11px;
@@ -103,17 +102,6 @@
 .characters-roster__item.is-selected {
   background: color-mix(in srgb, var(--character) 8%, var(--card));
   border-color: color-mix(in srgb, var(--character) 30%, var(--line));
-}
-.characters-roster__initial {
-  flex: 0 0 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  color: var(--character);
-  background: color-mix(in srgb, var(--character) 12%, var(--card));
-  font-size: 16px;
-  font-weight: 700;
 }
 .characters-roster__copy {
   display: grid;
@@ -165,8 +153,7 @@
   gap: 7px;
 }
 .character-dossier__edit,
-.character-dossier__cancel,
-.character-dossier__add-details {
+.character-dossier__cancel {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 9px 12px;
@@ -182,11 +169,6 @@
   background: var(--character);
   border-color: var(--character);
   color: white;
-}
-.character-dossier__add-details {
-  margin: 0 0 24px;
-  color: var(--character);
-  border-color: color-mix(in srgb, var(--character) 35%, var(--line));
 }
 .character-dossier__summary {
   margin: 24px 0;
@@ -242,18 +224,6 @@
   color: var(--dim);
   font-size: 12px;
   line-height: 1.5;
-}
-.character-dossier__mark {
-  flex: 0 0 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--character) 30%, var(--line));
-  border-radius: 13px;
-  color: var(--character);
-  background: color-mix(in srgb, var(--character) 10%, var(--card));
-  font-size: 23px;
-  font-weight: 700;
 }
 .character-dossier__section {
   padding: 26px 0 28px;
@@ -465,11 +435,6 @@
     max-width: 190px;
     padding: 6px 8px;
   }
-  .characters-roster__initial {
-    flex-basis: 29px;
-    height: 29px;
-    font-size: 13px;
-  }
   .characters-roster__copy {
     max-width: 120px;
   }
@@ -499,11 +464,6 @@
   }
   .character-dossier__header p {
     display: none;
-  }
-  .character-dossier__mark {
-    flex-basis: 37px;
-    height: 37px;
-    font-size: 18px;
   }
   .character-dossier__section {
     padding: 19px 0;
@@ -631,11 +591,6 @@
 .character-identity__scenes {
   color: var(--dim);
   font-size: 12px;
-}
-.character-identity .character-identity__traits {
-  font-size: 13px;
-  color: var(--dim);
-  white-space: pre-wrap;
 }
 .character-poster__controls {
   display: flex;
@@ -862,5 +817,26 @@
 @media (prefers-reduced-motion: reduce) {
   .characters-roster__item {
     transition: none;
+  }
+}
+
+.cast-order {
+  margin: 4px 16px;
+  padding: 7px;
+  background: var(--panel);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.characters-roster h2 {
+  font:
+    400 26px/1.15 Georgia,
+    serif;
+}
+
+@media (max-width: 700px) {
+  .tln-app .characters-workspace .characters-roster {
+    width: 100%;
   }
 }

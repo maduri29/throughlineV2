@@ -174,6 +174,15 @@ function collectIds(ops: Op[]): { nodeIds: string[]; edgeIds: string[] } {
   return { nodeIds, edgeIds };
 }
 
+function affectsProjects(ops: Op[], nodes: Record<string, GraphNode>): boolean {
+  return ops.some((op) => {
+    if (op.t === "addNode") return op.node.type === "project";
+    if (op.t === "patchNode") return nodes[op.id]?.type === "project";
+    if (op.t === "deleteNodes") return op.nodes.some((node) => node.type === "project");
+    return false;
+  });
+}
+
 export class GraphEngine {
   private storage: GraphStorageAdapter;
   private state: GraphEngineState;
@@ -318,14 +327,7 @@ export class GraphEngine {
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
-    const touchesProject =
-      touchesNodes &&
-      forward.some((op) => {
-        if (op.t === "addNode") return op.node.type === "project";
-        if (op.t === "patchNode") return current.nodes[op.id]?.type === "project";
-        if (op.t === "deleteNodes") return op.nodes.some((n) => n.type === "project");
-        return false;
-      });
+    const touchesProject = touchesNodes && affectsProjects(forward, current.nodes);
 
     const nextProjects = touchesProject
       ? Object.values(m.nodes).filter((n) => n.type === "project")
@@ -591,48 +593,6 @@ export class GraphEngine {
     this.emit({ references: this.state.references.filter((r) => r.id !== id) });
   }
 
-  public async addSeed(title: string): Promise<string> {
-    const node: GraphNode = { id: uuidv7(), type: "seed", title };
-    await this.storage.putNodes([node]);
-    this.emit({ seeds: [...this.state.seeds, node] });
-    return node.id;
-  }
-
-  public async patchSeed(id: string, patch: Partial<GraphNode>): Promise<void> {
-    const cur = this.state.seeds.find((s) => s.id === id);
-    if (!cur) return;
-    const next: GraphNode = { ...cur, ...patch, id: cur.id, type: "seed" };
-    await this.storage.putNodes([next]);
-    this.emit({ seeds: this.state.seeds.map((s) => (s.id === id ? next : s)) });
-  }
-
-  public async deleteSeed(id: string): Promise<void> {
-    await this.storage.deleteNodes([id]);
-    this.emit({ seeds: this.state.seeds.filter((s) => s.id !== id) });
-  }
-
-  public async growSeed(id: string): Promise<string | null> {
-    const seed = this.state.seeds.find((s) => s.id === id);
-    if (!seed) return null;
-    const project: GraphNode = {
-      id: uuidv7(),
-      type: "project",
-      title: seed.title,
-      ...(seed.synopsis ? { synopsis: seed.synopsis } : {}),
-    };
-    const edge: GraphEdge = {
-      id: uuidv7(),
-      type: "grew_into",
-      from: seed.id,
-      to: project.id,
-    };
-    await this.storage.putNodes([project]);
-    await this.storage.putEdges([edge]);
-    this.emit({ projects: [...this.state.projects, project] });
-    await this.switchProject(project.id);
-    return project.id;
-  }
-
   public addNode(partial: Pick<GraphNode, "type" | "title"> & Partial<GraphNode>): string {
     const node: GraphNode = { ...partial, id: partial.id ?? uuidv7() };
     this.commit(`Add ${partial.type} “${partial.title}”`, [{ t: "addNode", node }]);
@@ -717,25 +677,6 @@ export class GraphEngine {
     this.commit("Edit", [{ t: "patchNode", id, patch, prev }]);
   }
 
-  public scheduleScenes(plan: Array<{ id: string; day: number | null }>): void {
-    const { nodes } = this.state;
-    const forward: Op[] = [];
-    for (const { id, day } of plan) {
-      const cur = nodes[id];
-      if (!cur || cur.type !== "scene") continue;
-      const st = cur.storyTime ?? { storyDay: null, tod: null, eraLabel: null };
-      if (st.storyDay === day) continue;
-      forward.push({
-        t: "patchNode",
-        id,
-        patch: { storyTime: { ...st, storyDay: day } },
-        prev: { storyTime: cur.storyTime },
-      });
-    }
-    if (forward.length === 0) return;
-    this.commit(`Schedule ${forward.length} scenes`, forward);
-  }
-
   public deleteNodes(ids: string[]): void {
     const s = this.state;
     const validIds = ids.filter((id) => Boolean(s.nodes[id]));
@@ -773,16 +714,6 @@ export class GraphEngine {
       : { id: uuidv7(), type, from, to };
     this.commit(`Connect ${type}`, [{ t: "addEdge", edge }]);
     return true;
-  }
-
-  public patchEdge(id: string, patch: Partial<GraphEdge>): void {
-    const cur = this.state.edges[id];
-    if (!cur) return;
-    const prev: Partial<GraphEdge> = {};
-    for (const k of Object.keys(patch) as (keyof GraphEdge)[]) {
-      prev[k] = cur[k] as never;
-    }
-    this.commit("Edit connection", [{ t: "patchEdge", id, patch, prev }]);
   }
 
   public deleteEdge(id: string): void {
@@ -891,14 +822,7 @@ export class GraphEngine {
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
-    const touchesProject =
-      touchesNodes &&
-      entry.inverse.some((op) => {
-        if (op.t === "addNode") return op.node.type === "project";
-        if (op.t === "patchNode") return current.nodes[op.id]?.type === "project";
-        if (op.t === "deleteNodes") return op.nodes.some((n) => n.type === "project");
-        return false;
-      });
+    const touchesProject = touchesNodes && affectsProjects(entry.inverse, current.nodes);
 
     this.emit({
       nodes: m.nodes,
@@ -924,14 +848,7 @@ export class GraphEngine {
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
-    const touchesProject =
-      touchesNodes &&
-      entry.forward.some((op) => {
-        if (op.t === "addNode") return op.node.type === "project";
-        if (op.t === "patchNode") return current.nodes[op.id]?.type === "project";
-        if (op.t === "deleteNodes") return op.nodes.some((n) => n.type === "project");
-        return false;
-      });
+    const touchesProject = touchesNodes && affectsProjects(entry.forward, current.nodes);
 
     this.emit({
       nodes: m.nodes,
