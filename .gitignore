@@ -15,3 +15,5 @@ next-env.d.ts
 .throughline-test-account.json
 .vscode/
 *.png
+# Local design review artifacts, not product source
+.impeccable/
