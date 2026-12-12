@@ -125,8 +125,7 @@
   }
   .tln-jot,
   .tln-seed__row,
-  .tln-ref__row,
-  .tln-boneyard__toolbar {
+  .tln-ref__row {
     flex-wrap: wrap;
   }
   .tln-jot__input {
@@ -142,8 +141,7 @@
     max-width: 100%;
   }
   .tln-library .tln-btn,
-  .tln-workspace .tln-btn,
-  .tln-charcard__toggle {
+  .tln-workspace .tln-btn {
     min-height: 44px;
   }
   .tln-library__filters select,
@@ -158,13 +156,6 @@
   }
 }
 @media (max-width: 700px) {
-  .tln-chips {
-    width: max-content;
-    max-width: calc(100% - 24px);
-    box-sizing: border-box;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
   .tln-dialog {
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
