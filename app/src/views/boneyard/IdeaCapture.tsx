@@ -11,7 +11,7 @@ const prompts = [
   "Every morning the town wakes up one minute earlier. Who notices first?",
 ];
 
-export interface IdeaCaptureProps {
+interface IdeaCaptureProps {
   onCapture: (text: string, onError: (message: string) => void) => Promise<boolean>;
   pending: boolean;
 }

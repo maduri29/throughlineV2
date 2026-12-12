@@ -314,8 +314,7 @@
   border-bottom: 1px solid var(--auth-line);
 }
 
-.profile-nav a,
-.profile-link {
+.profile-nav a {
   color: var(--auth-wine);
   font-size: 14px;
   font-weight: 650;

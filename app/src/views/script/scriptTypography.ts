@@ -6,7 +6,7 @@ export type ScriptFontId =
   | "suranna"
   | "courier";
 
-export type ScriptFontOption = {
+type ScriptFontOption = {
   id: ScriptFontId;
   name: string;
   nativeName: string;

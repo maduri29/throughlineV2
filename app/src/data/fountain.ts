@@ -13,7 +13,7 @@ export function slugFor(scene: GraphNode, locationTitle: string | null): string 
   return tod ? `${prefix} ${loc} - ${tod.toUpperCase()}` : `${prefix} ${loc}`;
 }
 
-export function locationTitleFor(
+function locationTitleFor(
   sceneId: string,
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
@@ -52,13 +52,10 @@ type ElType =
   | "section"
   | "synopsis";
 
-export type El = {
-  type: ElType;
-  text: string;
-  forced?: boolean;
-  dual?: boolean;
-  notes?: string[];
-};
+type El = { text: string; forced?: boolean; notes?: string[] } & (
+  | { type: "character"; dual?: true }
+  | { type: Exclude<ElType, "character">; dual?: never }
+);
 
 const HEADING_RE = /^(INT|EXT|EST|INT\.?\/EXT|I\/E)(\.|\s)/i;
 
@@ -90,314 +87,152 @@ function pushEl(els: El[], el: El): void {
   els.push(notes ? { ...el, text, notes } : { ...el, text });
 }
 
-/**
- * Line-based parser for the T2 subset. Nothing is rejected — unknown lines
- * fall back to Action per the Fountain error-handling rule.
- */
-export function parseFountain(src: string): { titlePage: Record<string, string[]>; els: El[] } {
-  const lines = src.replace(/\r\n?/g, "\n").split("\n");
-  const privateLines = boneyardLines(lines);
-  // Blank private lines before title-page and paragraph parsing so neither can
-  // consume a comment as visible text, even without surrounding blank lines.
-  const srcLines = lines.map((line, index) => (privateLines[index] ? "" : line));
+type LineToken =
+  | { kind: "blank"; dialogue: false }
+  | { kind: "line"; dialogue: boolean; element: El }
+  | { kind: "paragraph"; type: "action" | "dialogue"; dialogue: boolean; forced?: true };
 
-  // Title page: key: value lines until the first blank; indent = continuation.
-  let i = 0;
-  const titlePage: Record<string, string[]> = {};
-  let lastKey: string | null = null;
-  for (; i < srcLines.length; i++) {
-    const line = srcLines[i] ?? "";
-    if (line.trim() === "") break;
-    const m = /^([^a-z][^:]{0,48}):\s*(.*)$/.exec(line);
-    if (m && !/^\s/.test(line)) {
-      lastKey = (m[1] ?? "").trim();
-      const value = (m[2] ?? "").trim();
-      titlePage[lastKey] = value ? [value] : [];
-    } else if (lastKey && /^\s{3,}|\t/.test(line)) {
-      titlePage[lastKey]?.push(line.trim());
-    } else {
-      break; // not a title page after all
-    }
-  }
-  const hasTitlePage = Object.keys(titlePage).length > 0 && i < srcLines.length;
-  if (!hasTitlePage) i = 0;
+function line(element: El, dialogue = false): LineToken {
+  return { kind: "line", element, dialogue };
+}
 
-  const els: El[] = [];
-  const at = (k: number): string => srcLines[k] ?? "";
-  const blank = (k: number): boolean => at(k).trim() === "";
-
-  let dialogueMode = false; // inside a cue block
-  while (i < srcLines.length) {
-    const raw = at(i);
-    if (raw.trim() === "") {
-      dialogueMode = false;
-      i++;
-      continue;
-    }
-
-    // Section / synopsis / page break / lyric / centered.
-    if (/^#{1,6}\s*\S/.test(raw)) {
-      pushEl(els, { type: "section", text: raw.replace(/^#+\s*/, ""), forced: true });
-      i++;
-      continue;
-    }
-    if (/^={3,}$/.test(raw.trim())) {
-      pushEl(els, { type: "page_break", text: "", forced: true });
-      i++;
-      continue;
-    }
-    if (raw.startsWith("=")) {
-      pushEl(els, { type: "synopsis", text: raw.replace(/^=+\s*/, ""), forced: true });
-      i++;
-      continue;
-    }
-    if (raw.startsWith("~")) {
-      pushEl(els, { type: "lyric", text: raw.slice(1).trim(), forced: true });
-      i++;
-      continue;
-    }
-    if (/^>.*<$/.test(raw.trim())) {
-      pushEl(els, { type: "centered", text: raw.trim().slice(1, -1).trim(), forced: true });
-      i++;
-      continue;
-    }
-
-    // Forced elements.
-    if (/^[.]([A-Za-z0-9])/.test(raw)) {
-      pushEl(els, { type: "scene_heading", text: raw.slice(1).trim(), forced: true });
-      dialogueMode = false;
-      i++;
-      continue;
-    }
-    if (raw.startsWith("!")) {
-      const para = collectParagraph(srcLines, i);
-      pushEl(els, { type: "action", text: para.replace(/^!\s*/, ""), forced: true });
-      dialogueMode = false;
-      i = paragraphEnd(srcLines, i);
-      continue;
-    }
-    if (raw.startsWith("@")) {
-      pushEl(els, {
+function scanLine(
+  at: (index: number) => string,
+  blank: (index: number) => boolean,
+  i: number,
+  dialogue: boolean,
+): LineToken {
+  const raw = at(i);
+  const text = raw.trim();
+  if (!text) return { kind: "blank", dialogue: false };
+  if (/^#{1,6}\s*\S/.test(raw))
+    return line({ type: "section", text: raw.replace(/^#+\s*/, ""), forced: true }, dialogue);
+  if (/^={3,}$/.test(text)) return line({ type: "page_break", text: "", forced: true }, dialogue);
+  if (raw.startsWith("="))
+    return line({ type: "synopsis", text: raw.replace(/^=+\s*/, ""), forced: true }, dialogue);
+  if (raw.startsWith("~"))
+    return line({ type: "lyric", text: raw.slice(1).trim(), forced: true }, dialogue);
+  if (/^>.*<$/.test(text))
+    return line({ type: "centered", text: text.slice(1, -1).trim(), forced: true }, dialogue);
+  if (/^\.[A-Za-z0-9]/.test(raw))
+    return line({ type: "scene_heading", text: raw.slice(1).trim(), forced: true });
+  if (raw.startsWith("!"))
+    return { kind: "paragraph", type: "action", dialogue: false, forced: true };
+  if (raw.startsWith("@"))
+    return line(
+      {
         type: "character",
         text: raw
           .slice(1)
           .trim()
-          .replace(/\^[\s]*$/, "")
+          .replace(/\^\s*$/, "")
           .trimEnd(),
         forced: true,
-      });
-      dialogueMode = true;
-      i++;
-      continue;
-    }
-    if (raw.startsWith(">") && raw.trim().length > 1) {
-      pushEl(els, { type: "transition", text: raw.slice(1).trim(), forced: true });
-      dialogueMode = false;
-      i++;
-      continue;
-    }
-
-    // Scene heading: anchored prefix + blank neighbors (§2).
-    if (HEADING_RE.test(raw) && (i === 0 || blank(i - 1)) && blank(i + 1)) {
-      pushEl(els, { type: "scene_heading", text: raw.trim() });
-      dialogueMode = false;
-      i++;
-      continue;
-    }
-
-    // Transition: uppercase …TO: with blank neighbors (§2).
-    if (/^[A-Z0-9\s()'!,.-]+TO:\s*$/.test(raw) && blank(i - 1) && blank(i + 1)) {
-      pushEl(els, { type: "transition", text: raw.trim(), forced: false });
-      dialogueMode = false;
-      i++;
-      continue;
-    }
-
-    // Cue heuristic: all-caps, ≥1 letter, exactly one blank before (doc-start counts),
-    // non-blank after. §3 ruling 4. Caret allowed (dual-dialogue marker).
-    const prevBlankExactlyOne = i === 0 || (blank(i - 1) && !blank(i - 2));
-    const isCue =
-      /^[A-Z0-9\s().,'’#\-/&"!?^]+$/.test(raw) &&
-      /[A-Z]/.test(raw) &&
-      prevBlankExactlyOne &&
-      !blank(i + 1);
-    if (isCue && !dialogueMode) {
-      const dual = /\^\s*$/.test(raw);
-      pushEl(els, {
-        type: "character",
-        text: dual ? raw.replace(/\^[\s]*$/, "").trimEnd() : raw.trim(),
-        ...(dual ? { dual: true } : {}),
-      });
-      dialogueMode = true;
-      i++;
-      continue;
-    }
-
-    // Parenthetical inside an open cue block.
-    if (dialogueMode && /^\(.+\)$/.test(raw.trim())) {
-      pushEl(els, { type: "parenthetical", text: raw.trim() });
-      i++;
-      continue;
-    }
-
-    // Dialogue continuation of an open cue block.
-    if (dialogueMode) {
-      pushEl(els, { type: "dialogue", text: collectParagraph(srcLines, i) });
-      i = paragraphEnd(srcLines, i);
-      continue;
-    }
-
-    // Default: Action paragraph (every carriage return intentional).
-    pushEl(els, { type: "action", text: collectParagraph(srcLines, i) });
-    dialogueMode = false;
-    i = paragraphEnd(srcLines, i);
+      },
+      true,
+    );
+  if (raw.startsWith(">") && text.length > 1)
+    return line({ type: "transition", text: raw.slice(1).trim(), forced: true });
+  if (HEADING_RE.test(raw) && blank(i - 1) && blank(i + 1))
+    return line({ type: "scene_heading", text });
+  if (/^[A-Z0-9\s()'!,.-]+TO:\s*$/.test(raw) && blank(i - 1) && blank(i + 1))
+    return line({ type: "transition", text, forced: false });
+  if (
+    !dialogue &&
+    /^[A-Z0-9\s().,'’#\-/&"!?^]+$/.test(raw) &&
+    /[A-Z]/.test(raw) &&
+    (i === 0 || (blank(i - 1) && !blank(i - 2))) &&
+    !blank(i + 1)
+  ) {
+    return line(
+      /\^\s*$/.test(raw)
+        ? { type: "character", text: raw.replace(/\^\s*$/, "").trimEnd(), dual: true }
+        : { type: "character", text },
+      true,
+    );
   }
+  if (dialogue && /^\(.+\)$/.test(text)) return line({ type: "parenthetical", text }, true);
+  return { kind: "paragraph", type: dialogue ? "dialogue" : "action", dialogue };
+}
 
+export function parseFountain(src: string): { titlePage: Record<string, string[]>; els: El[] } {
+  const raw = src.replace(/\r\n?/g, "\n").split("\n");
+  const privateLines = boneyardLines(raw);
+  const lines = raw.map((value, i) => (privateLines[i] ? "" : value));
+  const at = (i: number) => lines[i] ?? "";
+  const blank = (i: number) => at(i).trim() === "";
+
+  let i = 0;
+  const titlePage: Record<string, string[]> = {};
+  let lastKey: string | null = null;
+  for (; i < lines.length && !blank(i); i++) {
+    const text = at(i);
+    const entry = /^([^a-z][^:]{0,48}):\s*(.*)$/.exec(text);
+    if (entry && !/^\s/.test(text)) {
+      lastKey = (entry[1] ?? "").trim();
+      const value = (entry[2] ?? "").trim();
+      titlePage[lastKey] = value ? [value] : [];
+    } else if (lastKey && /^\s{3,}|\t/.test(text)) {
+      titlePage[lastKey]?.push(text.trim());
+    } else break;
+  }
+  const hasTitlePage = Object.keys(titlePage).length > 0 && i < lines.length;
+  if (!hasTitlePage) i = 0;
+
+  const els: El[] = [];
+  let dialogue = false;
+  while (i < lines.length) {
+    const token = scanLine(at, blank, i, dialogue);
+    dialogue = token.dialogue;
+    if (token.kind === "paragraph") {
+      const start = i++;
+      while (i < lines.length && !blank(i)) i++;
+      const text = lines.slice(start, i).join("\n").trim();
+      pushEl(
+        els,
+        token.forced
+          ? { type: token.type, text: text.replace(/^!\s*/, ""), forced: true }
+          : { type: token.type, text },
+      );
+      continue;
+    }
+    if (token.kind === "line") pushEl(els, token.element);
+    i++;
+  }
   return { titlePage: hasTitlePage ? titlePage : {}, els };
 }
 
-function paragraphEnd(lines: string[], start: number): number {
-  let j = start;
-  while (j < lines.length && (lines[j] ?? "").trim() !== "") j++;
-  return j;
-}
-function collectParagraph(lines: string[], start: number): string {
-  return lines.slice(start, paragraphEnd(lines, start)).join("\n").trim();
-}
-
-/* --------------------------- editor classification ------------------------- */
-// Powers the live in-editor highlighting in ../editor/FountainEditor. Deliberately
-// a separate pass from parseFountain (rather than shared code) because this needs
-// a LINE-addressable result for CodeMirror decorations, while parseFountain
-// collapses each paragraph into one element -- but every rule below (regexes,
-// blank-neighbour conditions, shared private-comment boundaries, the
-// exactly-one-blank-line cue heuristic) is a deliberate mirror of parseFountain's,
-// so what a writer sees highlighted while typing never disagrees with what
-// renderPreview/assembleExport will actually do with that text. If parseFountain's
-// line rules change, update both.
-
 export type LineKind = ElType | "boneyard" | "blank";
-export type LineSpan = { from: number; to: number; kind: LineKind };
-
-const SECTION_RE = /^#{1,6}\s*\S/;
-const PAGE_BREAK_RE = /^={3,}$/;
-const CENTERED_RE = /^>.*<$/;
-const FORCED_HEADING_RE = /^[.]([A-Za-z0-9])/;
-const TRANSITION_TO_RE = /^[A-Z0-9\s()'!,.-]+TO:\s*$/;
-const CUE_RE = /^[A-Z0-9\s().,'\u2019#\-/&"!?^]+$/;
-const HAS_UPPER_RE = /[A-Z]/;
-const PAREN_RE = /^\(.+\)$/;
+type LineSpan = { from: number; to: number; kind: LineKind };
 
 export function classifySceneLines(text: string): LineSpan[] {
   const lines = text.split("\n");
-  const offsets: number[] = [];
-  for (let at = 0, k = 0; k < lines.length; k++) {
-    offsets.push(at);
-    at += (lines[k] ?? "").length + 1;
-  }
-
   const privateLines = boneyardLines(lines);
-  const at = (k: number): string => (lines[k] ?? "").replace(/\r$/, "");
-  const blank = (k: number): boolean => privateLines[k] === true || at(k).trim() === "";
-  const span = (i: number, kind: LineKind): LineSpan => {
-    const from = offsets[i] ?? text.length;
-    return { from, to: from + (lines[i] ?? "").length, kind };
-  };
-
-  const out: LineSpan[] = [];
-  let dialogueMode = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const raw = at(i);
-
-    // Once inside a boneyard, parseFountain skips straight to its closing line
-    // without evaluating anything else about the lines in between -- including
-    // blank-line/dialogueMode resets -- so this branch must run before those checks.
+  const at = (i: number) => (lines[i] ?? "").replace(/\r$/, "");
+  const blank = (i: number) => privateLines[i] === true || at(i).trim() === "";
+  let from = 0;
+  let dialogue = false;
+  return lines.map((raw, i): LineSpan => {
+    const start = from;
+    from += raw.length + 1;
+    const to = from - 1;
     if (privateLines[i]) {
-      out.push(span(i, "boneyard"));
-      dialogueMode = false;
-      continue;
+      dialogue = false;
+      return { from: start, to, kind: "boneyard" };
     }
-    if (raw.trim() === "") {
-      dialogueMode = false;
-      out.push(span(i, "blank"));
-      continue;
-    }
-
-    if (SECTION_RE.test(raw)) {
-      out.push(span(i, "section"));
-      continue;
-    }
-    if (PAGE_BREAK_RE.test(raw.trim())) {
-      out.push(span(i, "page_break"));
-      continue;
-    }
-    if (raw.startsWith("=")) {
-      out.push(span(i, "synopsis"));
-      continue;
-    }
-    if (raw.startsWith("~")) {
-      out.push(span(i, "lyric"));
-      continue;
-    }
-    if (CENTERED_RE.test(raw.trim())) {
-      out.push(span(i, "centered"));
-      continue;
-    }
-    if (FORCED_HEADING_RE.test(raw)) {
-      out.push(span(i, "scene_heading"));
-      dialogueMode = false;
-      continue;
-    }
-    if (raw.startsWith("!")) {
-      out.push(span(i, "action"));
-      dialogueMode = false;
-      continue;
-    }
-    if (raw.startsWith("@")) {
-      out.push(span(i, "character"));
-      dialogueMode = true;
-      continue;
-    }
-    if (raw.startsWith(">") && raw.trim().length > 1) {
-      out.push(span(i, "transition"));
-      dialogueMode = false;
-      continue;
-    }
-    if (HEADING_RE.test(raw) && (i === 0 || blank(i - 1)) && blank(i + 1)) {
-      out.push(span(i, "scene_heading"));
-      dialogueMode = false;
-      continue;
-    }
-    if (TRANSITION_TO_RE.test(raw) && blank(i - 1) && blank(i + 1)) {
-      out.push(span(i, "transition"));
-      dialogueMode = false;
-      continue;
-    }
-
-    const prevBlankExactlyOne = i === 0 || (blank(i - 1) && !blank(i - 2));
-    const isCue =
-      CUE_RE.test(raw) && HAS_UPPER_RE.test(raw) && prevBlankExactlyOne && !blank(i + 1);
-    if (isCue && !dialogueMode) {
-      out.push(span(i, "character"));
-      dialogueMode = true;
-      continue;
-    }
-
-    if (dialogueMode && PAREN_RE.test(raw.trim())) {
-      out.push(span(i, "parenthetical"));
-      continue;
-    }
-    if (dialogueMode) {
-      out.push(span(i, "dialogue"));
-      continue;
-    }
-
-    out.push(span(i, "action"));
-    dialogueMode = false;
-  }
-
-  return out;
+    const token = scanLine(at, blank, i, dialogue);
+    dialogue = token.dialogue;
+    return {
+      from: start,
+      to,
+      kind:
+        token.kind === "line"
+          ? token.element.type
+          : token.kind === "paragraph"
+            ? token.type
+            : "blank",
+    };
+  });
 }
 
 /** Same non-greedy `[[note]]` pattern as extractNotes, for an inline overlay
@@ -628,7 +463,7 @@ export function downloadFountain(
 
 /* --------------------------------- import --------------------------------- */
 
-export type SceneChunk = {
+type SceneChunk = {
   /** Raw source text of the scene, heading line included. */
   body: string;
   intExt: "INT." | "EXT." | "EST." | "INT./EXT.";

@@ -8,7 +8,7 @@
 // Animated parts are aria-hidden; the wrapper carries the status role.
 import { useEffect, useState } from "react";
 
-export type LoaderKind =
+type LoaderKind =
   /** General mark: clapperboard mid-snap. The default. */
   | "clap"
   /** Cold boot only: film-leader countdown. Ceremonial — use sparingly. */

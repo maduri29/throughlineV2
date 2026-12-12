@@ -20,13 +20,6 @@
     flex: 0 0 auto;
   }
 
-  .tln-addmenu__btn {
-    background: var(--tint);
-    color: var(--accent);
-    border: 1px solid var(--line);
-    font-weight: 600;
-  }
-
   .tln-addmenu__list {
     position: absolute;
     top: calc(100% + 6px);

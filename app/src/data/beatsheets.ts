@@ -36,7 +36,7 @@ type BeatTemplate = {
   guide: string;
 };
 
-export type BeatSheet = {
+type BeatSheet = {
   id: string;
   name: string;
   source: string;

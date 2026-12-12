@@ -4,7 +4,7 @@ import type { StoryStats } from "../../data/library";
 
 const palettes = ["dusk", "lagoon", "night", "desert"];
 
-export function StoryCover({ seed }: { seed: string }) {
+function StoryCover({ seed }: { seed: string }) {
   let hash = 0;
   for (const character of seed) hash = (Math.imul(hash, 31) + character.charCodeAt(0)) | 0;
   return (

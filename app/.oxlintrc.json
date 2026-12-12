@@ -1,4 +1,25 @@
 {
   "plugins": ["react", "unicorn", "typescript", "oxc"],
-  "ignorePatterns": ["node_modules/**", "dist/**"]
+  "ignorePatterns": ["node_modules/**", "dist/**"],
+  "overrides": [
+    {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "rules": {
+        "typescript/no-explicit-any": "error"
+      }
+    },
+    {
+      "files": ["src/data/fountain.ts", "src/data/graphEngine.ts"],
+      "rules": {
+        "eslint/complexity": [
+          "error",
+          {
+            "max": 30,
+            "variant": "modified"
+          }
+        ],
+        "eslint/max-depth": ["error", 4]
+      }
+    }
+  ]
 }

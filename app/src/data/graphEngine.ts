@@ -35,7 +35,7 @@ export interface GraphEngineState {
   references: GraphNode[];
 }
 
-export interface GraphStorageAdapter {
+interface GraphStorageAdapter {
   getAllNodes(): Promise<GraphNode[]>;
   getAllEdges(): Promise<GraphEdge[]>;
   putNodes(nodes: GraphNode[]): Promise<void>;
@@ -210,51 +210,46 @@ export class MemoryGraphStorageAdapter implements GraphStorageAdapter {
 const HISTORY_CAP = 200;
 const FLUSH_MS = 800;
 
-function cloneMaps(s: GraphEngineState, touchesNodes = true, touchesEdges = true): NodeMaps {
-  return {
-    nodes: touchesNodes ? { ...s.nodes } : s.nodes,
-    edges: touchesEdges ? { ...s.edges } : s.edges,
-  };
-}
-
-function opsTouch(ops: Op[]): { touchesNodes: boolean; touchesEdges: boolean } {
-  let touchesNodes = false;
-  let touchesEdges = false;
+function collectIds(ops: Op[]) {
+  const nodes = new Set<string>();
+  const edges = new Set<string>();
   for (const op of ops) {
-    if (op.t === "addNode" || op.t === "patchNode") {
-      touchesNodes = true;
-    } else if (op.t === "addEdge" || op.t === "patchEdge" || op.t === "deleteEdge") {
-      touchesEdges = true;
-    } else if (op.t === "deleteNodes") {
-      if (op.nodes.length > 0) touchesNodes = true;
-      if (op.edges.length > 0) touchesEdges = true;
+    switch (op.t) {
+      case "addNode":
+        nodes.add(op.node.id);
+        break;
+      case "patchNode":
+        nodes.add(op.id);
+        break;
+      case "deleteNodes":
+        for (const node of op.nodes) nodes.add(node.id);
+        for (const edge of op.edges) edges.add(edge.id);
+        break;
+      case "patchEdge":
+        edges.add(op.id);
+        break;
+      case "addEdge":
+      case "deleteEdge":
+        edges.add(op.edge.id);
+        break;
+      default:
+        throw new Error("Unknown graph operation: " + (op satisfies never));
     }
   }
-  return { touchesNodes, touchesEdges };
+  return { nodes, edges };
 }
 
-function collectIds(ops: Op[]): { nodeIds: string[]; edgeIds: string[] } {
-  const nodeIds: string[] = [];
-  const edgeIds: string[] = [];
-  for (const op of ops) {
-    if (op.t === "addNode") nodeIds.push(op.node.id);
-    else if (op.t === "patchNode") nodeIds.push(op.id);
-    else if (op.t === "deleteNodes") {
-      nodeIds.push(...op.nodes.map((n) => n.id));
-      edgeIds.push(...op.edges.map((e) => e.id));
-    } else if (op.t === "patchEdge") edgeIds.push(op.id);
-    else edgeIds.push(op.edge.id);
+function stageWrites(
+  ids: Set<string>,
+  records: Record<string, GraphNode | GraphEdge>,
+  dirty: Set<string>,
+  dead: Set<string>,
+): void {
+  for (const id of ids) {
+    const exists = Boolean(records[id]);
+    (exists ? dirty : dead).add(id);
+    (exists ? dead : dirty).delete(id);
   }
-  return { nodeIds, edgeIds };
-}
-
-function affectsProjects(ops: Op[], nodes: Record<string, GraphNode>): boolean {
-  return ops.some((op) => {
-    if (op.t === "addNode") return op.node.type === "project";
-    if (op.t === "patchNode") return nodes[op.id]?.type === "project";
-    if (op.t === "deleteNodes") return op.nodes.some((node) => node.type === "project");
-    return false;
-  });
 }
 
 export class GraphEngine {
@@ -310,24 +305,6 @@ export class GraphEngine {
     }
   }
 
-  private markDirty(ops: Op[], after: NodeMaps): void {
-    const { nodeIds, edgeIds } = collectIds(ops);
-    for (const id of nodeIds) {
-      this.dirtyNodes.add(id);
-      this.deadNodes.delete(id);
-    }
-    for (const id of edgeIds) {
-      // Undoing a saved link must remove it from storage, not only from the Map.
-      if (after.edges[id]) {
-        this.dirtyEdges.add(id);
-        this.deadEdges.delete(id);
-      } else {
-        this.dirtyEdges.delete(id);
-        this.deadEdges.add(id);
-      }
-    }
-  }
-
   public async flush(): Promise<void> {
     if (this.state.status === "booting") return;
     const hasWork =
@@ -362,7 +339,6 @@ export class GraphEngine {
   }
 
   private scheduleFlush(): void {
-    this.emit({ status: "dirty" });
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
@@ -393,33 +369,49 @@ export class GraphEngine {
     }
   }
 
-  public commit(label: string, forward: Op[]): void {
-    const inverse = invertBatch(forward);
+  private applyChange(ops: Op[]): void {
     const current = this.state;
-    const { touchesNodes, touchesEdges } = opsTouch(forward);
-    const m = cloneMaps(current, touchesNodes, touchesEdges);
-    applyBatch(m, forward);
+    const ids = collectIds(ops);
+    const maps: NodeMaps = {
+      nodes: ids.nodes.size ? { ...current.nodes } : current.nodes,
+      edges: ids.edges.size ? { ...current.edges } : current.edges,
+    };
+    applyBatch(maps, ops);
+    stageWrites(ids.nodes, maps.nodes, this.dirtyNodes, this.deadNodes);
+    stageWrites(ids.edges, maps.edges, this.dirtyEdges, this.deadEdges);
 
-    this.undoStack.push({ at: Date.now(), label, forward, inverse });
-    if (this.undoStack.length > HISTORY_CAP) this.undoStack.shift();
-    this.redoStack = [];
-    this.markDirty(forward, m);
+    let projects = current.projects;
+    if (
+      [...ids.nodes].some(
+        (id) => current.nodes[id]?.type === "project" || maps.nodes[id]?.type === "project",
+      )
+    ) {
+      // Scoped maps cannot reconstruct the shelf: retain untouched projects.
+      const shelf = new Map(projects.map((project) => [project.id, project]));
+      for (const id of ids.nodes) {
+        const node = maps.nodes[id];
+        if (node?.type === "project") shelf.set(id, node);
+        else shelf.delete(id);
+      }
+      projects = [...shelf.values()];
+    }
+
     this.persistHistory(current.projectId);
     this.scheduleFlush();
-
-    const touchesProject = touchesNodes && affectsProjects(forward, current.nodes);
-
-    const nextProjects = touchesProject
-      ? Object.values(m.nodes).filter((n) => n.type === "project")
-      : current.projects;
-
     this.emit({
-      nodes: m.nodes,
-      edges: m.edges,
-      projects: nextProjects,
-      canUndo: true,
-      canRedo: false,
+      ...maps,
+      projects,
+      status: "dirty",
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
     });
+  }
+
+  public commit(label: string, forward: Op[]): void {
+    this.undoStack.push({ at: Date.now(), label, forward, inverse: invertBatch(forward) });
+    if (this.undoStack.length > HISTORY_CAP) this.undoStack.shift();
+    this.redoStack = [];
+    this.applyChange(forward);
   }
 
   public async boot(): Promise<void> {
@@ -957,55 +949,16 @@ export class GraphEngine {
   }
 
   public undo(): void {
-    const entry = this.undoStack[this.undoStack.length - 1];
+    const entry = this.undoStack.pop();
     if (!entry) return;
-    this.undoStack.pop();
-    const current = this.state;
-    const { touchesNodes, touchesEdges } = opsTouch(entry.inverse);
-    const m = cloneMaps(current, touchesNodes, touchesEdges);
-    applyBatch(m, entry.inverse);
     this.redoStack.push(entry);
-    this.markDirty(entry.forward, m);
-    this.markDirty(entry.inverse, m);
-    this.persistHistory(current.projectId);
-    this.scheduleFlush();
-
-    const touchesProject = touchesNodes && affectsProjects(entry.inverse, current.nodes);
-
-    this.emit({
-      nodes: m.nodes,
-      edges: m.edges,
-      projects: touchesProject
-        ? Object.values(m.nodes).filter((n) => n.type === "project")
-        : current.projects,
-      canUndo: this.undoStack.length > 0,
-      canRedo: true,
-    });
+    this.applyChange(entry.inverse);
   }
 
   public redo(): void {
-    const entry = this.redoStack[this.redoStack.length - 1];
+    const entry = this.redoStack.pop();
     if (!entry) return;
-    this.redoStack.pop();
-    const current = this.state;
-    const { touchesNodes, touchesEdges } = opsTouch(entry.forward);
-    const m = cloneMaps(current, touchesNodes, touchesEdges);
-    applyBatch(m, entry.forward);
     this.undoStack.push(entry);
-    this.markDirty(entry.forward, m);
-    this.persistHistory(current.projectId);
-    this.scheduleFlush();
-
-    const touchesProject = touchesNodes && affectsProjects(entry.forward, current.nodes);
-
-    this.emit({
-      nodes: m.nodes,
-      edges: m.edges,
-      projects: touchesProject
-        ? Object.values(m.nodes).filter((n) => n.type === "project")
-        : current.projects,
-      canUndo: true,
-      canRedo: this.redoStack.length > 0,
-    });
+    this.applyChange(entry.forward);
   }
 }
