@@ -1,64 +1,51 @@
-// "Add connection" section for the Inspector dock. Rendered by App beneath
-// <Inspector /> so the dock stays one column; kept separate while Inspector
-// sees concurrent edits. Legality-aware: targets and edge types come from
-// connectionTargets(), already-used types are filtered, connect() re-checks.
-import { useMemo, useState } from "react";
+// The Inspector exposes a keyboard and touch alternative to drawing a link.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { connectionTargets } from "../data/connections";
+import { connectionTargets, connectionTypeLabel } from "../data/connections";
 import { useGraphStore } from "../store";
 import type { EdgeType } from "../types";
 
-const CONNECTION_LABELS: Record<string, string> = {
-  takes_place_at: "Takes place at",
-  flashback_of: "Flashback of",
-  sets_up: "Sets up",
-  appears_in: "Appears in",
-  contains: "Contains",
-  parallels: "Parallels",
-  opposes: "Opposes",
-  allied_with: "Allied with",
-  causes: "Causes",
-  resolves: "Resolves",
-};
-
-function formatConnectionLabel(t: string): string {
-  return CONNECTION_LABELS[t] ?? t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+export default function ConnectionAdd() {
+  const nodeId = useGraphStore((s) => s.selection.find((id) => Boolean(s.nodes[id])));
+  if (!nodeId) return null;
+  return <ConnectionForm key={nodeId} nodeId={nodeId} />;
 }
 
-export default function ConnectionAdd() {
-  const { nodeId, nodes, edges, connect } = useGraphStore(
-    useShallow((s) => ({
-      nodeId: s.selection.find((id) => Boolean(s.nodes[id])) ?? null,
-      nodes: s.nodes,
-      edges: s.edges,
-      connect: s.connect,
-    })),
+function ConnectionForm({ nodeId }: { nodeId: string }) {
+  const { nodes, edges, connect } = useGraphStore(
+    useShallow((s) => ({ nodes: s.nodes, edges: s.edges, connect: s.connect })),
   );
-
-  const candidates = useMemo(
-    () => (nodeId ? connectionTargets(nodes, edges, nodeId) : []),
-    [nodes, edges, nodeId],
-  );
-
+  const candidates = useMemo(() => connectionTargets(nodes, edges, nodeId), [nodes, edges, nodeId]);
   const [open, setOpen] = useState(false);
-  // Reset picks whenever the inspected node changes — derive-during-render.
-  const [prevNode, setPrevNode] = useState(nodeId);
-  if (prevNode !== nodeId) {
-    setPrevNode(nodeId);
+  const [targetId, setTargetId] = useState("");
+  const [pickedType, setPickedType] = useState<EdgeType | null>(null);
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState(false);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const targetField = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (open) targetField.current?.focus();
+  }, [open]);
+  const close = () => {
     setOpen(false);
-  }
-  const [targetIdx, setTargetIdx] = useState(0);
-  const [typeIdx, setTypeIdx] = useState(0);
+    requestAnimationFrame(() => openButton.current?.focus());
+  };
+  const candidate = candidates.find((c) => c.targetId === targetId);
+  const type =
+    pickedType && candidate?.types.includes(pickedType) ? pickedType : candidate?.types[0];
 
-  if (!nodeId || !open) {
+  if (!open) {
     return (
       <div className="tln-conncadd">
         <button
+          ref={openButton}
           className="tln-conncadd__btn"
-          disabled={candidates.length === 0}
+          disabled={!candidates.length}
           onClick={() => {
-            setTargetIdx(0);
-            setTypeIdx(0);
+            setTargetId(candidates[0]?.targetId ?? "");
+            setPickedType(null);
+            setLabel("");
+            setError(false);
             setOpen(true);
           }}
         >
@@ -68,52 +55,74 @@ export default function ConnectionAdd() {
     );
   }
 
-  const cand = candidates[targetIdx] as { targetId: string; types: EdgeType[] } | undefined;
-  const type = cand?.types[typeIdx];
-
   return (
-    <div className="tln-conncadd tln-conncadd--open">
-      <select
-        aria-label="Target node"
-        value={targetIdx}
-        onChange={(e) => {
-          setTargetIdx(Number(e.target.value));
-          setTypeIdx(0);
-        }}
-      >
-        {candidates.map((c, i) => (
-          <option key={c.targetId} value={i}>
-            {nodes[c.targetId]?.title ?? c.targetId} ({nodes[c.targetId]?.type})
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Connection type"
-        value={typeIdx}
-        onChange={(e) => setTypeIdx(Number(e.target.value))}
-        disabled={!cand}
-      >
-        {(cand?.types ?? []).map((t, i) => (
-          <option key={t} value={i}>
-            {formatConnectionLabel(t)}
-          </option>
-        ))}
-      </select>
-      <div className="tln-conncadd__row">
-        <button
-          className="tln-conncadd__btn tln-conncadd__btn--primary"
-          disabled={!cand || !type}
-          onClick={() => {
-            if (cand && type) connect(nodeId, cand.targetId, type);
-            setOpen(false);
+    <form
+      className="tln-conncadd tln-conn-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!candidate || !type || !connect(nodeId, candidate.targetId, type, label))
+          setError(true);
+        else close();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <label>
+        Target node
+        <select
+          ref={targetField}
+          value={candidate?.targetId ?? ""}
+          onChange={(event) => {
+            setTargetId(event.target.value);
+            setPickedType(null);
+            setError(false);
           }}
         >
+          {!candidate && (
+            <option value="" disabled>
+              Choose a target
+            </option>
+          )}
+          {candidates.map((c) => (
+            <option key={c.targetId} value={c.targetId}>
+              {nodes[c.targetId]?.title ?? c.targetId} ({nodes[c.targetId]?.type})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Connection type
+        <select
+          value={type ?? ""}
+          onChange={(event) => {
+            setPickedType(event.target.value as EdgeType);
+            setError(false);
+          }}
+          disabled={!candidate}
+        >
+          {(candidate?.types ?? []).map((option) => (
+            <option key={option} value={option}>
+              {connectionTypeLabel(option)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Relationship label (optional)
+        <input value={label} onChange={(event) => setLabel(event.target.value)} />
+      </label>
+      {error && <p role="alert">This connection is no longer available.</p>}
+      <div className="tln-conncadd__row">
+        <button className="tln-conncadd__btn tln-conncadd__btn--primary" disabled={!type}>
           Link
         </button>
-        <button className="tln-conncadd__btn" onClick={() => setOpen(false)}>
+        <button type="button" className="tln-conncadd__btn" onClick={close}>
           Cancel
         </button>
       </div>
-    </div>
+    </form>
   );
 }

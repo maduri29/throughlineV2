@@ -10,7 +10,14 @@ import { buildEnvelope, downloadEnvelope, parseEnvelope } from "./envelope";
 import { dbDelete, dbGet, dbGetAll, dbPut, dbTransaction, metaGet, metaSet } from "./idb";
 import { projectDeletionIds } from "./library";
 import { scopeToProject } from "./scopes";
-import { applyBatch, invertBatch, isLegal, type HistoryEntry, type NodeMaps, type Op } from "./ops";
+import { availableConnectionTypes } from "./connections";
+import {
+  cleanStoryTitle,
+  planStoryCopy,
+  type StoryCopyPlan,
+  type StoryCopyResult,
+} from "./storyCopies";
+import { applyBatch, invertBatch, type HistoryEntry, type NodeMaps, type Op } from "./ops";
 import type { EdgeType, GraphEdge, GraphNode, NodeType } from "../types";
 
 type SaveStatus = "booting" | "saved" | "saving" | "dirty" | "error";
@@ -41,6 +48,8 @@ export interface GraphStorageAdapter {
   getMeta<T>(key: string): Promise<T | null>;
   setMeta<T>(key: string, value: T): Promise<void>;
   deleteProjectTransaction(nodeIds: string[], edgeIds: string[], projectId: string): Promise<void>;
+  renameProject(id: string, title: string): Promise<GraphNode | null>;
+  putStoryCopy(plan: StoryCopyPlan): Promise<number>;
 }
 
 const defaultIdbStorageAdapter: GraphStorageAdapter = {
@@ -74,11 +83,50 @@ const defaultIdbStorageAdapter: GraphStorageAdapter = {
       tx.objectStore("meta").put({ key: "lastProjectId", value: null });
     });
   },
+  renameProject: async (id, title) => {
+    let updated: GraphNode | null = null;
+    await dbTransaction(["nodes"], (tx) => {
+      const store = tx.objectStore("nodes");
+      const request = store.get(id);
+      request.onsuccess = () => {
+        const current = request.result as GraphNode | undefined;
+        if (current?.type !== "project") return;
+        updated = { ...current, title };
+        store.put(updated);
+      };
+    });
+    return updated;
+  },
+  putStoryCopy: async ({ nodes, edges, fileCopies }) => {
+    let missing = 0;
+    await dbTransaction(
+      fileCopies.length ? ["nodes", "edges", "files"] : ["nodes", "edges"],
+      (tx) => {
+        for (const node of nodes) tx.objectStore("nodes").add(node);
+        for (const edge of edges) tx.objectStore("edges").add(edge);
+        if (!fileCopies.length) return;
+        const files = tx.objectStore("files");
+        for (const { source, destination } of fileCopies) {
+          const request = files.get(source);
+          request.onsuccess = () => {
+            const existing = request.result as { id: string; blob: Blob } | undefined;
+            if (!existing || !(existing.blob instanceof Blob)) {
+              missing++;
+              return;
+            }
+            files.add({ id: destination, blob: existing.blob });
+          };
+        }
+      },
+    );
+    return missing;
+  },
 };
 
 export class MemoryGraphStorageAdapter implements GraphStorageAdapter {
   nodes = new Map<string, GraphNode>();
   edges = new Map<string, GraphEdge>();
+  files = new Map<string, Blob>();
   meta = new Map<string, unknown>();
   history = new Map<string, { entries: HistoryEntry[]; redo: HistoryEntry[] }>();
 
@@ -130,6 +178,32 @@ export class MemoryGraphStorageAdapter implements GraphStorageAdapter {
     for (const id of edgeIds) this.edges.delete(id);
     this.history.delete(projectId);
     this.meta.set("lastProjectId", null);
+  }
+  async renameProject(id: string, title: string): Promise<GraphNode | null> {
+    const current = this.nodes.get(id);
+    if (current?.type !== "project") return null;
+    const updated = { ...current, title };
+    this.nodes.set(id, updated);
+    return updated;
+  }
+
+  async putStoryCopy({ nodes, edges, fileCopies }: StoryCopyPlan): Promise<number> {
+    if (
+      nodes.some(({ id }) => this.nodes.has(id)) ||
+      edges.some(({ id }) => this.edges.has(id)) ||
+      fileCopies.some(({ destination }) => this.files.has(destination))
+    ) {
+      throw new Error("A copied record already exists.");
+    }
+    for (const node of nodes) this.nodes.set(node.id, node);
+    for (const edge of edges) this.edges.set(edge.id, edge);
+    let missing = 0;
+    for (const { source, destination } of fileCopies) {
+      const file = this.files.get(source);
+      if (file) this.files.set(destination, file);
+      else missing++;
+    }
+    return missing;
   }
 }
 
@@ -190,7 +264,7 @@ export class GraphEngine {
 
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
-  private deletingProject = false;
+  private mutatingShelf = false;
   private dirtyNodes = new Set<string>();
   private dirtyEdges = new Set<string>();
   private deadNodes = new Set<string>();
@@ -218,8 +292,8 @@ export class GraphEngine {
     return this.state;
   }
 
-  public isDeletingProject(): boolean {
-    return this.deletingProject;
+  public isMutatingShelf(): boolean {
+    return this.mutatingShelf;
   }
 
   public subscribe(listener: (state: GraphEngineState) => void): () => void {
@@ -236,15 +310,21 @@ export class GraphEngine {
     }
   }
 
-  private markDirty(ops: Op[]): void {
+  private markDirty(ops: Op[], after: NodeMaps): void {
     const { nodeIds, edgeIds } = collectIds(ops);
     for (const id of nodeIds) {
       this.dirtyNodes.add(id);
       this.deadNodes.delete(id);
     }
     for (const id of edgeIds) {
-      this.dirtyEdges.add(id);
-      this.deadEdges.delete(id);
+      // Undoing a saved link must remove it from storage, not only from the Map.
+      if (after.edges[id]) {
+        this.dirtyEdges.add(id);
+        this.deadEdges.delete(id);
+      } else {
+        this.dirtyEdges.delete(id);
+        this.deadEdges.add(id);
+      }
     }
   }
 
@@ -323,7 +403,7 @@ export class GraphEngine {
     this.undoStack.push({ at: Date.now(), label, forward, inverse });
     if (this.undoStack.length > HISTORY_CAP) this.undoStack.shift();
     this.redoStack = [];
-    this.markDirty(forward);
+    this.markDirty(forward, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
@@ -420,11 +500,57 @@ export class GraphEngine {
     }
   }
 
+  private async runShelfEdit<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.mutatingShelf) throw new Error("Another story action is in progress.");
+    this.mutatingShelf = true;
+    try {
+      await this.forceSave();
+      if (this.state.status !== "saved") {
+        throw new Error("Could not save current edits. Retry saving before changing a story.");
+      }
+      return await operation();
+    } finally {
+      this.mutatingShelf = false;
+    }
+  }
+
+  public async renameProject(id: string, requestedTitle: string): Promise<void> {
+    const title = cleanStoryTitle(requestedTitle);
+    await this.runShelfEdit(async () => {
+      const updated = await this.storage.renameProject(id, title);
+      if (!updated) throw new Error("This story is no longer on the shelf.");
+      const { projects, projectId, nodes } = this.state;
+      this.emit({
+        projects: projects.map((project) => (project.id === id ? updated : project)),
+        nodes: projectId === id && nodes[id] ? { ...nodes, [id]: { ...nodes[id], title } } : nodes,
+      });
+    });
+  }
+
+  public async duplicateProject(id: string, title: string): Promise<StoryCopyResult> {
+    return this.runShelfEdit(async () => {
+      const [allNodes, allEdges] = await Promise.all([
+        this.storage.getAllNodes(),
+        this.storage.getAllEdges(),
+      ]);
+      const plan = planStoryCopy(allNodes, allEdges, id, title);
+      const missingFiles = await this.storage.putStoryCopy(plan);
+      this.emit({
+        projects: [...this.state.projects, plan.project],
+        references: [
+          ...this.state.references,
+          ...plan.nodes.filter((node) => node.type === "reference"),
+        ],
+      });
+      return { id: plan.project.id, missingFiles };
+    });
+  }
+
   public async deleteProject(id: string): Promise<void> {
-    if (this.deletingProject) {
+    if (this.mutatingShelf) {
       throw new Error("Project deletion is already in progress.");
     }
-    this.deletingProject = true;
+    this.mutatingShelf = true;
     try {
       await this.forceSave();
       if (this.state.status === "error") {
@@ -456,12 +582,13 @@ export class GraphEngine {
       }
       this.emit({
         projects: this.state.projects.filter((project) => project.id !== id),
+        references: this.state.references.filter((reference) => !ids.has(reference.id)),
         edges: Object.fromEntries(
           Object.entries(this.state.edges).filter(([edgeId]) => !edgeIds.includes(edgeId)),
         ),
       });
     } finally {
-      this.deletingProject = false;
+      this.mutatingShelf = false;
     }
   }
 
@@ -706,13 +833,34 @@ export class GraphEngine {
 
   public connect(from: string, to: string, type: EdgeType, label?: string): boolean {
     const s = this.state;
-    const a = s.nodes[from];
-    const b = s.nodes[to];
-    if (!a || !b || from === to || !isLegal(a.type, b.type, type)) return false;
-    const edge: GraphEdge = label
-      ? { id: uuidv7(), type, from, to, label }
+    if (!availableConnectionTypes(s.nodes, s.edges, from, to).includes(type)) return false;
+    const cleanLabel = label?.trim();
+    const edge: GraphEdge = cleanLabel
+      ? { id: uuidv7(), type, from, to, label: cleanLabel }
       : { id: uuidv7(), type, from, to };
     this.commit(`Connect ${type}`, [{ t: "addEdge", edge }]);
+    return true;
+  }
+
+  public editConnection(id: string, type: EdgeType, label: string): boolean {
+    const s = this.state;
+    const edge = s.edges[id];
+    if (
+      !edge ||
+      !availableConnectionTypes(s.nodes, s.edges, edge.from, edge.to, edge).includes(type)
+    ) {
+      return false;
+    }
+    const nextLabel = label.trim() || undefined;
+    if (edge.type === type && edge.label === nextLabel) return true;
+    this.commit("Edit connection", [
+      {
+        t: "patchEdge",
+        id,
+        patch: { type, label: nextLabel },
+        prev: { type: edge.type, label: edge.label },
+      },
+    ]);
     return true;
   }
 
@@ -817,8 +965,8 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.inverse);
     this.redoStack.push(entry);
-    this.markDirty(entry.forward);
-    this.markDirty(entry.inverse);
+    this.markDirty(entry.forward, m);
+    this.markDirty(entry.inverse, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
@@ -844,7 +992,7 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.forward);
     this.undoStack.push(entry);
-    this.markDirty(entry.forward);
+    this.markDirty(entry.forward, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 

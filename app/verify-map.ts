@@ -56,9 +56,18 @@ try {
     await map.getByRole("button", { name: "Fit", exact: true }).click();
     await page.screenshot({ path: `${dir}/Map-desktop.png`, animations: "disabled" });
   }
-  await map.getByRole("button", { name: "Structure links" }).click();
+  const structureLinks = map.getByRole("button", { name: "Structure links" });
+  await structureLinks.click();
+  await page.waitForFunction(
+    (before) => document.querySelectorAll(".react-flow__edge").length > before,
+    initial,
+  );
   check("structure link toggle reveals containment links", (await edges.count()) > initial);
-  await map.getByRole("button", { name: "Structure links" }).click();
+  await structureLinks.click();
+  await page.waitForFunction(
+    (before) => document.querySelectorAll(".react-flow__edge").length === before,
+    initial,
+  );
   await search.focus();
   await page.keyboard.press("Tab");
   check(
@@ -93,6 +102,11 @@ try {
   );
   const centered = await viewport.getAttribute("style");
   await map.getByRole("button", { name: "Selected links" }).click();
+  await canvas.locator(".tln-map-node--context").first().waitFor();
+  await page.waitForFunction(
+    (before) => document.querySelectorAll(".react-flow__edge").length < before,
+    initial,
+  );
   check(
     "Selected links isolates the scene’s relationships",
     (await edges.count()) < initial && (await canvas.locator(".tln-map-node--context").count()) > 0,
@@ -143,7 +157,7 @@ try {
     { steps: 10 },
   );
   await page.mouse.up();
-  const picker = map.getByRole("dialog", { name: "Connection type" });
+  const picker = map.getByRole("dialog", { name: "Connect story elements" });
   await picker.waitFor();
   const bounds = await picker.boundingBox();
   check(

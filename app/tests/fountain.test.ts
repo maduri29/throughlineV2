@@ -48,6 +48,14 @@ describe("parser (subset spec fixtures)", () => {
     expect(els[1]).toMatchObject({ type: "action", text: "SCANNING THE AISLES...", forced: true });
   });
 
+  test("F3 forced cues preserve mixed case and admit numeric names", () => {
+    for (const cue of ["McClane", "23"]) {
+      const { els } = parseFountain("@" + cue + "\nNot an action paragraph.");
+      expect(els[0]).toMatchObject({ type: "character", text: cue, forced: true });
+      expect(els[1]).toMatchObject({ type: "dialogue", text: "Not an action paragraph." });
+    }
+  });
+
   test("F4 parenthetical between cue and dialogue", () => {
     const { els } = parseFountain("STEEL\n(beer raised)\nTo retirement.");
     expect(els.map((e) => e.type)).toEqual(["character", "parenthetical", "dialogue"]);
@@ -68,6 +76,21 @@ describe("parser (subset spec fixtures)", () => {
     expect(cues[0]?.dual).toBeUndefined();
     expect(cues[1]?.dual).toBe(true);
     expect(cues[1]?.text).toBe("STEEL");
+  });
+
+  test("F7 title page keeps tab-continued fields separate from the first scene", () => {
+    const { titlePage, els } = parseFountain(
+      "Title:\n\tHarbor Light\nCredit: Written by\nAuthor: A Writer\n" +
+        "Draft date: 1/27/2012\nContact:\n\tStudio Desk\n\tProduction office\n\nEXT. POOL - NIGHT",
+    );
+    expect(titlePage).toEqual({
+      Title: ["Harbor Light"],
+      Credit: ["Written by"],
+      Author: ["A Writer"],
+      "Draft date": ["1/27/2012"],
+      Contact: ["Studio Desk", "Production office"],
+    });
+    expect(els).toEqual([{ type: "scene_heading", text: "EXT. POOL - NIGHT" }]);
   });
 
   test("F8 ALL-CAPS action with lowercase words is action, not a cue", () => {

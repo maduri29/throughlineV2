@@ -1,7 +1,8 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+const base = process.env.TLN_URL ?? "http://127.0.0.1:4540";
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
 const browser = await chromium.launch({ channel: "msedge", headless: true });
-const base = process.env.TLN_URL ?? "http://localhost:4519";
 let count = 0;
 const check = (name: string, ok: boolean) => {
   assert.ok(ok, name);
@@ -15,6 +16,9 @@ try {
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/api/auth/login", (route) => route.fulfill({ json: { configured: false } }));
+  await page.goto(base + "/stories");
+  await page.getByRole("button", { name: "Open local studio", exact: true }).click();
   await page.goto(`${base}/boneyard`);
   await page.getByLabel("New idea", { exact: true }).waitFor();
   await page
@@ -129,7 +133,7 @@ try {
     (await page.getByLabel("Idea body", { exact: true }).count()) === 1,
   );
   await page.getByRole("button", { name: "Open story", exact: true }).click();
-  await page.locator(".tln-workspace").waitFor();
+  await page.locator(".by-origins > summary").waitFor();
   await page.locator(".by-origins > summary").click();
   check(
     "story retains source snapshot and backlink",
@@ -148,7 +152,10 @@ try {
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Back up ideas", exact: true }).click();
   const download = await downloadEvent;
-  check("Boneyard backup downloads", download.suggestedFilename().startsWith("boneyard-"));
+  check(
+    "Boneyard backup downloads",
+    download.suggestedFilename().startsWith("story-lane-boneyard-"),
+  );
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
     check(
@@ -162,6 +169,11 @@ try {
   check("phone feed has capture", await page.getByLabel("New idea", { exact: true }).isVisible());
   const restoreContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const restored = await restoreContext.newPage();
+  await restored.route("**/api/auth/login", (route) =>
+    route.fulfill({ json: { configured: false } }),
+  );
+  await restored.goto(base + "/stories");
+  await restored.getByRole("button", { name: "Open local studio", exact: true }).click();
   await restored.goto(`${base}/boneyard`);
   await restored.getByLabel("New idea", { exact: true }).waitFor();
   const backupPath = await download.path();
@@ -201,7 +213,7 @@ try {
   });
   await restored.getByLabel("New idea", { exact: true }).fill("Keep this even if the save fails");
   await restored.getByRole("button", { name: "Keep idea", exact: true }).click();
-  await restored.getByRole("alert").filter({ hasText: "Simulated storage failure" }).waitFor();
+  await restored.getByRole("alert").filter({ hasText: "Your draft is still here." }).waitFor();
   check(
     "failed persistence preserves capture text",
     (await restored.getByLabel("New idea", { exact: true }).inputValue()) ===

@@ -2,22 +2,23 @@
 // so each field blur is one undo entry (ADR-0003).
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { availableConnectionTypes, connectionTypeLabel } from "../data/connections";
 import { CHAR_ROLE_SUGGESTIONS, TODS } from "../types";
-import type { GraphNode, Tod } from "../types";
+import type { EdgeType, GraphEdge, GraphNode, Tod } from "../types";
 import { useGraphStore } from "../store";
 import "./inspector.css";
 
 export default function Inspector() {
-  const { nodeId, node, edges, nodes, patchNode, deleteEdge } = useGraphStore(
+  const { nodeId, node, selectedEdge, edges, nodes, patchNode } = useGraphStore(
     useShallow((s) => {
       const id = s.selection.find((selId) => Boolean(s.nodes[selId])) ?? null;
       return {
         nodeId: id,
         node: id ? s.nodes[id] : undefined,
+        selectedEdge: id ? undefined : s.edges[s.selection.find((selId) => s.edges[selId]) ?? ""],
         edges: s.edges,
         nodes: s.nodes,
         patchNode: s.patchNode,
-        deleteEdge: s.deleteEdge,
       };
     }),
   );
@@ -37,8 +38,12 @@ export default function Inspector() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
-      if (e.key !== "Enter" || !node) return;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key !== "Enter" || e.defaultPrevented || !node) return;
+      if (
+        t instanceof Element &&
+        t.closest("input, textarea, select, button, a, dialog, [contenteditable]")
+      )
+        return;
       e.preventDefault();
       titleRef.current?.focus();
     };
@@ -47,6 +52,14 @@ export default function Inspector() {
   }, [node]);
 
   if (!node || !nodeId) {
+    if (selectedEdge) {
+      return (
+        <aside className="tln-inspector">
+          <h3 className="tln-inspector__type">Connection</h3>
+          <ConnectionRow key={selectedEdge.id} edge={selectedEdge} nodes={nodes} edges={edges} />
+        </aside>
+      );
+    }
     return (
       <aside className="tln-inspector tln-inspector--empty">
         <div className="tln-inspector__hint">Select a card to inspect it</div>
@@ -221,28 +234,149 @@ export default function Inspector() {
       <div className="tln-inspector__field">
         Connections ({touching.length})
         <div className="tln-inspector__edges">
-          {touching.map((e) => {
-            const otherId = e.from === nodeId ? e.to : e.from;
-            const arrow = e.from === nodeId ? "→" : "←";
-            return (
-              <div key={e.id} className="tln-inspector__edge">
-                <span className="tln-inspector__etype">
-                  {arrow} {e.type}
-                </span>
-                <span className="tln-inspector__eother">{nodes[otherId]?.title ?? "?"}</span>
-                <button
-                  className="tln-inspector__edel"
-                  title="Remove connection"
-                  onClick={() => deleteEdge(e.id)}
-                >
-                  ✕
-                </button>
-              </div>
-            );
-          })}
+          {touching.map((edge) => (
+            <ConnectionRow key={edge.id} edge={edge} nodes={nodes} edges={edges} />
+          ))}
           {touching.length === 0 ? <span className="tln-inspector__none">None yet</span> : null}
         </div>
       </div>
     </aside>
+  );
+}
+
+function ConnectionRow({
+  edge,
+  nodes,
+  edges,
+}: {
+  edge: GraphEdge;
+  nodes: Record<string, GraphNode>;
+  edges: Record<string, GraphEdge>;
+}) {
+  const editConnection = useGraphStore((s) => s.editConnection);
+  const deleteEdge = useGraphStore((s) => s.deleteEdge);
+  const [editing, setEditing] = useState(false);
+  const [type, setType] = useState(edge.type);
+  const [label, setLabel] = useState(edge.label ?? "");
+  const [error, setError] = useState(false);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const labelRef = useRef<HTMLInputElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      const field = selectRef.current?.disabled ? labelRef.current : selectRef.current;
+      field?.focus();
+    }
+  }, [editing]);
+
+  const close = () => {
+    setEditing(false);
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
+  const from = nodes[edge.from]?.title ?? "Unknown element";
+  const to = nodes[edge.to]?.title ?? "Unknown element";
+  const options = editing ? availableConnectionTypes(nodes, edges, edge.from, edge.to, edge) : [];
+  const changed = type !== edge.type || label.trim() !== (edge.label ?? "");
+
+  return (
+    <div className="tln-inspector__connection">
+      <div className="tln-inspector__edge">
+        <span className="tln-inspector__etype">{connectionTypeLabel(edge.type)}</span>
+        {!editing && (
+          <div className="tln-conncadd__row">
+            <button
+              ref={editRef}
+              type="button"
+              className="tln-conncadd__btn"
+              aria-label={"Edit connection from " + from + " to " + to}
+              onClick={() => {
+                setType(edge.type);
+                setLabel(edge.label ?? "");
+                setError(false);
+                setEditing(true);
+              }}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              className="tln-inspector__edel"
+              title="Remove connection"
+              aria-label={"Remove connection from " + from + " to " + to}
+              onClick={() => deleteEdge(edge.id)}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
+      <span className="tln-inspector__eother">
+        {from} → {to}
+      </span>
+      {edge.label && !editing && <span className="tln-inspector__elabel">{edge.label}</span>}
+      {editing && (
+        <form
+          className="tln-conn-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (editConnection(edge.id, type, label)) close();
+            else setError(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            close();
+          }}
+        >
+          <label>
+            Connection type
+            <select
+              ref={selectRef}
+              value={type}
+              disabled={options.length === 0 || (options.length === 1 && options[0] === type)}
+              onChange={(event) => {
+                setType(event.target.value as EdgeType);
+                setError(false);
+              }}
+            >
+              {!options.includes(type) && (
+                <option value={type} disabled>
+                  {connectionTypeLabel(type)} (unavailable)
+                </option>
+              )}
+              {options.map((option) => (
+                <option key={option} value={option}>
+                  {connectionTypeLabel(option)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {edge.type === "contains" && (
+            <p>To change where this element belongs, move it instead.</p>
+          )}
+          <label>
+            Relationship label (optional)
+            <input
+              ref={labelRef}
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </label>
+          {error && <p role="alert">This change is no longer available.</p>}
+          <div className="tln-conncadd__row">
+            <button
+              className="tln-conncadd__btn tln-conncadd__btn--primary"
+              disabled={!changed || !options.includes(type)}
+            >
+              Save connection
+            </button>
+            <button type="button" className="tln-conncadd__btn" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

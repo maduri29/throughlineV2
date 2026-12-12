@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { useGraphStore } from "../../store";
 import { dbGetAll } from "../../data/idb";
 import { summarizeStoriesEffect, type StoryStats } from "../../data/library";
+import type { StoryCopyResult } from "../../data/storyCopies";
 import type { GraphEdge, GraphNode } from "../../types";
 
 export function useStoryLibrary(onOpen: (id: string) => void) {
@@ -66,6 +67,16 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
     statsError,
     error,
     pending,
+    clearError: () => setError(null),
+    rename: (id: string, title: string) =>
+      run("Could not rename story", () => useGraphStore.getState().renameProject(id, title)),
+    duplicate: async (id: string, title: string): Promise<StoryCopyResult | null> => {
+      let result: StoryCopyResult | null = null;
+      await run("Could not duplicate story", async () => {
+        result = await useGraphStore.getState().duplicateProject(id, title);
+      });
+      return result;
+    },
     remove: (id: string) =>
       run("Could not delete project", () => useGraphStore.getState().deleteProject(id)),
     create: (title: string) =>

@@ -16,11 +16,19 @@ import { useStoryLibrary } from "./library/useStoryLibrary";
 import { StoryCard } from "./library/StoryCard";
 import { CreateStoryForm } from "./library/CreateStoryForm";
 import { DeleteStoryDialog } from "./library/DeleteStoryDialog";
+import { StoryTitleDialog, type StoryTitleAction } from "./library/StoryTitleDialog";
+import { suggestedCopyTitle } from "../data/storyCopies";
 import type { GraphNode } from "../types";
 
 export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
   const library = useStoryLibrary(onOpen);
   const [naming, setNaming] = useState(false);
+  const [titleAction, setTitleAction] = useState<{
+    action: StoryTitleAction;
+    story: GraphNode;
+  } | null>(null);
+  const [notice, setNotice] = useState("");
+  const titleActionTrigger = useRef<HTMLButtonElement>(null);
   const [deleting, setDeleting] = useState<GraphNode | null>(null);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
@@ -38,9 +46,62 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     newStoryButton.current?.focus();
   }
 
+  function beginTitleAction(
+    action: StoryTitleAction,
+    story: GraphNode,
+    trigger: HTMLButtonElement,
+  ) {
+    titleActionTrigger.current = trigger;
+    setNotice("");
+    library.clearError();
+    setTitleAction({ action, story });
+  }
+
+  function closeTitleAction() {
+    setTitleAction(null);
+    requestAnimationFrame(() => {
+      const trigger = titleActionTrigger.current;
+      (trigger?.isConnected ? trigger : newStoryButton.current)?.focus();
+    });
+  }
+
+  async function confirmTitleAction(title: string) {
+    if (!titleAction) return;
+    const { action, story } = titleAction;
+    if (action === "rename") {
+      if (!(await library.rename(story.id, title))) return;
+      setNotice(`Renamed “${story.title}” to “${title}”.`);
+    } else {
+      const result = await library.duplicate(story.id, title);
+      if (!result) return;
+      const missing = result.missingFiles;
+      setNotice(
+        `Created “${title}”.${missing ? ` ${missing} attachment ${missing === 1 ? "file was" : "files were"} not on this device; the copy retains ${missing === 1 ? "its name" : "their names"} only.` : ""}`,
+      );
+    }
+    // A filter matching the former title may hide the changed or new card.
+    setQuery("");
+    closeTitleAction();
+  }
+
   return (
     <main className="tln-library">
       <div className="tln-library__inner">
+        {titleAction && (
+          <StoryTitleDialog
+            action={titleAction.action}
+            originalTitle={titleAction.story.title}
+            suggestedTitle={
+              titleAction.action === "duplicate"
+                ? suggestedCopyTitle(titleAction.story.title, library.projects)
+                : titleAction.story.title
+            }
+            pending={library.pending}
+            error={library.error}
+            onCancel={closeTitleAction}
+            onConfirm={(title) => void confirmTitleAction(title)}
+          />
+        )}
         {deleting && (
           <DeleteStoryDialog
             title={deleting.title}
@@ -94,7 +155,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             onCreate={library.create}
           />
         )}
-        {library.error && (
+        {notice && (
+          <p className="tln-library__action-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {library.error && !titleAction && (
           <p className="tln-library__error" role="alert">
             {library.error}
           </p>
@@ -204,6 +270,8 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                     story={story}
                     stats={library.stats[story.id]}
                     onDelete={() => setDeleting(story)}
+                    onRename={(trigger) => beginTitleAction("rename", story, trigger)}
+                    onDuplicate={(trigger) => beginTitleAction("duplicate", story, trigger)}
                     disabled={library.pending}
                     onOpen={() => void library.open(story.id)}
                   />

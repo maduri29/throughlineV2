@@ -61,23 +61,38 @@ export function useBoneyard() {
       window.removeEventListener("focus", handle);
     };
   }, [graphSeeds]);
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    if (busy.current) return false;
-    busy.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      await action();
-      setSnapshot(await loadBoneyard());
-      return true;
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      return false;
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (action: () => Promise<unknown>, onActionError?: (message: string) => void) => {
+      if (busy.current) return false;
+      busy.current = true;
+      setPending(true);
+      setError(null);
+      try {
+        try {
+          await action();
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : String(cause);
+          (onActionError ?? setError)(message);
+          return false;
+        }
+
+        // A failed read-back is not a failed write. Retrying a committed capture
+        // could create another idea, while clearing an uncommitted draft could lose text.
+        try {
+          setSnapshot(await loadBoneyard());
+        } catch {
+          setError(
+            "Saved on this device, but the list could not refresh. Reopen Boneyard to reload it.",
+          );
+        }
+        return true;
+      } finally {
+        busy.current = false;
+        setPending(false);
+      }
+    },
+    [],
+  );
   const parents = (id: string) => revisionHeads(snapshot.revisions, id).map((r) => r.id);
   const idea = (id: string) => {
     const found = snapshot.ideas.find((i) => i.id === id);

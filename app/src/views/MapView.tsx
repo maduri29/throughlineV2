@@ -225,9 +225,10 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
         <MapConnectPicker
           pending={ws.pending}
           allowedTypes={ws.pendingTypes}
-          onPick={(type) => {
-            ws.pickType(type);
+          onPick={(type, label) => {
+            if (!ws.pickType(type, label)) return false;
             canvasRef.current?.focus({ preventScroll: true });
+            return true;
           }}
           onCancel={() => {
             ws.cancelPending();

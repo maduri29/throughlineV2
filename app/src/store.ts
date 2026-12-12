@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { requestDurableStorage, type Durability } from "./data/durability";
 import { executeSync } from "./data/sync";
 import { GraphEngine, type GraphEngineState } from "./data/graphEngine";
+import type { StoryCopyResult } from "./data/storyCopies";
 import type { EdgeType, GraphEdge, GraphNode, NodeType } from "./types";
 
 type SaveState = "booting" | "saved" | "saving" | "dirty" | "error";
@@ -34,6 +35,7 @@ type Actions = {
   deleteSelection: () => void;
   deleteNodes: (ids: string[]) => void;
   connect: (from: string, to: string, type: EdgeType, label?: string) => boolean;
+  editConnection: (id: string, type: EdgeType, label: string) => boolean;
   deleteEdge: (id: string) => void;
   setOrder: (containerId: string, order: string[]) => void;
   moveScene: (sceneId: string, containerId: string, beforeId?: string) => void;
@@ -44,6 +46,8 @@ type Actions = {
   importFountain: (text: string) => number;
   switchProject: (id: string) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
+  renameProject: (id: string, title: string) => Promise<void>;
+  duplicateProject: (id: string, title: string) => Promise<StoryCopyResult>;
   /** Resolves to the new project id so the caller can navigate to it. */
   createProject: (title: string) => Promise<string>;
   /** Add research material; `projectId` null keeps it shared across stories. */
@@ -136,6 +140,8 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
 
     connect: (from, to, type, label) => graphEngine.connect(from, to, type, label),
 
+    editConnection: (id, type, label) => graphEngine.editConnection(id, type, label),
+
     deleteEdge: (id) => graphEngine.deleteEdge(id),
 
     setOrder: (containerId, order) => graphEngine.setOrder(containerId, order),
@@ -161,12 +167,24 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
     },
 
     deleteProject: async (id) => {
-      if (graphEngine.isDeletingProject() || get().syncStatus === "syncing") {
+      if (graphEngine.isMutatingShelf() || get().syncStatus === "syncing") {
         throw new Error("Cloud sync is in progress. Try deleting again in a moment.");
       }
       await graphEngine.deleteProject(id);
       set({ selection: [] });
       void get().syncNow();
+    },
+
+    renameProject: async (id, title) => {
+      if (get().syncStatus === "syncing")
+        throw new Error("Cloud sync is in progress. Try again in a moment.");
+      await graphEngine.renameProject(id, title);
+    },
+
+    duplicateProject: async (id, title) => {
+      if (get().syncStatus === "syncing")
+        throw new Error("Cloud sync is in progress. Try again in a moment.");
+      return graphEngine.duplicateProject(id, title);
     },
 
     createProject: (title) => graphEngine.createProject(title),
@@ -195,7 +213,7 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
 
     syncNow: async () => {
       if (isLocalStudio()) return;
-      if (graphEngine.isDeletingProject() || get().syncStatus === "syncing") return;
+      if (graphEngine.isMutatingShelf() || get().syncStatus === "syncing") return;
       set({ syncStatus: "syncing", syncMessage: null });
       const res = await executeSync(() => graphEngine.forceSave());
       if (res.deleted || res.pulledNodes.length > 0 || res.pulledEdges.length > 0) {

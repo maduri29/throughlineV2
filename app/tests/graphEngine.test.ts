@@ -151,3 +151,56 @@ describe("GraphEngine (Headless & Decoupled Persistence Seam)", () => {
     expect(await memoryStorage.getAllNodes()).toHaveLength(0);
   });
 });
+
+describe("connection editing and saving", () => {
+  async function setup() {
+    const storage = new MemoryGraphStorageAdapter();
+    const engine = new GraphEngine(storage);
+    await storage.putNodes([
+      { id: "project", type: "project", title: "Demo" },
+      { id: "first", type: "scene", title: "First", parentId: "project" },
+      { id: "second", type: "scene", title: "Second", parentId: "project" },
+    ]);
+    await engine.boot();
+    return { engine, storage };
+  }
+
+  it("adds and edits a labeled connection as single undoable operations", async () => {
+    const { engine, storage } = await setup();
+    expect(engine.connect("first", "second", "precedes", "  raises stakes  ")).toBe(true);
+    const edge = Object.values(engine.getState().edges)[0]!;
+    expect(edge.label).toBe("raises stakes");
+    expect(engine.connect("first", "second", "precedes", "duplicate")).toBe(false);
+    expect(engine.editConnection(edge.id, "appears_in", "illegal")).toBe(false);
+    expect(engine.editConnection(edge.id, "foreshadows", "  night fall  ")).toBe(true);
+    expect(engine.getState().edges[edge.id]).toEqual({
+      ...edge,
+      type: "foreshadows",
+      label: "night fall",
+    });
+    engine.undo();
+    expect(engine.getState().edges[edge.id]).toEqual(edge);
+    engine.redo();
+    expect(engine.getState().edges[edge.id]?.label).toBe("night fall");
+    expect(engine.editConnection(edge.id, "foreshadows", " ")).toBe(true);
+    expect(engine.getState().edges[edge.id]?.label).toBeUndefined();
+    await engine.forceSave();
+    const reloaded = new GraphEngine(storage);
+    await reloaded.boot();
+    expect(reloaded.getState().edges[edge.id]?.type).toBe("foreshadows");
+    expect(reloaded.getState().edges[edge.id]?.label).toBeUndefined();
+  });
+
+  it("does not resurrect a saved link after undo; redo restores it", async () => {
+    const { engine, storage } = await setup();
+    engine.connect("first", "second", "parallels", "linked");
+    await engine.forceSave();
+    expect(await storage.getAllEdges()).toHaveLength(1);
+    engine.undo();
+    await engine.forceSave();
+    expect(await storage.getAllEdges()).toHaveLength(0);
+    engine.redo();
+    await engine.forceSave();
+    expect((await storage.getAllEdges())[0]?.label).toBe("linked");
+  });
+});
