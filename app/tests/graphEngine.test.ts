@@ -204,3 +204,51 @@ describe("connection editing and saving", () => {
     expect((await storage.getAllEdges())[0]?.label).toBe("linked");
   });
 });
+
+describe("one graph mutation path", () => {
+  it("persists node and edge removal, undo restoration, and redo removal", async () => {
+    const storage = new MemoryGraphStorageAdapter();
+    const engine = new GraphEngine(storage);
+    await storage.putNodes([
+      { id: "p", type: "project", title: "Story", order: ["s"] },
+      { id: "s", type: "scene", title: "Scene", parentId: "p" },
+    ]);
+    await storage.putEdges([{ id: "contains", type: "contains", from: "p", to: "s" }]);
+    await engine.boot();
+    engine.deleteNodes(["s"]);
+    await engine.forceSave();
+    expect(storage.nodes.has("s")).toBe(false);
+    expect(storage.edges.has("contains")).toBe(false);
+    expect(storage.nodes.get("p")?.order).toEqual([]);
+
+    engine.undo();
+    await engine.forceSave();
+    expect(storage.nodes.get("s")?.parentId).toBe("p");
+    expect(storage.edges.get("contains")?.to).toBe("s");
+    expect(storage.nodes.get("p")?.order).toEqual(["s"]);
+
+    engine.redo();
+    await engine.forceSave();
+    const reopened = new GraphEngine(storage);
+    await reopened.boot();
+    expect(reopened.getState().nodes.s).toBeUndefined();
+    expect(reopened.getState().edges.contains).toBeUndefined();
+  });
+
+  it("keeps other shelf projects through edits, undo, and redo of the open project", async () => {
+    const storage = new MemoryGraphStorageAdapter();
+    const engine = new GraphEngine(storage);
+    await storage.putNodes([
+      { id: "a", type: "project", title: "A" },
+      { id: "b", type: "project", title: "B" },
+    ]);
+    await engine.boot();
+    engine.patchNode("a", { title: "Renamed" });
+    expect(engine.getState().projects.map((p) => p.title)).toEqual(["Renamed", "B"]);
+    engine.undo();
+    expect(engine.getState().projects.map((p) => p.title)).toEqual(["A", "B"]);
+    engine.redo();
+    expect(engine.getState().projects.map((p) => p.title)).toEqual(["Renamed", "B"]);
+    await engine.forceSave();
+  });
+});

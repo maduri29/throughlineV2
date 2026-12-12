@@ -355,3 +355,38 @@ test("retains the exact CRLF bytes of private lines in an imported body", () => 
   );
   expect(splitSceneChunks(source)[0]?.body).toBe(body);
 });
+
+test("the parser and editor agree on the same mixed Fountain grammar", () => {
+  const source = [
+    "INT. ROOM - DAY",
+    "",
+    "WRITER",
+    "(quiet)",
+    "Keep the scene.",
+    "",
+    ">CUT TO:",
+    "",
+    ".DREAM",
+    "",
+    "!CAPS can be action",
+    "It continues.",
+    "",
+    "===",
+  ].join("\n");
+  const kinds = [
+    "scene_heading",
+    "character",
+    "parenthetical",
+    "dialogue",
+    "transition",
+    "scene_heading",
+    "action",
+    "page_break",
+  ];
+  expect(parseFountain(source).els.map((item) => item.type)).toEqual(kinds);
+  expect(
+    classifySceneLines(source)
+      .filter((span) => span.kind !== "blank")
+      .map((span) => span.kind),
+  ).toEqual([...kinds.slice(0, -1), "action", "page_break"]);
+});
