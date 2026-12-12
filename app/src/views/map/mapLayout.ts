@@ -1,5 +1,5 @@
 import type { CardFlowNode } from "../../GraphNode";
-import type { GraphNode } from "../../types";
+import type { GraphEdge, GraphNode } from "../../types";
 
 export const CHIPS = ["scene", "character", "location", "theme", "flashback"] as const;
 export type Chip = (typeof CHIPS)[number];
@@ -52,102 +52,135 @@ export function episodes(nodes: GraphNode[]): GraphNode[] {
 export type PendingConnect = { source: string; target: string; x: number; y: number };
 export type ToastItem = { key: number; label: string };
 
-/**
- * Pure 2D layout calculation for the Map lens:
- * - Episode pill headers placed at `y: BAND_TOP` across horizontal columns spaced by `COL_W`
- * - Scenes belonging to episodes placed vertically below episode headers (`100 + si * 120`)
- * - Flashbacks positioned in the top negative lane (`y: -80`)
- * - Character, location, theme, seed pills stacked on the left rail (`x: -280, y: 20 + oi * 56`)
- */
+export function mapColumns(nodes: GraphNode[]): { parent: GraphNode; heading: boolean }[] {
+  const all = episodes(nodes);
+  const project = nodes.find((node) => node.type === "project");
+  const order = new Map(project?.order?.map((id, index) => [id, index]));
+  const sorted = all
+    .slice()
+    .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  const result = sorted.map((parent) => ({ parent, heading: true }));
+  const episodeIds = new Set(all.map((node) => node.id));
+  if (
+    project &&
+    (!all.length ||
+      nodes.some((node) => !episodeIds.has(node.parentId ?? "") && chipOf(node) === "scene"))
+  )
+    result.unshift({ parent: project, heading: false });
+  return result;
+}
+
+export const MAP_LABELS = {
+  scene: "Scene",
+  character: "Character",
+  location: "Location",
+  theme: "Theme",
+  flashback: "Flashback",
+  episode: "Sequence",
+  project: "Story",
+  seed: "Idea",
+  reference: "Reference",
+} as const;
+
+export function mapLabel(node: GraphNode) {
+  return MAP_LABELS[chipOf(node) ?? node.type];
+}
+
+export function matchesMapQuery(node: GraphNode, query: string, sequenceTitle?: string) {
+  return [
+    node.title,
+    node.synopsis,
+    node.turningPoint,
+    node.role,
+    sequenceTitle,
+    mapLabel(node),
+  ].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()));
+}
+
+export function incidentNodes(edges: GraphEdge[], id: string | undefined) {
+  const result = new Set<string>();
+  if (!id) return result;
+  result.add(id);
+  for (const edge of edges) {
+    if (edge.from === id) result.add(edge.to);
+    if (edge.to === id) result.add(edge.from);
+  }
+  return result;
+}
+
+/** Keep each scene in exactly one lane and keep positions stable when filtering. */
 export function layout(nodes: GraphNode[], orderFor: (id: string) => string[]): CardFlowNode[] {
   const out: CardFlowNode[] = [];
-  const scenesOf = new Map<string, Map<string, GraphNode>>();
-  const eps: GraphNode[] = [];
-  const flashbacks: GraphNode[] = [];
-  const rails: GraphNode[] = [];
-
-  for (const n of nodes) {
-    if (n.type === "episode") {
-      eps.push(n);
-    } else if (n.type === "scene") {
-      if ((n.storyTime?.storyDay ?? 0) < 0) {
-        flashbacks.push(n);
-      }
-      if (n.parentId) {
-        let m = scenesOf.get(n.parentId);
-        if (!m) {
-          m = new Map<string, GraphNode>();
-          scenesOf.set(n.parentId, m);
-        }
-        m.set(n.id, n);
-      }
-    } else if (RAIL_TYPES.has(n.type)) {
-      rails.push(n);
-    }
-  }
-
-  let ei = 0;
-  for (const ep of eps) {
-    out.push({
-      id: ep.id,
-      type: "card",
-      position: { x: ei * COL_W, y: BAND_TOP },
-      data: { kind: "pill", nodeType: "episode", title: ep.title },
-      draggable: false,
-      selectable: false,
-    });
-    const epScenes = scenesOf.get(ep.id);
-    const ordered = epScenes
-      ? orderFor(ep.id)
-          .map((id) => epScenes.get(id))
-          .filter((s): s is GraphNode => Boolean(s))
-      : [];
-    let si = 0;
-    for (const sc of ordered) {
-      const day = sc.storyTime?.storyDay ?? null;
-      out.push({
-        id: sc.id,
-        type: "card",
-        position: { x: ei * COL_W, y: 100 + si * 120 },
-        data: {
-          kind: day !== null && day < 0 ? "flashback" : "scene",
-          title: sc.title,
-          badge: day === null ? "unscheduled" : `D${day} · ${sc.storyTime?.tod ?? ""}`.trim(),
-          synopsis: sc.synopsis,
-        },
-      });
-      si++;
-    }
-    ei++;
-  }
-
-  // Flashback lane on top.
+  const byContainer = new Map<string, Map<string, GraphNode>>();
+  const columns = mapColumns(nodes);
+  const project = nodes.find((node) => node.type === "project");
+  const episodeIds = new Set(episodes(nodes).map((node) => node.id));
   let fi = 0;
-  for (const fb of flashbacks) {
-    out.push({
-      id: fb.id,
-      type: "card",
-      position: { x: 60 + fi * COL_W, y: -80 },
-      data: {
-        kind: "flashback",
-        title: fb.title,
-        badge: `D${fb.storyTime?.storyDay}`,
-        synopsis: fb.synopsis,
-      },
-    });
-    fi++;
+  let oi = 0;
+
+  const card = (scene: GraphNode, x: number, y: number, flashback = false): CardFlowNode => ({
+    id: scene.id,
+    type: "card",
+    position: { x, y },
+    data: {
+      kind: flashback ? "flashback" : "scene",
+      title: scene.title,
+      badge:
+        [
+          scene.storyTime?.storyDay == null ? null : `D${scene.storyTime.storyDay}`,
+          scene.storyTime?.tod,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Unscheduled",
+      synopsis: scene.synopsis,
+    },
+    draggable: false,
+    ariaLabel: scene.title,
+  });
+
+  for (const node of nodes) {
+    if (node.type === "scene") {
+      if (chipOf(node) === "flashback") {
+        out.push(card(node, 60 + fi++ * COL_W, -80, true));
+        continue;
+      }
+      const container =
+        node.parentId && episodeIds.has(node.parentId) ? node.parentId : project?.id;
+      if (!container) continue;
+      const group = byContainer.get(container) ?? new Map<string, GraphNode>();
+      group.set(node.id, node);
+      byContainer.set(container, group);
+    } else if (RAIL_TYPES.has(node.type)) {
+      out.push({
+        id: node.id,
+        type: "card",
+        position: { x: -280, y: 20 + oi++ * 56 },
+        data: { kind: "pill", nodeType: node.type, title: node.title },
+        draggable: false,
+        ariaLabel: node.title,
+      });
+    }
   }
 
-  let oi = 0;
-  for (const o of rails) {
-    out.push({
-      id: o.id,
-      type: "card",
-      position: { x: -280, y: 20 + oi * 56 },
-      data: { kind: "pill", nodeType: o.type, title: o.title },
-      draggable: false,
-    });
-    oi++;
+  for (const [index, { parent, heading }] of columns.entries()) {
+    const x = index * COL_W;
+    if (heading) {
+      out.push({
+        id: parent.id,
+        type: "card",
+        position: { x, y: BAND_TOP },
+        data: { kind: "pill", nodeType: "episode", title: parent.title },
+        draggable: false,
+        ariaLabel: parent.title,
+      });
+    }
+    const group = byContainer.get(parent.id);
+    if (!group) continue;
+    let row = 0;
+    for (const id of new Set([...orderFor(parent.id), ...group.keys()])) {
+      const scene = group.get(id);
+      if (scene) out.push(card(scene, x, 100 + row++ * 120));
+    }
   }
   return out;
 }

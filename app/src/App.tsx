@@ -187,7 +187,11 @@ export default function App() {
                     </div>
                   }
                 >
-                  <MapView />
+                  <MapView
+                    key={routeId}
+                    onDetails={() => setDetailsOpen(true)}
+                    onScript={() => selectLens("script")}
+                  />
                 </Suspense>
               ) : null}
               {lens === "timeline" ? (

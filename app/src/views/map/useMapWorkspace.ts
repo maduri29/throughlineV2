@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Edge, EdgeChange, NodeChange, OnConnectEnd } from "@xyflow/react";
 import { useReactFlow } from "@xyflow/react";
 import { metaGet, metaSet } from "../../data/idb";
+import { scriptSequence } from "../../data/fountain";
 import { legalEdgeTypes } from "../../data/ops";
 import { useGraphStore } from "../../store";
-import type { EdgeType } from "../../types";
+import type { EdgeType, GraphNode } from "../../types";
 import {
+  ADDABLE,
   ALL_ON,
   BAND_TOP,
   COL_W,
@@ -13,7 +15,8 @@ import {
   EMPTY_ORDER,
   LANE_Y_MAX,
   chipOf,
-  episodes,
+  mapColumns,
+  incidentNodes,
   layout,
   type Chip,
   type Filters,
@@ -34,6 +37,8 @@ export function useMapWorkspace() {
   const undo = useGraphStore((s) => s.undo);
   const screenToFlow = useReactFlow().screenToFlowPosition;
 
+  const [linkScope, setLinkScope] = useState<"all" | "selected">("all");
+  const [structure, setStructure] = useState(false);
   const [filters, setFilters] = useState<Filters>(ALL_ON);
   const [loadedProject, setLoadedProject] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingConnect | null>(null);
@@ -69,31 +74,75 @@ export function useMapWorkspace() {
 
   const graphNodes = useMemo(() => Object.values(nodeMap), [nodeMap]);
   const orderFor = useMemo(() => (id: string) => nodeMap[id]?.order ?? EMPTY_ORDER, [nodeMap]);
+  const baseNodes = useMemo(() => layout(graphNodes, orderFor), [graphNodes, orderFor]);
+  const representedIds = useMemo(() => new Set(baseNodes.map((n) => n.id)), [baseNodes]);
   const visibleNodes = useMemo(
-    () => graphNodes.filter((n) => chipOf(n) === null || filters[chipOf(n) as Chip]),
-    [graphNodes, filters],
+    () =>
+      graphNodes.filter((node) => {
+        if (!representedIds.has(node.id)) return false;
+        const kind = chipOf(node);
+        return kind === null || filters[kind];
+      }),
+    [graphNodes, filters, representedIds],
   );
+  const indexNodes = useMemo(() => {
+    const project = projectId ? nodeMap[projectId] : undefined;
+    if (!project) return visibleNodes;
+    const screenplay = new Map(
+      scriptSequence(project, nodeMap, edgeMap).map(({ scene }, i) => [scene.id, i]),
+    );
+    const sequenceOrder = new Map(mapColumns(graphNodes).map(({ parent }, i) => [parent.id, i]));
+    const rank = (node: GraphNode) =>
+      node.type === "scene"
+        ? (screenplay.get(node.id) ?? Infinity)
+        : node.type === "episode"
+          ? (sequenceOrder.get(node.id) ?? Infinity)
+          : Infinity;
+    return visibleNodes
+      .slice()
+      .sort((a, b) => (rank(a) === rank(b) ? a.title.localeCompare(b.title) : rank(a) - rank(b)));
+  }, [projectId, nodeMap, edgeMap, graphNodes, visibleNodes]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map((n) => n.id)), [visibleNodes]);
-
-  const baseNodes = useMemo(() => layout(visibleNodes, orderFor), [visibleNodes, orderFor]);
   const selectionSet = useMemo(() => new Set(selection), [selection]);
-
+  const selectedId = selection.find((id) => visibleIds.has(id));
+  const selectedNode = selectedId ? nodeMap[selectedId] : undefined;
+  const naturalEdges = useMemo(
+    () =>
+      Object.values(edgeMap).filter(
+        (edge) =>
+          visibleIds.has(edge.from) &&
+          visibleIds.has(edge.to) &&
+          (structure || edge.type !== "contains"),
+      ),
+    [edgeMap, structure, visibleIds],
+  );
+  const selectedLinks = useMemo(
+    () =>
+      selectedId
+        ? naturalEdges.filter((edge) => edge.from === selectedId || edge.to === selectedId)
+        : [],
+    [naturalEdges, selectedId],
+  );
+  const focused = linkScope === "selected" && Boolean(selectedId);
+  const neighbors = useMemo(
+    () => incidentNodes(selectedLinks, selectedId),
+    [selectedLinks, selectedId],
+  );
   const rfNodes = useMemo(
     () =>
-      baseNodes.map((node) => ({
-        ...node,
-        selected: selectionSet.has(node.id),
-      })),
-    [baseNodes, selectionSet],
+      baseNodes
+        .filter((node) => visibleIds.has(node.id))
+        .map((node) => ({
+          ...node,
+          selected: selectionSet.has(node.id),
+          className: focused && !neighbors.has(node.id) ? "tln-map-node--context" : undefined,
+        })),
+    [baseNodes, focused, neighbors, selectionSet, visibleIds],
   );
-
-  const rfEdges = useMemo<Edge[]>(() => {
-    const edgeList = Object.values(edgeMap);
-    const result: Edge[] = [];
-    for (let i = 0; i < edgeList.length; i++) {
-      const e = edgeList[i];
-      if (!e || !visibleIds.has(e.from) || !visibleIds.has(e.to)) continue;
-      result.push({
+  const displayEdges = focused ? selectedLinks : naturalEdges;
+  const rfEdges = useMemo<Edge[]>(
+    () =>
+      displayEdges.map((e) => ({
         id: e.id,
         source: e.from,
         target: e.to,
@@ -101,13 +150,38 @@ export function useMapWorkspace() {
         label: e.label,
         style: {
           stroke: EDGE_STROKE[e.type] ?? "#9aa3ba",
-          strokeWidth: 1.5,
+          strokeWidth: focused ? 2.5 : 1.5,
           ...(e.type === "flashback_of" || e.type === "sets_up" ? { strokeDasharray: "5 4" } : {}),
         },
-      });
-    }
-    return result;
-  }, [edgeMap, visibleIds, selectionSet]);
+      })),
+    [displayEdges, focused, selectionSet],
+  );
+
+  const revealNode = useCallback(
+    (id: string) => {
+      const node = useGraphStore.getState().nodes[id];
+      const kind = node ? chipOf(node) : null;
+      if (kind) setFilters((f) => ({ ...f, [kind]: true }));
+      select([id]);
+    },
+    [select],
+  );
+
+  const create = (type: "scene" | (typeof ADDABLE)[number]) => {
+    const project = projectId ? nodeMap[projectId] : undefined;
+    if (!project) return "";
+    const containerId =
+      selectedNode?.type === "episode"
+        ? selectedNode.id
+        : selectedNode?.type === "scene" &&
+            selectedNode.parentId &&
+            nodeMap[selectedNode.parentId]?.type === "episode"
+          ? selectedNode.parentId
+          : project.id;
+    const id = type === "scene" ? addScene(containerId) : addNodeOfType(type);
+    if (id) revealNode(id);
+    return id;
+  };
 
   const onSelectionChanges = useCallback(
     (changes: (NodeChange | EdgeChange)[]) => {
@@ -138,59 +212,52 @@ export function useMapWorkspace() {
     [undo],
   );
 
-  /* Delete: instant removal + 5 s undo toast (T5 §5). */
-  const deleteWithToast = useCallback(() => {
-    const ids = useGraphStore.getState().selection.filter((id) => Boolean(nodeMap[id]));
-    if (ids.length === 0) return;
-    deleteSelection();
-    pushToast(ids.length > 1 ? `${ids.length} nodes deleted` : "Deleted");
-  }, [deleteSelection, pushToast, nodeMap]);
-
-  /* Keyboard: Delete / Esc / Tab-cycle across visible cards (T5 §1). */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      if (e.key === "Delete") {
-        e.preventDefault();
-        deleteWithToast();
-      } else if (e.key === "Escape") {
-        setPending(null);
-        select([]);
-      } else if (e.key === "Tab") {
-        e.preventDefault();
-        const ids = rfNodes.filter((n) => n.selectable !== false).map((n) => n.id);
-        if (ids.length === 0) return;
-        const cur = useGraphStore.getState().selection;
-        const idx = cur.length > 0 ? ids.indexOf(cur[cur.length - 1] ?? "") : -1;
-        const next = e.shiftKey
-          ? ids[(idx - 1 + ids.length) % ids.length]
-          : ids[(idx + 1) % ids.length];
-        if (next) select([next]);
-      }
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [rfNodes, deleteWithToast, select]);
+  // Scope shortcuts to the canvas. Tab must reach the toolbar and inspector normally.
+  const onCanvasKeyDown = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, select, button, [contenteditable]")) return;
+    if (event.key === "Delete") {
+      const ids = useGraphStore
+        .getState()
+        .selection.filter(
+          (id) =>
+            visibleIds.has(id) &&
+            nodeMap[id]?.type !== "project" &&
+            nodeMap[id]?.type !== "episode",
+        );
+      if (!ids.length) return;
+      event.preventDefault();
+      select(ids);
+      deleteSelection();
+      pushToast(ids.length > 1 ? `${ids.length} items deleted` : "Deleted");
+    } else if (event.key === "Escape") {
+      setPending(null);
+      select([]);
+    }
+  };
 
   /* Context-aware double-click add (T5 §7). */
   const onDoubleClick = useCallback(
     (e: React.MouseEvent) => {
-      if ((e.target as HTMLElement).closest(".tln-card")) return;
-      if ((e.target as HTMLElement).closest(".tln-addmenu")) return;
+      if (!(e.target instanceof Element) || !e.target.classList.contains("react-flow__pane"))
+        return;
       const p = screenToFlow({ x: e.clientX, y: e.clientY });
       const s = useGraphStore.getState();
       if (p.y < LANE_Y_MAX) {
         const project = s.projectId ? s.nodes[s.projectId] : undefined;
-        if (project) addScene(project.id, { flashback: true });
+        if (project) {
+          const id = addScene(project.id, { flashback: true });
+          if (id) revealNode(id);
+        }
         return;
       }
-      const eps = episodes(graphNodes);
-      const col = Math.min(eps.length - 1, Math.max(0, Math.round(p.x / COL_W)));
-      const ep = eps[col];
-      if (ep && p.y >= BAND_TOP) addScene(ep.id);
+      const col = mapColumns(graphNodes)[Math.round(p.x / COL_W)];
+      if (col && p.y >= BAND_TOP) {
+        const id = addScene(col.parent.id);
+        if (id) revealNode(id);
+      }
     },
-    [screenToFlow, graphNodes, addScene],
+    [screenToFlow, graphNodes, addScene, revealNode],
   );
 
   /* Drag-connect opens the legality picker (T5 §4); Esc or backdrop cancels. */
@@ -212,7 +279,10 @@ export function useMapWorkspace() {
 
   const pickType = useCallback(
     (t: EdgeType) => {
-      if (pending) connect(pending.source, pending.target, t);
+      if (pending && connect(pending.source, pending.target, t)) {
+        if (t === "contains") setStructure(true);
+        setLinkScope("all");
+      }
       setPending(null);
     },
     [pending, connect],
@@ -222,14 +292,29 @@ export function useMapWorkspace() {
     filters,
     toggleFilter,
     resetFilters: () => setFilters(ALL_ON),
-    addNodeOfType,
+    create,
+    graphNodes,
+    nodeMap,
+    visibleNodes,
+    indexNodes,
+    selectedNode,
+    revealNode,
+    structure,
+    setStructure,
+    focused,
+    setLinkScope,
+    relatedCount: selectedLinks.length,
     rfNodes,
     rfEdges,
     pending,
     pendingTypes,
     toasts,
     onSelectionChanges,
-    onPaneClick: () => select([]),
+    onCanvasKeyDown,
+    onPaneClick: () => {
+      select([]);
+      setLinkScope("all");
+    },
     onConnectEnd,
     onDoubleClick,
     pickType,

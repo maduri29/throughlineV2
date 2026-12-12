@@ -129,3 +129,29 @@ describe("mapLayout calculations", () => {
     expect(locNode?.position).toEqual({ x: -280, y: 20 + 56 });
   });
 });
+
+describe("Map and Timeline agreement", () => {
+  it("shows project scenes, unordered scenes, and each flashback exactly once", () => {
+    const project = makeNode({ id: "p", type: "project", order: ["ep2", "ep1", "home"] });
+    const ep1 = makeNode({ id: "ep1", type: "episode", parentId: "p", order: ["past", "written"] });
+    const ep2 = makeNode({ id: "ep2", type: "episode", parentId: "p" });
+    const home = makeNode({ id: "home", type: "scene", parentId: "p" });
+    const draft = makeNode({ id: "draft", type: "scene", parentId: "ep1" });
+    const written = makeNode({ id: "written", type: "scene", parentId: "ep1" });
+    const past = makeNode({
+      id: "past",
+      type: "scene",
+      parentId: "ep1",
+      storyTime: { storyDay: -4, tod: "Dusk", eraLabel: null },
+    });
+    const graph = [project, ep1, ep2, draft, written, home, past];
+    const shown = layout(graph, (id) => graph.find((node) => node.id === id)?.order ?? []);
+    expect(shown.filter((node) => node.id === "past")).toHaveLength(1);
+    expect(shown.find((node) => node.id === "past")?.position.y).toBe(-80);
+    expect(shown.find((node) => node.id === "home")?.position.x).toBe(0);
+    expect(shown.find((node) => node.id === "ep2")?.position.x).toBe(COL_W);
+    expect(shown.find((node) => node.id === "ep1")?.position.x).toBe(2 * COL_W);
+    expect(shown.find((node) => node.id === "written")?.position.y).toBe(100);
+    expect(shown.find((node) => node.id === "draft")?.position.y).toBe(220);
+  });
+});
