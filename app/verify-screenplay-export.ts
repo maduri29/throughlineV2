@@ -51,7 +51,7 @@ try {
   const downloads = page.locator(".tln-story-bar .script-downloads");
   await downloads.locator("summary").click();
   const fountainPromise = page.waitForEvent("download");
-  await downloads.getByRole("menuitem", { name: /Fountain/ }).click();
+  await downloads.getByRole("button", { name: /Fountain/ }).click();
   const fountain = await fountainPromise;
   const localFile = await fountain.path();
   assert.ok(localFile);
@@ -63,7 +63,7 @@ try {
 
   await downloads.locator("summary").click();
   const printPromise = page.waitForEvent("popup");
-  await downloads.getByRole("menuitem", { name: /Print/ }).click();
+  await downloads.getByRole("button", { name: /Print/ }).click();
   const print = await printPromise;
   await print.waitForLoadState("load");
   await print.getByRole("button", { name: "Print…", exact: true }).waitFor();

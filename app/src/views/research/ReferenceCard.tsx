@@ -110,11 +110,18 @@ export function ReferenceCard({
           </select>
 
           <button
+            type="button"
             className="tln-btn tln-btn--quiet rs-delete-btn"
-            onClick={() => void onDelete(r.id)}
-            title="Delete this and any files kept with it"
+            aria-label={`Delete “${r.title}”`}
+            onClick={() => {
+              if (
+                window.confirm(`Delete “${r.title}” and any attached files? This cannot be undone.`)
+              ) {
+                void onDelete(r.id);
+              }
+            }}
           >
-            ✕
+            <span aria-hidden="true">✕</span>
           </button>
 
           <span className="rs-card__toggle-icon" onClick={onToggleOpen} aria-hidden="true">

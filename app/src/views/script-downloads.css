@@ -5,22 +5,27 @@
   font-size: 12px;
 }
 
-.script-downloads summary {
+.script-downloads__trigger {
   cursor: pointer;
   list-style: none;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--card);
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
   user-select: none;
+  color: inherit;
+  font: inherit;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
 }
 
-.script-downloads summary.script-downloads__trigger--icon {
+.script-downloads__trigger--icon {
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -28,33 +33,25 @@
   justify-content: center;
 }
 
-.script-downloads summary:hover {
+.script-downloads__trigger:hover {
   background: var(--tint);
   border-color: var(--line-strong);
   color: var(--accent);
 }
 
-.script-downloads summary::-webkit-details-marker {
+.script-downloads__trigger::-webkit-details-marker {
   display: none;
 }
 
-.script-downloads summary:focus-visible,
+.script-downloads__trigger:focus-visible,
 .script-downloads__btn:focus-visible,
 .script-downloads__close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Scrim & Mobile Handle defaults (hidden on desktop) */
-.script-downloads__scrim {
-  display: none;
-}
-
-.script-downloads__handle {
-  display: none;
-}
-
-.script-downloads__close {
+.script-downloads__sheet-trigger,
+.script-downloads__sheet {
   display: none;
 }
 
@@ -97,7 +94,10 @@
   padding: 10px 8px;
   cursor: pointer;
   font: inherit;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
   box-sizing: border-box;
 }
 
@@ -128,20 +128,19 @@
 
 /* Mobile responsive bottom sheet */
 @media (max-width: 768px) {
-  .script-downloads[open] .script-downloads__scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    z-index: 998;
-    animation: sd-fade-in 0.2s ease-out;
+  .script-downloads__disclosure {
+    display: none;
   }
 
-  .script-downloads__menu {
+  .script-downloads__sheet-trigger {
+    display: inline-flex;
+  }
+
+  .script-downloads__sheet[open] {
+    display: block;
     position: fixed;
-    z-index: 999;
+    margin: 0;
+    color: var(--ink);
     left: 0;
     right: 0;
     bottom: 0;
@@ -158,6 +157,11 @@
     max-height: 85vh;
     overflow-y: auto;
     animation: sd-slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .script-downloads__sheet::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
   }
 
   .script-downloads__handle {
@@ -205,7 +209,10 @@
     border-radius: 50%;
     flex: 0 0 30px;
     text-align: center;
-    transition: all 0.15s ease;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
   }
 
   .script-downloads__close:hover {
@@ -243,5 +250,16 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .script-downloads__menu,
+  .script-downloads__sheet[open],
+  .script-downloads__trigger,
+  .script-downloads__btn,
+  .script-downloads__close {
+    animation: none;
+    transition: none;
   }
 }

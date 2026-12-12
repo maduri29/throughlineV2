@@ -22,6 +22,9 @@ type ScriptDownloadsProps = {
 
 export default function ScriptDownloads({ typography, iconOnly }: ScriptDownloadsProps) {
   const menu = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const sheetTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -29,15 +32,28 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
         menu.current.open = false;
       }
     };
+    const narrow = window.matchMedia("(max-width: 768px)");
+    const closeOnResize = () => {
+      if (menu.current) menu.current.open = false;
+      sheet.current?.close();
+    };
+    narrow.addEventListener("change", closeOnResize);
     window.addEventListener("click", handleOutsideClick);
-    return () => window.removeEventListener("click", handleOutsideClick);
+    return () => {
+      narrow.removeEventListener("change", closeOnResize);
+      window.removeEventListener("click", handleOutsideClick);
+    };
   }, []);
   function exportAs(format: "fountain" | "pdf" | "json") {
     window.dispatchEvent(new Event("throughline:flush-script"));
     const state = useGraphStore.getState();
     const project = state.projectId ? state.nodes[state.projectId] : undefined;
     if (!project) return;
-    if (menu.current) menu.current.open = false;
+    if (sheet.current?.open) sheet.current.close();
+    if (menu.current?.open) {
+      menu.current.open = false;
+      summary.current?.focus();
+    }
     if (format === "json") return state.exportProject();
     if (format === "fountain") return downloadFountain(project, state.nodes, state.edges);
     const parsed = parseFountain(assembleExport(project, state.nodes, state.edges));
@@ -46,7 +62,7 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
     const fontSheet = new URL("/fonts/screenplay.css", window.location.origin).href;
     const fontSize = typography?.fontSize ?? 12;
     const lineHeight = typography?.lineHeight ?? 1.65;
-    const printHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(project.title)}</title>
+    const printHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(project.title)}</title>
       <link rel="stylesheet" href="${escape(fontSheet)}">
       <style>
       @page { size: letter; margin: 1in 1in 1in 1.5in; }
@@ -65,6 +81,13 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
       .print-help { font: 14px/1.5 system-ui; padding: 16px; background: #eee; }
       .print-help p { margin: 0; }
       .print-help button { margin-top: 10px; padding: 5px 10px; cursor: pointer; font: inherit; }
+      @media screen and (max-width: 600px) {
+        body { box-sizing: border-box; margin: 0 auto; padding: 16px; overflow-wrap: anywhere; }
+        .title-page { padding-top: 2rem; min-height: 0; padding-bottom: 2rem; }
+        .tln-f-cue { margin-left: 22%; }
+        .tln-f-paren { margin-left: 18%; margin-right: 15%; }
+        .tln-f-dlg { margin-left: 10%; margin-right: 10%; }
+      }
       @media print { body { margin: 0; padding: 0; max-width: none; } .print-help { display: none; } }
     </style></head><body><div class="print-help"><p>Choose Print, then select “Save as PDF”. Turn off browser headers and footers for a clean script.</p><button type="button" id="print-script" disabled>Preparing print…</button></div><section class="title-page"><h1>${escape(project.title)}</h1>${Object.entries(
       parsed.titlePage,
@@ -98,37 +121,91 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
     // Keep the URL usable while the browser loads the document, then release the draft bytes.
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
+  const label = (
+    <>
+      <Download size={15} aria-hidden="true" />
+      {!iconOnly && (
+        <>
+          <span>Download</span>
+          <span aria-hidden="true">▾</span>
+        </>
+      )}
+    </>
+  );
+  const triggerClass = `script-downloads__trigger${iconOnly ? " script-downloads__trigger--icon" : ""}`;
+  const options = (
+    <>
+      <button type="button" className="script-downloads__btn" onClick={() => exportAs("fountain")}>
+        <b>Fountain (.fountain) · Recommended</b>
+        <span>
+          Editable screenplay text. Best for continuing to write; import it back in Script view.
+        </span>
+      </button>
+      <button type="button" className="script-downloads__btn" onClick={() => exportAs("pdf")}>
+        <b>Print / Save as PDF</b>
+        <span>Formatted reading copy for sharing. Opens a print preview in a new tab.</span>
+      </button>
+      <button type="button" className="script-downloads__btn" onClick={() => exportAs("json")}>
+        <b>Story backup (.json)</b>
+        <span>
+          Restore your story, scenes, characters and connections in Throughline. Attachment files
+          are excluded.
+        </span>
+      </button>
+      <small>
+        Exports follow your script order. Scenes without script text use their outline template.
+      </small>
+    </>
+  );
   return (
-    <details
-      className="script-downloads"
-      ref={menu}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && menu.current) menu.current.open = false;
-      }}
-    >
-      <summary
-        aria-haspopup="menu"
-        className={`script-downloads__trigger${iconOnly ? " script-downloads__trigger--icon" : ""}`}
-        title="Download / Export screenplay (.fountain, PDF, JSON)"
-        aria-label="Export script"
-      >
-        <Download size={15} aria-hidden="true" />
-        {!iconOnly && (
-          <>
-            <span>Download</span>
-            <span aria-hidden="true">▾</span>
-          </>
-        )}
-      </summary>
-      <div
-        className="script-downloads__scrim"
-        aria-hidden="true"
-        onClick={(event) => {
-          event.preventDefault();
-          if (menu.current) menu.current.open = false;
+    <div className="script-downloads">
+      <details
+        className="script-downloads__disclosure"
+        ref={menu}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !event.currentTarget.open) return;
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          summary.current?.focus();
         }}
-      />
-      <div className="script-downloads__menu" role="menu">
+      >
+        <summary ref={summary} className={triggerClass} aria-label="Export script">
+          {label}
+        </summary>
+        <div className="script-downloads__menu">
+          <div className="script-downloads__header">
+            <strong>Save your script</strong>
+          </div>
+          {options}
+        </div>
+      </details>
+      <button
+        ref={sheetTrigger}
+        className={`${triggerClass} script-downloads__sheet-trigger`}
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="Export script"
+        onClick={() => sheet.current?.showModal()}
+      >
+        {label}
+      </button>
+      <dialog
+        ref={sheet}
+        className="script-downloads__menu script-downloads__sheet"
+        aria-label="Save your script"
+        onClose={() => {
+          if (sheetTrigger.current?.offsetWidth) sheetTrigger.current.focus();
+          else summary.current?.focus();
+        }}
+        onClick={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.clientY < event.currentTarget.getBoundingClientRect().top
+          ) {
+            event.currentTarget.close();
+          }
+        }}
+      >
         <div className="script-downloads__handle" aria-hidden="true" />
         <div className="script-downloads__header">
           <strong>Save your script</strong>
@@ -136,50 +213,14 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
             type="button"
             className="script-downloads__close"
             aria-label="Close download menu"
-            onClick={(event) => {
-              event.preventDefault();
-              if (menu.current) menu.current.open = false;
-            }}
+            autoFocus
+            onClick={() => sheet.current?.close()}
           >
             ×
           </button>
         </div>
-        <button
-          type="button"
-          className="script-downloads__btn"
-          onClick={() => exportAs("fountain")}
-          role="menuitem"
-        >
-          <b>Fountain (.fountain) · Recommended</b>
-          <span>
-            Editable screenplay text. Best for continuing to write; import it back in Script view.
-          </span>
-        </button>
-        <button
-          type="button"
-          className="script-downloads__btn"
-          onClick={() => exportAs("pdf")}
-          role="menuitem"
-        >
-          <b>Print / Save as PDF</b>
-          <span>Formatted reading copy for sharing. Opens a print preview in a new tab.</span>
-        </button>
-        <button
-          type="button"
-          className="script-downloads__btn"
-          onClick={() => exportAs("json")}
-          role="menuitem"
-        >
-          <b>Story backup (.json)</b>
-          <span>
-            Restore your story, scenes, characters and connections in Throughline. Attachment files
-            are excluded.
-          </span>
-        </button>
-        <small>
-          Exports follow your script order. Scenes without script text use their outline template.
-        </small>
-      </div>
-    </details>
+        {options}
+      </dialog>
+    </div>
   );
 }
