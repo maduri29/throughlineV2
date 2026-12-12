@@ -143,7 +143,7 @@ try {
     { steps: 10 },
   );
   await page.mouse.up();
-  const picker = map.getByRole("dialog", { name: "Connection type" });
+  const picker = map.getByRole("dialog", { name: "Connect story elements" });
   await picker.waitFor();
   const bounds = await picker.boundingBox();
   check(

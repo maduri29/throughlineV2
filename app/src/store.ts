@@ -35,6 +35,7 @@ type Actions = {
   deleteSelection: () => void;
   deleteNodes: (ids: string[]) => void;
   connect: (from: string, to: string, type: EdgeType, label?: string) => boolean;
+  editConnection: (id: string, type: EdgeType, label: string) => boolean;
   deleteEdge: (id: string) => void;
   setOrder: (containerId: string, order: string[]) => void;
   moveScene: (sceneId: string, containerId: string, beforeId?: string) => void;
@@ -138,6 +139,8 @@ export const useGraphStore = create<State & Actions>()((set, get) => {
     },
 
     connect: (from, to, type, label) => graphEngine.connect(from, to, type, label),
+
+    editConnection: (id, type, label) => graphEngine.editConnection(id, type, label),
 
     deleteEdge: (id) => graphEngine.deleteEdge(id),
 

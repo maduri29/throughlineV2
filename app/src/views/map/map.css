@@ -63,25 +63,24 @@
     color: var(--accent);
   }
 
-  .tln-picker-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-  }
-
   .tln-picker {
     position: fixed;
-    z-index: 31;
+    margin: 0;
+    box-sizing: border-box;
     background: var(--card);
+    color: var(--ink);
     border: 1px solid var(--line-strong);
     border-radius: 10px;
     box-shadow: var(--shadow-lg);
-    padding: 6px;
-    width: min(208px, calc(100vw - 16px));
-    max-height: min(300px, calc(100dvh - 16px));
+    padding: 12px;
+    width: min(288px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
     overflow: auto;
-    backdrop-filter: blur(12px);
     animation: tln-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .tln-picker::backdrop {
+    background: transparent;
   }
 
   @keyframes tln-pop {
@@ -93,44 +92,6 @@
       opacity: 1;
       transform: scale(1) translateY(0);
     }
-  }
-
-  .tln-picker__title {
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--dim);
-    padding: 4px 8px;
-  }
-
-  .tln-picker__opt {
-    all: unset;
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    cursor: pointer;
-    font-size: 12px;
-    padding: 6px 10px;
-    border-radius: 6px;
-    color: var(--ink);
-    transition: all 0.12s ease;
-  }
-
-  .tln-picker__opt:hover {
-    background: var(--tint);
-    color: var(--accent);
-  }
-
-  .tln-picker__none {
-    font-size: 11px;
-    color: var(--dim);
-    padding: 6px 10px;
-  }
-
-  .tln-picker__hint {
-    font-size: 9px;
-    color: var(--dim);
-    padding: 4px 8px 2px;
   }
 
   .tln-toast-wrap {

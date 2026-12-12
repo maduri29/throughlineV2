@@ -10,13 +10,14 @@ import { buildEnvelope, downloadEnvelope, parseEnvelope } from "./envelope";
 import { dbDelete, dbGet, dbGetAll, dbPut, dbTransaction, metaGet, metaSet } from "./idb";
 import { projectDeletionIds } from "./library";
 import { scopeToProject } from "./scopes";
+import { availableConnectionTypes } from "./connections";
 import {
   cleanStoryTitle,
   planStoryCopy,
   type StoryCopyPlan,
   type StoryCopyResult,
 } from "./storyCopies";
-import { applyBatch, invertBatch, isLegal, type HistoryEntry, type NodeMaps, type Op } from "./ops";
+import { applyBatch, invertBatch, type HistoryEntry, type NodeMaps, type Op } from "./ops";
 import type { EdgeType, GraphEdge, GraphNode, NodeType } from "../types";
 
 type SaveStatus = "booting" | "saved" | "saving" | "dirty" | "error";
@@ -309,15 +310,21 @@ export class GraphEngine {
     }
   }
 
-  private markDirty(ops: Op[]): void {
+  private markDirty(ops: Op[], after: NodeMaps): void {
     const { nodeIds, edgeIds } = collectIds(ops);
     for (const id of nodeIds) {
       this.dirtyNodes.add(id);
       this.deadNodes.delete(id);
     }
     for (const id of edgeIds) {
-      this.dirtyEdges.add(id);
-      this.deadEdges.delete(id);
+      // Undoing a saved link must remove it from storage, not only from the Map.
+      if (after.edges[id]) {
+        this.dirtyEdges.add(id);
+        this.deadEdges.delete(id);
+      } else {
+        this.dirtyEdges.delete(id);
+        this.deadEdges.add(id);
+      }
     }
   }
 
@@ -396,7 +403,7 @@ export class GraphEngine {
     this.undoStack.push({ at: Date.now(), label, forward, inverse });
     if (this.undoStack.length > HISTORY_CAP) this.undoStack.shift();
     this.redoStack = [];
-    this.markDirty(forward);
+    this.markDirty(forward, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
@@ -826,13 +833,34 @@ export class GraphEngine {
 
   public connect(from: string, to: string, type: EdgeType, label?: string): boolean {
     const s = this.state;
-    const a = s.nodes[from];
-    const b = s.nodes[to];
-    if (!a || !b || from === to || !isLegal(a.type, b.type, type)) return false;
-    const edge: GraphEdge = label
-      ? { id: uuidv7(), type, from, to, label }
+    if (!availableConnectionTypes(s.nodes, s.edges, from, to).includes(type)) return false;
+    const cleanLabel = label?.trim();
+    const edge: GraphEdge = cleanLabel
+      ? { id: uuidv7(), type, from, to, label: cleanLabel }
       : { id: uuidv7(), type, from, to };
     this.commit(`Connect ${type}`, [{ t: "addEdge", edge }]);
+    return true;
+  }
+
+  public editConnection(id: string, type: EdgeType, label: string): boolean {
+    const s = this.state;
+    const edge = s.edges[id];
+    if (
+      !edge ||
+      !availableConnectionTypes(s.nodes, s.edges, edge.from, edge.to, edge).includes(type)
+    ) {
+      return false;
+    }
+    const nextLabel = label.trim() || undefined;
+    if (edge.type === type && edge.label === nextLabel) return true;
+    this.commit("Edit connection", [
+      {
+        t: "patchEdge",
+        id,
+        patch: { type, label: nextLabel },
+        prev: { type: edge.type, label: edge.label },
+      },
+    ]);
     return true;
   }
 
@@ -937,8 +965,8 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.inverse);
     this.redoStack.push(entry);
-    this.markDirty(entry.forward);
-    this.markDirty(entry.inverse);
+    this.markDirty(entry.forward, m);
+    this.markDirty(entry.inverse, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 
@@ -964,7 +992,7 @@ export class GraphEngine {
     const m = cloneMaps(current, touchesNodes, touchesEdges);
     applyBatch(m, entry.forward);
     this.undoStack.push(entry);
-    this.markDirty(entry.forward);
+    this.markDirty(entry.forward, m);
     this.persistHistory(current.projectId);
     this.scheduleFlush();
 

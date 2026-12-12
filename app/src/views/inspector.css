@@ -145,19 +145,32 @@
     min-width: 86px;
   }
 
-  .tln-inspector__eother {
-    flex: 1;
+  .tln-inspector__connection {
+    display: grid;
+    gap: 6px;
+    padding-bottom: 8px;
+    min-width: 0;
+  }
+
+  .tln-inspector__eother,
+  .tln-inspector__elabel {
     color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+
+  .tln-inspector__elabel {
+    color: var(--dim);
   }
 
   .tln-inspector__edel {
     all: unset;
     cursor: pointer;
     color: var(--danger);
-    font-size: 10px;
+    font-size: 12px;
+    min-width: 32px;
+    min-height: 32px;
+    text-align: center;
   }
 
   .tln-inspector__edel:focus-visible {
@@ -180,8 +193,29 @@
     background: var(--panel);
   }
 
-  .tln-conncadd select {
-    all: unset;
+  .tln-conn-form {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tln-conn-form label {
+    display: grid;
+    gap: 4px;
+    color: var(--ink-2);
+    font-size: 12px;
+  }
+
+  .tln-conn-form p {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .tln-conn-form input,
+  .tln-conn-form select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--card);
@@ -192,8 +226,26 @@
     transition: border-color 0.15s ease;
   }
 
-  .tln-conncadd select:focus {
-    border-color: var(--accent);
+  .tln-conn-form input:focus-visible,
+  .tln-conn-form select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  @media (pointer: coarse) {
+    .tln-conn-form input,
+    .tln-conn-form select {
+      min-height: 44px;
+      font-size: 16px;
+    }
+
+    .tln-conncadd__btn,
+    .tln-inspector__edel {
+      box-sizing: border-box;
+      min-width: 44px;
+      min-height: 44px;
+      align-content: center;
+    }
   }
 
   .tln-conncadd__row {

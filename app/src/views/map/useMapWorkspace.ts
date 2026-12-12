@@ -3,7 +3,7 @@ import type { Edge, EdgeChange, NodeChange, OnConnectEnd } from "@xyflow/react";
 import { useReactFlow } from "@xyflow/react";
 import { metaGet, metaSet } from "../../data/idb";
 import { scriptSequence } from "../../data/fountain";
-import { legalEdgeTypes } from "../../data/ops";
+import { availableConnectionTypes } from "../../data/connections";
 import { useGraphStore } from "../../store";
 import type { EdgeType, GraphNode } from "../../types";
 import {
@@ -272,18 +272,16 @@ export function useMapWorkspace() {
 
   const pendingTypes: EdgeType[] = useMemo(() => {
     if (!pending) return [];
-    const a = nodeMap[pending.source];
-    const b = nodeMap[pending.target];
-    return a && b ? legalEdgeTypes(a.type, b.type) : [];
-  }, [pending, nodeMap]);
+    return availableConnectionTypes(nodeMap, edgeMap, pending.source, pending.target);
+  }, [pending, nodeMap, edgeMap]);
 
   const pickType = useCallback(
-    (t: EdgeType) => {
-      if (pending && connect(pending.source, pending.target, t)) {
-        if (t === "contains") setStructure(true);
-        setLinkScope("all");
-      }
+    (type: EdgeType, label: string): boolean => {
+      if (!pending || !connect(pending.source, pending.target, type, label)) return false;
+      if (type === "contains") setStructure(true);
+      setLinkScope("all");
       setPending(null);
+      return true;
     },
     [pending, connect],
   );
