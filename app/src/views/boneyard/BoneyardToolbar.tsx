@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import type { Collection } from "../../data/boneyard/types";
 
-export interface BoneyardToolbarProps {
+interface BoneyardToolbarProps {
   query: string;
   onQueryChange: (query: string) => void;
   filter: string;

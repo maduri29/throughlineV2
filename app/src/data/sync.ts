@@ -109,7 +109,7 @@ export async function checkTursoConfigured(): Promise<boolean> {
   }
 }
 
-export type SyncResult = {
+type SyncResult = {
   ok: boolean;
   message: string;
   pulledNodes: GraphNode[];

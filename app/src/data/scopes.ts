@@ -1,7 +1,7 @@
 // Project scoping + Timeline grouping helpers (pure, unit-tested).
 import type { GraphEdge, GraphNode } from "../types";
 
-export type ScopedMaps = { nodes: Record<string, GraphNode>; edges: Record<string, GraphEdge> };
+type ScopedMaps = { nodes: Record<string, GraphNode>; edges: Record<string, GraphEdge> };
 
 export const CONTAINER_TYPES = new Set(["project", "episode", "scene"]);
 

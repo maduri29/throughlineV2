@@ -3,7 +3,7 @@ import type { Idea, Membership, Thought } from "../../data/boneyard/types";
 
 const PAGE_SIZE = 50;
 
-export interface UseBoneyardSearchOptions {
+interface UseBoneyardSearchOptions {
   ideas: Idea[];
   thoughts: Thought[];
   memberships: Membership[];

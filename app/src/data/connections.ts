@@ -41,7 +41,7 @@ export function availableConnectionTypes(
   );
 }
 
-export type ConnectionCandidate = {
+type ConnectionCandidate = {
   targetId: string;
   /** Every legal edge type for this pair (non-empty by construction). */
   types: EdgeType[];

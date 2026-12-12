@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ADDABLE, CHIPS, MAP_LABELS, type Chip, type Filters } from "./mapLayout";
 
 export type MapMode = "canvas" | "index";
-export type MapAddType = "scene" | (typeof ADDABLE)[number];
+type MapAddType = "scene" | (typeof ADDABLE)[number];
 
 type MapToolbarProps = {
   filters: Filters;

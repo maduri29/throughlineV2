@@ -20,7 +20,7 @@ type StoryHealthRating =
   | "Needs Revision"
   | "Structural Issues Found";
 
-export type StoryHealthReport = {
+type StoryHealthReport = {
   score: number; // 0 - 100
   rating: StoryHealthRating;
   issues: DiagnosticIssue[];

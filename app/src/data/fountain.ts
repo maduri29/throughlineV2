@@ -13,7 +13,7 @@ export function slugFor(scene: GraphNode, locationTitle: string | null): string 
   return tod ? `${prefix} ${loc} - ${tod.toUpperCase()}` : `${prefix} ${loc}`;
 }
 
-export function locationTitleFor(
+function locationTitleFor(
   sceneId: string,
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
@@ -52,7 +52,7 @@ type ElType =
   | "section"
   | "synopsis";
 
-export type El = { text: string; forced?: boolean; notes?: string[] } & (
+type El = { text: string; forced?: boolean; notes?: string[] } & (
   | { type: "character"; dual?: true }
   | { type: Exclude<ElType, "character">; dual?: never }
 );
@@ -203,7 +203,7 @@ export function parseFountain(src: string): { titlePage: Record<string, string[]
 }
 
 export type LineKind = ElType | "boneyard" | "blank";
-export type LineSpan = { from: number; to: number; kind: LineKind };
+type LineSpan = { from: number; to: number; kind: LineKind };
 
 export function classifySceneLines(text: string): LineSpan[] {
   const lines = text.split("\n");
@@ -463,7 +463,7 @@ export function downloadFountain(
 
 /* --------------------------------- import --------------------------------- */
 
-export type SceneChunk = {
+type SceneChunk = {
   /** Raw source text of the scene, heading line included. */
   body: string;
   intExt: "INT." | "EXT." | "EST." | "INT./EXT.";

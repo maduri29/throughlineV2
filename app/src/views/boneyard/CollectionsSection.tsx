@@ -3,7 +3,7 @@ import type { Collection } from "../../data/boneyard/types";
 import { CollectionEditor } from "./CollectionEditor";
 import type { BoneyardController } from "./useBoneyard";
 
-export interface CollectionsSectionProps {
+interface CollectionsSectionProps {
   by: BoneyardController;
   activeCollections: Collection[];
   deletedCollections: Collection[];

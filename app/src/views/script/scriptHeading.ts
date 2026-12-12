@@ -1,7 +1,7 @@
 import { TODS } from "../../types";
 import type { GraphNode, Tod } from "../../types";
 
-export type ParsedSceneHeading = {
+type ParsedSceneHeading = {
   title: string;
   intExt?: "INT." | "EXT." | "EST." | "INT./EXT.";
   tod?: Tod | null;

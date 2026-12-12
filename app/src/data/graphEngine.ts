@@ -35,7 +35,7 @@ export interface GraphEngineState {
   references: GraphNode[];
 }
 
-export interface GraphStorageAdapter {
+interface GraphStorageAdapter {
   getAllNodes(): Promise<GraphNode[]>;
   getAllEdges(): Promise<GraphEdge[]>;
   putNodes(nodes: GraphNode[]): Promise<void>;

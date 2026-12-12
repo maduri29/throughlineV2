@@ -10,7 +10,7 @@ export function loginConfigured(): boolean {
     registryConfigured(),
   );
 }
-export type Identity = { uid: string; email: string; syncKey: string };
+type Identity = { uid: string; email: string; syncKey: string };
 
 export async function verifyIdentity(request: Request): Promise<Identity | Response> {
   if (!loginConfigured())

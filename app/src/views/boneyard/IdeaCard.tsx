@@ -3,7 +3,7 @@ import type { Idea } from "../../data/boneyard/types";
 import { ideaLabel } from "../../data/boneyard/repository";
 import { date } from "./Draft";
 
-export interface IdeaCardProps {
+interface IdeaCardProps {
   idea: Idea;
   isSelected: boolean;
   isChosenForEvolution: boolean;

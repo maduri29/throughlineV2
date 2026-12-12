@@ -28,7 +28,7 @@ import {
 /** Bumped only for shape changes that need a migration. */
 const ENVELOPE_VERSION = 1;
 
-export type Envelope = {
+type Envelope = {
   schemaVersion: number;
   exportedAt: string;
   project: GraphNode;
@@ -36,7 +36,7 @@ export type Envelope = {
   edges: GraphEdge[];
 };
 
-export type ImportResult = { ok: true; envelope: Envelope } | { ok: false; error: string };
+type ImportResult = { ok: true; envelope: Envelope } | { ok: false; error: string };
 
 /* --------------------------------- export --------------------------------- */
 

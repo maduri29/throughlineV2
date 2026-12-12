@@ -18,7 +18,7 @@ type GuideLink = {
   url: string;
 };
 
-export type Guide = {
+type Guide = {
   id: string;
   name: string;
   blurb: string;
