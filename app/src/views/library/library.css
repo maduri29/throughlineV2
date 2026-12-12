@@ -264,6 +264,7 @@
 .tln-storycard-wrap {
   min-width: 0;
   display: flex;
+  flex-direction: column;
   position: relative;
   border: 0;
   border-bottom: 1px solid var(--line-strong);
@@ -282,6 +283,7 @@
   appearance: none;
   display: flex;
   flex-direction: column;
+  flex: 1;
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -355,24 +357,42 @@
 .tln-storycard:hover .tln-storycard__arrow {
   color: var(--accent);
 }
-.tln-storycard-delete {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  right: 9px;
-  bottom: 9px;
-  width: 32px;
-  height: 32px;
+.tln-storycard-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+.tln-storycard-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 3px 7px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--ink-2);
+  font: 630 11px var(--font-sans);
   cursor: pointer;
 }
-.tln-storycard-delete:hover {
+.tln-storycard-actions button:hover,
+.tln-storycard-actions button:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  background: var(--tint);
+}
+.tln-storycard-actions button.tln-storycard-delete:hover {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger), transparent 65%);
-  background: color-mix(in srgb, var(--danger), transparent 91%);
+}
+.tln-storycard-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .tln-library__grid--list .tln-storycard {
   flex-direction: row;
@@ -399,10 +419,6 @@
 .tln-storycard__title {
   font-size: 30px;
   line-height: 1.05;
-}
-.tln-storycard-delete {
-  right: 4px;
-  bottom: 9px;
 }
 .tln-library__grid--list .tln-storycard-wrap {
   border: 1px solid var(--line);
@@ -717,4 +733,50 @@
   margin: 0 0 14px;
   font-size: 13px;
   color: var(--danger);
+}
+
+.tln-story-title-dialog {
+  box-sizing: border-box;
+  padding: clamp(14px, 5vw, 28px);
+  margin: auto;
+}
+.tln-story-title-dialog__icon {
+  display: inline-flex;
+  padding: 10px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.tln-story-title-dialog label {
+  display: block;
+  margin: 14px 0 5px;
+  font-size: 12px;
+  font-weight: 660;
+}
+.tln-story-title-dialog input {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink);
+  box-sizing: border-box;
+  font: 16px var(--font-sans);
+}
+.tln-story-title-dialog .tln-delete-project__actions {
+  flex-wrap: wrap;
+}
+.tln-story-title-dialog [role="alert"] {
+  color: var(--danger);
+}
+.tln-library__action-notice {
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
