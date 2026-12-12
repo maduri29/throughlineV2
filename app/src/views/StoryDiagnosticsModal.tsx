@@ -152,7 +152,11 @@ export default function StoryDiagnosticsModal({ onClose, onNavigateToNode }: Pro
           </div>
 
           {/* Filter Bar */}
-          <div className="tln-diag-filter-row" role="toolbar" aria-label="Filter issues by severity">
+          <div
+            className="tln-diag-filter-row"
+            role="toolbar"
+            aria-label="Filter issues by severity"
+          >
             <button
               className={`tln-diag-filter-btn${filter === "all" ? " tln-diag-filter-btn--active" : ""}`}
               aria-pressed={filter === "all"}

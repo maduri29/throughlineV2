@@ -28,7 +28,9 @@ export function parseSceneHeading(raw: string, currentScene?: GraphNode): Parsed
         ? "EXT."
         : rawPrefix === "EST"
           ? "EST."
-          : rawPrefix === "I/E" || rawPrefix.startsWith("INT/EXT") || rawPrefix.startsWith("INT./EXT")
+          : rawPrefix === "I/E" ||
+              rawPrefix.startsWith("INT/EXT") ||
+              rawPrefix.startsWith("INT./EXT")
             ? "INT./EXT."
             : "INT.";
 
@@ -38,7 +40,10 @@ export function parseSceneHeading(raw: string, currentScene?: GraphNode): Parsed
     let tod: Tod | null = currentScene?.storyTime?.tod ?? null;
 
     if (dashIndex >= 0) {
-      const candidateTod = rest.slice(dashIndex + 3).trim().toUpperCase();
+      const candidateTod = rest
+        .slice(dashIndex + 3)
+        .trim()
+        .toUpperCase();
       for (const t of TODS) {
         if (t.toUpperCase() === candidateTod) {
           tod = t;
@@ -59,7 +64,10 @@ export function parseSceneHeading(raw: string, currentScene?: GraphNode): Parsed
   // 2. No prefix, but ends with " - [TOD]"
   const dashIndex = trimmed.lastIndexOf(" - ");
   if (dashIndex >= 0) {
-    const candidateTod = trimmed.slice(dashIndex + 3).trim().toUpperCase();
+    const candidateTod = trimmed
+      .slice(dashIndex + 3)
+      .trim()
+      .toUpperCase();
     for (const t of TODS) {
       if (t.toUpperCase() === candidateTod) {
         const location = trimmed.slice(0, dashIndex).trim();
