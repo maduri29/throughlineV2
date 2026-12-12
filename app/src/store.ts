@@ -6,106 +6,56 @@ import { create } from "zustand";
 import { requestDurableStorage, type Durability } from "./data/durability";
 import { executeSync } from "./data/sync";
 import { GraphEngine, type GraphEngineState } from "./data/graphEngine";
-import type { StoryCopyResult } from "./data/storyCopies";
-import type { EdgeType, GraphEdge, GraphNode, NodeType } from "./types";
 
-type SaveState = "booting" | "saved" | "saving" | "dirty" | "error";
-
-type State = {
-  status: SaveState;
-  projects: GraphNode[];
-  projectId: string | null;
-  nodes: Record<string, GraphNode>;
-  edges: Record<string, GraphEdge>;
+type State = GraphEngineState & {
   selection: string[];
-  canUndo: boolean;
-  canRedo: boolean;
-  bootError: string | null;
-  /** Raw ideas not yet belonging to any project (CONTEXT: Seed). */
-  seeds: GraphNode[];
-  /** Research material. Parentless ones are shared across every story. */
-  references: GraphNode[];
-};
-
-type Actions = {
-  boot: () => Promise<void>;
-  select: (ids: string[]) => void;
-  addNode: (partial: Pick<GraphNode, "type" | "title"> & Partial<GraphNode>) => string;
-  patchNode: (id: string, patch: Partial<GraphNode>) => void;
-  deleteSelection: () => void;
-  deleteNodes: (ids: string[]) => void;
-  connect: (from: string, to: string, type: EdgeType, label?: string) => boolean;
-  editConnection: (id: string, type: EdgeType, label: string) => boolean;
-  deleteEdge: (id: string) => void;
-  setOrder: (containerId: string, order: string[]) => void;
-  moveScene: (sceneId: string, containerId: string, beforeId?: string) => void;
-  addScene: (parentId: string, opts?: { flashback?: boolean }) => string;
-  /** Create any entity type with sensible defaults; episodes nest under the project. */
-  addNodeOfType: (type: Exclude<NodeType, "project">, title?: string) => string;
-  /** Split .fountain text into scene nodes under the project; returns scene count. */
-  importFountain: (text: string) => number;
-  switchProject: (id: string) => Promise<void>;
-  deleteProject: (id: string) => Promise<void>;
-  renameProject: (id: string, title: string) => Promise<void>;
-  duplicateProject: (id: string, title: string) => Promise<StoryCopyResult>;
-  /** Resolves to the new project id so the caller can navigate to it. */
-  createProject: (title: string) => Promise<string>;
-  /** Add research material; `projectId` null keeps it shared across stories. */
-  addReference: (
-    title: string,
-    projectId: string | null,
-    extra?: Partial<GraphNode>,
-  ) => Promise<string>;
-  patchReference: (id: string, patch: Partial<GraphNode>) => Promise<void>;
-  deleteReference: (id: string) => Promise<void>;
-  /** Put the sample story on the shelf, on request only; resolves to its id. */
-  openSample: () => Promise<string | null>;
-  /** Storage bucket status; null until boot has asked. */
   durability: Durability | null;
-  /** Lossless graph export (ADR-0001 envelope). */
-  exportProject: () => void;
-  /** Lossless graph import; returns an error string, or null on success. */
-  importProject: (text: string) => Promise<string | null>;
-  undo: () => void;
-  redo: () => void;
-  forceSave: () => Promise<void>;
   syncStatus: "idle" | "syncing" | "synced" | "error";
   syncMessage: string | null;
+};
+
+type Actions = Pick<
+  GraphEngine,
+  | "boot"
+  | "addNode"
+  | "addNodeOfType"
+  | "patchNode"
+  | "deleteNodes"
+  | "connect"
+  | "editConnection"
+  | "deleteEdge"
+  | "setOrder"
+  | "moveScene"
+  | "addScene"
+  | "importFountain"
+  | "switchProject"
+  | "deleteProject"
+  | "renameProject"
+  | "duplicateProject"
+  | "createProject"
+  | "addReference"
+  | "patchReference"
+  | "deleteReference"
+  | "openSample"
+  | "exportProject"
+  | "importProject"
+  | "undo"
+  | "redo"
+  | "forceSave"
+> & {
+  select: (ids: string[]) => void;
+  deleteSelection: () => void;
   syncNow: () => Promise<void>;
 };
 
 const graphEngine = new GraphEngine();
 
 export const useGraphStore = create<State & Actions>()((set, get) => {
-  // Synchronize Zustand reactive state whenever graphEngine state updates
-  graphEngine.subscribe((engineState: GraphEngineState) => {
-    set({
-      status: engineState.status,
-      nodes: engineState.nodes,
-      edges: engineState.edges,
-      projects: engineState.projects,
-      projectId: engineState.projectId,
-      canUndo: engineState.canUndo,
-      canRedo: engineState.canRedo,
-      bootError: engineState.bootError,
-      seeds: engineState.seeds,
-      references: engineState.references,
-    });
-  });
-
+  graphEngine.subscribe(set);
   return {
-    status: "booting",
+    ...graphEngine.getState(),
     durability: null,
-    projects: [],
-    projectId: null,
-    nodes: {},
-    edges: {},
     selection: [],
-    canUndo: false,
-    canRedo: false,
-    bootError: null,
-    seeds: [],
-    references: [],
     syncStatus: "idle",
     syncMessage: null,
 
