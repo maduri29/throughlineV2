@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { slugFor } from "../../data/fountain";
 import type { GraphNode } from "../../types";
+import { sceneLocation } from "./scriptWorkspace";
 
 type SequenceItem = {
   container: GraphNode | null;
@@ -147,7 +148,8 @@ export default function ScriptSequenceRail({
   ) => {
     e.stopPropagation();
     if (epIdx >= groupItems.length - 1 || !onMoveScene) return;
-    const beforeId = epIdx + 2 < groupItems.length ? groupItems[epIdx + 2]?.item.scene.id : undefined;
+    const beforeId =
+      epIdx + 2 < groupItems.length ? groupItems[epIdx + 2]?.item.scene.id : undefined;
     onMoveScene(sceneId, containerId, beforeId);
   };
 
@@ -187,7 +189,9 @@ export default function ScriptSequenceRail({
           <button
             type="button"
             className="tln-script__rail-add-top"
-            onClick={() => onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)}
+            onClick={() =>
+              onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
+            }
             title="Add a new scene"
             aria-label="Add a new scene"
           >
@@ -279,7 +283,8 @@ export default function ScriptSequenceRail({
           </div>
         ) : (
           groupedSections.map((group) => {
-            const isCollapsed = Boolean(collapsedEpisodes[group.id]);
+            const searching = Boolean(filterQuery.trim());
+            const isCollapsed = !searching && Boolean(collapsedEpisodes[group.id]);
 
             return (
               <section key={group.id} className="tln-script__ep-group" aria-label={group.title}>
@@ -290,7 +295,14 @@ export default function ScriptSequenceRail({
                     className="tln-script__ep-toggle-btn"
                     onClick={() => toggleEpisodeCollapse(group.id)}
                     aria-expanded={!isCollapsed}
-                    title={isCollapsed ? "Expand episode" : "Collapse episode"}
+                    disabled={searching}
+                    title={
+                      searching
+                        ? "Clear search to collapse"
+                        : isCollapsed
+                          ? "Expand episode"
+                          : "Collapse episode"
+                    }
                   >
                     {isCollapsed ? (
                       <ChevronRight size={13} aria-hidden="true" />
@@ -319,14 +331,7 @@ export default function ScriptSequenceRail({
                   <div className="tln-script__ep-group-items">
                     {group.items.map(({ item: { scene: sc }, overallIndex, episodeIndex }) => {
                       const isSelected = sc.id === effectiveSceneId;
-                      const locTitle =
-                        locationBySceneId.get(sc.id) ??
-                        (sc.title &&
-                        !sc.title.toLowerCase().startsWith("new scene") &&
-                        sc.title.toLowerCase() !== "untitled scene"
-                          ? sc.title
-                          : null);
-                      const itemSlug = slugFor(sc, locTitle);
+                      const itemSlug = slugFor(sc, sceneLocation(sc, locationBySceneId));
                       const isFlashback = (sc.storyTime?.storyDay ?? 0) < 0;
 
                       return (
@@ -349,41 +354,46 @@ export default function ScriptSequenceRail({
                               <span className="tln-script__item-slug-preview">{itemSlug}</span>
                             </div>
 
-                            <span className="tln-script__ttl">
-                              {sc.title || "Untitled Scene"}
-                            </span>
+                            <span className="tln-script__ttl">{sc.title || "Untitled Scene"}</span>
                           </button>
 
                           {/* Quick item actions (reorder & delete) */}
-                          <div className="tln-script__item-actions" role="toolbar" aria-label="Scene actions">
-                            {onMoveScene && group.items.length > 1 && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="tln-script__item-action-btn"
-                                  disabled={episodeIndex === 0}
-                                  onClick={(e) =>
-                                    handleMoveUp(e, sc.id, group.id, episodeIndex, group.items)
-                                  }
-                                  title="Move scene up"
-                                  aria-label="Move scene up"
-                                >
-                                  <ChevronUp size={13} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="tln-script__item-action-btn"
-                                  disabled={episodeIndex === group.items.length - 1}
-                                  onClick={(e) =>
-                                    handleMoveDown(e, sc.id, group.id, episodeIndex, group.items)
-                                  }
-                                  title="Move scene down"
-                                  aria-label="Move scene down"
-                                >
-                                  <ChevronDown size={13} aria-hidden="true" />
-                                </button>
-                              </>
-                            )}
+                          <div
+                            className="tln-script__item-actions"
+                            role="toolbar"
+                            aria-label="Scene actions"
+                          >
+                            {onMoveScene &&
+                              !searching &&
+                              group.id !== "standalone" &&
+                              group.items.length > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="tln-script__item-action-btn"
+                                    disabled={episodeIndex === 0}
+                                    onClick={(e) =>
+                                      handleMoveUp(e, sc.id, group.id, episodeIndex, group.items)
+                                    }
+                                    title="Move scene up"
+                                    aria-label="Move scene up"
+                                  >
+                                    <ChevronUp size={13} aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="tln-script__item-action-btn"
+                                    disabled={episodeIndex === group.items.length - 1}
+                                    onClick={(e) =>
+                                      handleMoveDown(e, sc.id, group.id, episodeIndex, group.items)
+                                    }
+                                    title="Move scene down"
+                                    aria-label="Move scene down"
+                                  >
+                                    <ChevronDown size={13} aria-hidden="true" />
+                                  </button>
+                                </>
+                              )}
 
                             {onDeleteScene && (
                               <button
@@ -412,7 +422,9 @@ export default function ScriptSequenceRail({
         <button
           type="button"
           className="tln-script__add-btn"
-          onClick={() => onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)}
+          onClick={() =>
+            onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
+          }
           title="Add a new scene"
         >
           <Plus size={14} aria-hidden="true" />

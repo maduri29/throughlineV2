@@ -2,7 +2,11 @@ import { useEffect, useRef } from "react";
 import { Download } from "lucide-react";
 import { useGraphStore } from "../store";
 import { assembleExport, downloadFountain, parseFountain, renderPreview } from "../data/fountain";
-import { getFontOption, type ScriptTypographyState } from "./script/scriptTypography";
+import {
+  getFontOption,
+  loadScriptTypography,
+  type ScriptTypographyState,
+} from "./script/scriptTypography";
 import "./script-downloads.css";
 
 const escape = (text: string) =>
@@ -36,21 +40,14 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
     if (menu.current) menu.current.open = false;
     if (format === "json") return state.exportProject();
     if (format === "fountain") return downloadFountain(project, state.nodes, state.edges);
-    const popup = window.open("", "_blank");
-    if (!popup) {
-      window.alert("Allow pop-ups to open the script print preview.");
-      return;
-    }
-    popup.opener = null;
     const parsed = parseFountain(assembleExport(project, state.nodes, state.edges));
-    const font = getFontOption(typography?.fontId ?? "noto-sans");
+    const font = getFontOption((typography ?? loadScriptTypography()).fontId);
+    // Use an absolute first-party stylesheet from the temporary print document.
+    const fontSheet = new URL("/fonts/screenplay.css", window.location.origin).href;
     const fontSize = typography?.fontSize ?? 12;
     const lineHeight = typography?.lineHeight ?? 1.65;
-    popup.document
-      .write(`<!doctype html><html><head><meta charset="utf-8"><title>${escape(project.title)}</title>
-      <link rel="preconnect" href="https://fonts.googleapis.com">
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=Mandali&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Serif+Telugu:wght@400;600;700&family=Ramabhadra&family=Suranna&display=swap" rel="stylesheet">
+    const printHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(project.title)}</title>
+      <link rel="stylesheet" href="${escape(fontSheet)}">
       <style>
       @page { size: letter; margin: 1in 1in 1in 1.5in; }
       body { font: ${fontSize}pt/${lineHeight} ${font.cssFamily}; color: #111; max-width: 6in; margin: 40px auto; padding: 24px; text-rendering: optimizeLegibility; }
@@ -66,15 +63,40 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
       .tln-f-break { break-before: page; }
       .tln-f-note,.tln-f-dual { display: none; }
       .print-help { font: 14px/1.5 system-ui; padding: 16px; background: #eee; }
+      .print-help p { margin: 0; }
+      .print-help button { margin-top: 10px; padding: 5px 10px; cursor: pointer; font: inherit; }
       @media print { body { margin: 0; padding: 0; max-width: none; } .print-help { display: none; } }
-    </style></head><body><p class="print-help">Use your browser’s Print command (Ctrl+P / ⌘P), then choose “Save as PDF”. Turn off browser headers and footers for a clean script.</p><section class="title-page"><h1>${escape(project.title)}</h1>${Object.entries(
+    </style></head><body><div class="print-help"><p>Choose Print, then select “Save as PDF”. Turn off browser headers and footers for a clean script.</p><button type="button" id="print-script" disabled>Preparing print…</button></div><section class="title-page"><h1>${escape(project.title)}</h1>${Object.entries(
       parsed.titlePage,
     )
       .filter(([key]) => key.toLowerCase() !== "title")
       .map(([, lines]) => `<p>${lines.map(escape).join("<br>")}</p>`)
-      .join("")}</section><main>${renderPreview(parsed.els)}</main></body></html>`);
-    popup.document.close();
-    popup.focus();
+      .join("")}</section><main>${renderPreview(parsed.els)}</main>
+      <script>
+        window.addEventListener("load", async () => {
+          const link = document.querySelector('link[rel="stylesheet"]');
+          const warning = document.querySelector(".print-help p");
+          void document.body.offsetHeight;
+          await document.fonts.ready;
+          if (!link.sheet || [...document.fonts].some((font) => font.status === "error")) {
+            warning.append(" The screenplay fonts couldn’t load; check the preview before saving.");
+          }
+          const button = document.getElementById("print-script");
+          button.textContent = "Print…";
+          button.disabled = false;
+          button.onclick = () => window.print();
+        });
+      </script></body></html>`;
+    const url = URL.createObjectURL(new Blob([printHtml], { type: "text/html;charset=utf-8" }));
+    const popup = window.open(url, "_blank");
+    if (!popup) {
+      URL.revokeObjectURL(url);
+      window.alert("Allow pop-ups to open the script print preview.");
+      return;
+    }
+    popup.opener = null;
+    // Keep the URL usable while the browser loads the document, then release the draft bytes.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   return (
     <details
@@ -122,17 +144,32 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
             ×
           </button>
         </div>
-        <button type="button" className="script-downloads__btn" onClick={() => exportAs("fountain")} role="menuitem">
+        <button
+          type="button"
+          className="script-downloads__btn"
+          onClick={() => exportAs("fountain")}
+          role="menuitem"
+        >
           <b>Fountain (.fountain) · Recommended</b>
           <span>
             Editable screenplay text. Best for continuing to write; import it back in Script view.
           </span>
         </button>
-        <button type="button" className="script-downloads__btn" onClick={() => exportAs("pdf")} role="menuitem">
+        <button
+          type="button"
+          className="script-downloads__btn"
+          onClick={() => exportAs("pdf")}
+          role="menuitem"
+        >
           <b>Print / Save as PDF</b>
           <span>Formatted reading copy for sharing. Opens a print preview in a new tab.</span>
         </button>
-        <button type="button" className="script-downloads__btn" onClick={() => exportAs("json")} role="menuitem">
+        <button
+          type="button"
+          className="script-downloads__btn"
+          onClick={() => exportAs("json")}
+          role="menuitem"
+        >
           <b>Story backup (.json)</b>
           <span>
             Restore your story, scenes, characters and connections in Throughline. Attachment files

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   assembleExport,
+  classifySceneLines,
   parseFountain,
   renderPreview,
   scriptSequence,
@@ -97,6 +98,21 @@ describe("parser (subset spec fixtures)", () => {
     expect(html).not.toContain("ACT ONE");
     expect(html).toContain("tln-f-note");
     expect(html).not.toContain("GARAGE");
+  });
+
+  test("standalone single-line boneyard preserves following scenes and stays out of preview", () => {
+    const src =
+      "INT. STATION - NIGHT\n\nA light flickers.\n\n/* private note */\n\nEXT. STREET - DAY\n\nA bus pulls away.";
+    const { els } = parseFountain(src);
+    expect(
+      els.filter((element) => element.type === "scene_heading").map((element) => element.text),
+    ).toEqual(["INT. STATION - NIGHT", "EXT. STREET - DAY"]);
+    const html = renderPreview(els);
+    expect(html).toContain("A bus pulls away.");
+    expect(html).not.toContain("private note");
+    const highlighted = classifySceneLines(src);
+    expect(highlighted.filter((line) => line.kind === "boneyard")).toHaveLength(1);
+    expect(highlighted.at(-1)?.kind).toBe("action");
   });
 
   test("preview hides sections and synopses from body", () => {

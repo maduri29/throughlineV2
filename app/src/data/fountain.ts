@@ -117,10 +117,11 @@ export function parseFountain(src: string): { titlePage: Record<string, string[]
       continue;
     }
 
-    // Boneyard — may span blank lines.
+    // Boneyard — a standalone comment can close on its opening line.
     if (raw.startsWith("/*")) {
-      const end = srcLines.indexOf("*/", i);
+      const end = raw.includes("*/", 2) ? i : srcLines.indexOf("*/", i + 1);
       i = end === -1 ? srcLines.length : end + 1;
+      dialogueMode = false;
       continue;
     }
 
@@ -314,7 +315,8 @@ export function classifySceneLines(text: string): LineSpan[] {
     }
     if (raw.startsWith("/*")) {
       out.push(span(i, "boneyard"));
-      boneyard = true; // same-line "/* ... */" does not close it -- parseFountain quirk
+      boneyard = !raw.includes("*/", 2);
+      dialogueMode = false;
       continue;
     }
 
