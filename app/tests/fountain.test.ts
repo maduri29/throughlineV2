@@ -281,3 +281,77 @@ describe("kebab filename generation", () => {
     expect(kebab("---///!@#$%^&*()")).toBe("untitled");
   });
 });
+
+describe("private Fountain block boundaries across surfaces", () => {
+  const opening = "INT. HARBOR - DAY";
+  const phantom = "EXT. PRIVATE NOTE - NIGHT";
+  const following = "EXT. PIER - NIGHT";
+
+  test("a whitespace-padded closing line resumes preview, highlighting and import", () => {
+    const lines = [
+      opening,
+      "",
+      "Visible action.",
+      "",
+      "/*",
+      "A note",
+      "",
+      phantom,
+      "",
+      "This */ marker is not a standalone close.",
+      " \t*/ \t",
+      "",
+      following,
+      "",
+      "Visible again.",
+    ];
+    for (const newline of ["\n", "\r\n"]) {
+      const source = lines.join(newline);
+      const parsed = parseFountain(source);
+      expect(parsed.els.filter((el) => el.type === "scene_heading").map((el) => el.text)).toEqual([
+        opening,
+        following,
+      ]);
+      expect(renderPreview(parsed.els)).not.toContain(phantom);
+      const spans = classifySceneLines(source);
+      expect(spans[7]?.kind).toBe("boneyard");
+      expect(spans[12]?.kind).toBe("scene_heading");
+      expect(source.slice(spans[12]?.from, spans[12]?.to).trim()).toBe(following);
+      const chunks = splitSceneChunks(source);
+      expect(chunks.map((chunk) => chunk.location)).toEqual(["HARBOR", "PIER"]);
+      expect(chunks[0]?.body).toContain(phantom);
+      expect(chunks[0]?.body).toContain(" \t*/ \t");
+    }
+  });
+
+  test("an adjacent action paragraph cannot consume a private comment", () => {
+    const text = "Visible action.\n/* private words */\nVisible again.";
+    const parsed = parseFountain(text).els;
+    expect(parsed.map((el) => el.text)).toEqual(["Visible action.", "Visible again."]);
+    expect(classifySceneLines(text).map((span) => span.kind)).toEqual([
+      "action",
+      "boneyard",
+      "action",
+    ]);
+  });
+
+  test("unterminated comments never create headings but an inline comment still closes", () => {
+    const source = [opening, "", "/*", "", phantom, "", "prose */ here", "", following, ""].join(
+      "\n",
+    );
+    expect(splitSceneChunks(source).map((chunk) => chunk.location)).toEqual(["HARBOR"]);
+    expect(parseFountain(source).els.map((el) => el.text)).toEqual([opening]);
+    expect(classifySceneLines(source).at(-1)?.kind).toBe("boneyard");
+    const inline = ["/* private */", "", following, "", "Visible."].join("\n");
+    expect(splitSceneChunks(inline).map((chunk) => chunk.location)).toEqual(["PIER"]);
+    expect(classifySceneLines(inline)[2]?.kind).toBe("scene_heading");
+  });
+});
+
+test("retains the exact CRLF bytes of private lines in an imported body", () => {
+  const body = ["Visible.", "", "/*", "Private notes.", " \t*/"].join("\r\n");
+  const source = ["INT. HARBOR - DAY", "", body, "", "EXT. PIER - NIGHT", "", "Outside."].join(
+    "\r\n",
+  );
+  expect(splitSceneChunks(source)[0]?.body).toBe(body);
+});

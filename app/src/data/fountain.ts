@@ -62,6 +62,20 @@ export type El = {
 
 const HEADING_RE = /^(INT|EXT|EST|INT\.?\/EXT|I\/E)(\.|\s)/i;
 
+/** Private lines share one boundary rule across preview, highlighting and import. */
+function boneyardLines(lines: string[]): boolean[] {
+  let inside = false;
+  return lines.map((raw) => {
+    if (inside) {
+      if (raw.trim() === "*/") inside = false;
+      return true;
+    }
+    if (!raw.startsWith("/*")) return false;
+    inside = !raw.includes("*/", 2);
+    return true;
+  });
+}
+
 function extractNotes(text: string): { text: string; notes?: string[] } {
   const notes: string[] = [];
   const clean = text.replace(/\[\[(.+?)\]\]/g, (_, n: string) => {
@@ -81,7 +95,11 @@ function pushEl(els: El[], el: El): void {
  * fall back to Action per the Fountain error-handling rule.
  */
 export function parseFountain(src: string): { titlePage: Record<string, string[]>; els: El[] } {
-  const srcLines = src.replace(/\r\n?/g, "\n").split("\n");
+  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const privateLines = boneyardLines(lines);
+  // Blank private lines before title-page and paragraph parsing so neither can
+  // consume a comment as visible text, even without surrounding blank lines.
+  const srcLines = lines.map((line, index) => (privateLines[index] ? "" : line));
 
   // Title page: key: value lines until the first blank; indent = continuation.
   let i = 0;
@@ -114,14 +132,6 @@ export function parseFountain(src: string): { titlePage: Record<string, string[]
     if (raw.trim() === "") {
       dialogueMode = false;
       i++;
-      continue;
-    }
-
-    // Boneyard — a standalone comment can close on its opening line.
-    if (raw.startsWith("/*")) {
-      const end = raw.includes("*/", 2) ? i : srcLines.indexOf("*/", i + 1);
-      i = end === -1 ? srcLines.length : end + 1;
-      dialogueMode = false;
       continue;
     }
 
@@ -260,7 +270,7 @@ function collectParagraph(lines: string[], start: number): string {
 // a separate pass from parseFountain (rather than shared code) because this needs
 // a LINE-addressable result for CodeMirror decorations, while parseFountain
 // collapses each paragraph into one element -- but every rule below (regexes,
-// blank-neighbour conditions, the boneyard "exact `*/` line" quirk, the
+// blank-neighbour conditions, shared private-comment boundaries, the
 // exactly-one-blank-line cue heuristic) is a deliberate mirror of parseFountain's,
 // so what a writer sees highlighted while typing never disagrees with what
 // renderPreview/assembleExport will actually do with that text. If parseFountain's
@@ -286,16 +296,16 @@ export function classifySceneLines(text: string): LineSpan[] {
     at += (lines[k] ?? "").length + 1;
   }
 
-  const at = (k: number): string => lines[k] ?? "";
-  const blank = (k: number): boolean => at(k).trim() === "";
+  const privateLines = boneyardLines(lines);
+  const at = (k: number): string => (lines[k] ?? "").replace(/\r$/, "");
+  const blank = (k: number): boolean => privateLines[k] === true || at(k).trim() === "";
   const span = (i: number, kind: LineKind): LineSpan => {
     const from = offsets[i] ?? text.length;
-    return { from, to: from + at(i).length, kind };
+    return { from, to: from + (lines[i] ?? "").length, kind };
   };
 
   const out: LineSpan[] = [];
   let dialogueMode = false;
-  let boneyard = false;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = at(i);
@@ -303,20 +313,14 @@ export function classifySceneLines(text: string): LineSpan[] {
     // Once inside a boneyard, parseFountain skips straight to its closing line
     // without evaluating anything else about the lines in between -- including
     // blank-line/dialogueMode resets -- so this branch must run before those checks.
-    if (boneyard) {
+    if (privateLines[i]) {
       out.push(span(i, "boneyard"));
-      if (raw === "*/") boneyard = false; // parseFountain requires an exact "*/" line
+      dialogueMode = false;
       continue;
     }
     if (raw.trim() === "") {
       dialogueMode = false;
       out.push(span(i, "blank"));
-      continue;
-    }
-    if (raw.startsWith("/*")) {
-      out.push(span(i, "boneyard"));
-      boneyard = !raw.includes("*/", 2);
-      dialogueMode = false;
       continue;
     }
 
@@ -646,12 +650,21 @@ function canonicalTod(raw: string): Tod | null {
  * keep their exact original formatting so re-export round-trips cleanly.
  */
 export function splitSceneChunks(src: string): SceneChunk[] {
-  const lines = src.replace(/\r\n?/g, "\n").split("\n");
-  const blank = (k: number): boolean => (lines[k] ?? "").trim() === "";
+  const parts = src.split(/(\r\n?|\n)/);
+  const lines: string[] = [];
+  const offsets: number[] = [];
+  let offset = 0;
+  for (let i = 0; i < parts.length; i += 2) {
+    offsets.push(offset);
+    lines.push(parts[i] ?? "");
+    offset += (parts[i] ?? "").length + (parts[i + 1] ?? "").length;
+  }
+  const privateLines = boneyardLines(lines);
+  const blank = (k: number): boolean => privateLines[k] === true || (lines[k] ?? "").trim() === "";
   // Identical rule to parseFountain's scene_heading branch: blank before
   // (or doc start) and blank after (or EOF).
   const isHeading = (k: number): boolean => {
-    if (!HEADING_RE.test(lines[k] ?? "")) return false;
+    if (privateLines[k] || !HEADING_RE.test(lines[k] ?? "")) return false;
     return (k === 0 || blank(k - 1)) && (k + 1 >= lines.length || blank(k + 1));
   };
 
@@ -663,11 +676,11 @@ export function splitSceneChunks(src: string): SceneChunk[] {
   const chunks: SceneChunk[] = [];
   for (const [si, start] of starts.entries()) {
     const end = si + 1 < starts.length ? (starts[si + 1] ?? 0) : lines.length;
-    let body = lines.slice(start, end).join("\n").replace(/\n+$/, "");
+    let body = src.slice(offsets[start] ?? 0, offsets[end] ?? src.length).replace(/[\r\n]+$/, "");
     const headingLine = lines[start] ?? "";
     // Strip the heading from the stored body — the slug line is locked and
     // regenerated at export time.
-    body = body.slice(headingLine.length).replace(/^\n+/, "");
+    body = body.slice(headingLine.length).replace(/^[\r\n]+/, "");
     const m = /^(I\/E|INT\.?\/EXT|INT|EXT|EST)\.?\s+(.*)$/i.exec(headingLine);
     const prefixRaw = (m?.[1] ?? "INT").toUpperCase();
     const intExt: "INT." | "EXT." | "EST." | "INT./EXT." =
