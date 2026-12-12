@@ -3,7 +3,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Lightbulb, Upload } from "lucide-react";
 import Loader from "./Loader";
 import { useBoneyard } from "./boneyard/useBoneyard";
-import { useDraft } from "./boneyard/Draft";
 import { ConflictReview } from "./boneyard/ConflictReview";
 import { EvolutionPreview } from "./boneyard/EvolutionPreview";
 import { IdeaDetail } from "./boneyard/IdeaDetail";
@@ -24,8 +23,6 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
   const [evolving, setEvolving] = useState<string[] | null>(null);
   const [notice, setNotice] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const draft = useDraft("throughline:boneyard:draft");
 
   const search = useBoneyardSearch({
     ideas: by.snapshot.ideas,
@@ -45,12 +42,10 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
   const open = (id: string) => router.push(`/boneyard?idea=${encodeURIComponent(id)}`);
   const close = () => router.push("/boneyard");
 
-  async function capture() {
-    if (await by.run(() => by.capture(draft.text))) {
-      draft.setText("");
-      setNotice("Idea kept. Leave another whenever it arrives.");
-      composer.current?.focus();
-    }
+  async function capture(text: string, onError: (message: string) => void) {
+    const kept = await by.run(() => by.capture(text), onError);
+    if (kept) setNotice("Idea kept. Leave another whenever it arrives.");
+    return kept;
   }
 
   const handleRevisit = () => {
@@ -115,14 +110,7 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
         </p>
       )}
 
-      <IdeaCapture
-        composerRef={composer}
-        text={draft.text}
-        onTextChange={draft.setText}
-        onCapture={() => void capture()}
-        pending={by.pending}
-        draftError={draft.draftError}
-      />
+      <IdeaCapture onCapture={capture} pending={by.pending} />
 
       <BoneyardToolbar
         query={search.query}
@@ -211,10 +199,7 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
           })}
 
           {search.matches.length > search.visibleLimit && (
-            <button
-              className="tln-btn"
-              onClick={() => search.setVisibleLimit((limit) => limit + 100)}
-            >
+            <button className="tln-btn" onClick={search.showMore}>
               Show more ideas ({search.matches.length - search.visibleLimit} remaining)
             </button>
           )}

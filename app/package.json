@@ -19,6 +19,8 @@
     "dedupe": "bun dedupe",
     "audit": "bun audit",
     "verify:boneyard": "bun verify-boneyard.ts",
+    "verify:boneyard:phone": "bun verify-boneyard-phone.ts",
+    "verify:boneyard:scale": "bun verify-boneyard-scale.ts",
     "verify:boneyard-sync": "bun verify-boneyard-sync.ts",
     "verify:mobile": "bun verify-mobile.ts",
     "verify:library": "bun verify-library.ts",

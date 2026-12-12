@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { accountStorageKey } from "../../data/account";
 export const date = (timestamp: number | null) =>
   timestamp
@@ -19,7 +19,9 @@ export function useDraft(key: string, fallback = "") {
   const storageKey = accountStorageKey(key);
   const [text, updateText] = useState(() => readDraft(storageKey, fallback));
   const [draftError, setDraftError] = useState(false);
+  const latest = useRef(text);
   function setText(value: string) {
+    latest.current = value;
     updateText(value);
     try {
       if (value) localStorage.setItem(storageKey, value);
@@ -36,7 +38,10 @@ export function useDraft(key: string, fallback = "") {
       /* Persisted content is already safe in IndexedDB. */
     }
   }
-  return { text, setText, draftError, markSaved };
+  function clearIfUnchanged(saved: string) {
+    if (latest.current === saved) setText("");
+  }
+  return { text, setText, draftError, markSaved, clearIfUnchanged };
 }
 export function DraftWarning({ show }: { show: boolean }) {
   return show ? (

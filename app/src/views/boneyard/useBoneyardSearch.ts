@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Idea, Membership, Thought } from "../../data/boneyard/types";
 
+const PAGE_SIZE = 50;
+
 export interface UseBoneyardSearchOptions {
   ideas: Idea[];
   thoughts: Thought[];
@@ -11,7 +13,7 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("active");
   const [collectionId, setCollectionId] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(100);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   const term = query.trim().toLocaleLowerCase();
 
@@ -45,6 +47,13 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
     [ideas, thoughtsByIdea],
   );
 
+  const ideasInCollection = useMemo(() => {
+    if (!collectionId) return null;
+    return new Set(
+      memberships.filter((m) => !m.deleted && m.collectionId === collectionId).map((m) => m.ideaId),
+    );
+  }, [collectionId, memberships]);
+
   const matches = useMemo(() => {
     return ideas.filter((idea) => {
       if (
@@ -54,27 +63,29 @@ export function useBoneyardSearch({ ideas, thoughts, memberships }: UseBoneyardS
       ) {
         return false;
       }
-      if (
-        collectionId &&
-        !memberships.some(
-          (m) => !m.deleted && m.ideaId === idea.id && m.collectionId === collectionId,
-        )
-      ) {
-        return false;
-      }
+      if (ideasInCollection && !ideasInCollection.has(idea.id)) return false;
       return !term || !!searchIndex.get(idea.id)?.includes(term);
     });
-  }, [ideas, filter, collectionId, memberships, term, searchIndex]);
+  }, [ideas, filter, ideasInCollection, term, searchIndex]);
 
   return {
     query,
-    setQuery,
+    setQuery: (value: string) => {
+      setQuery(value);
+      setVisibleLimit(PAGE_SIZE);
+    },
     filter,
-    setFilter,
+    setFilter: (value: string) => {
+      setFilter(value);
+      setVisibleLimit(PAGE_SIZE);
+    },
     collectionId,
-    setCollectionId,
+    setCollectionId: (value: string) => {
+      setCollectionId(value);
+      setVisibleLimit(PAGE_SIZE);
+    },
     visibleLimit,
-    setVisibleLimit,
+    showMore: () => setVisibleLimit((limit) => limit + PAGE_SIZE),
     term,
     thoughtsByIdea,
     searchIndex,

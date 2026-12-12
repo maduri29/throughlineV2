@@ -529,3 +529,20 @@
   background: linear-gradient(115deg, var(--tint), transparent 65%), var(--panel);
   border-color: var(--line-strong);
 }
+
+@media (max-width: 700px) and (pointer: coarse) {
+  .by-capture__actions {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .by-capture__shortcut {
+    display: none;
+  }
+
+  .by-capture__actions .tln-btn {
+    flex: none;
+  }
+}
