@@ -1,20 +1,18 @@
 // Synthetic local-only test. A shortened browser viewport is not a physical keyboard.
 import assert from "node:assert/strict";
-import { chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
+import * as h from "./verify-harness";
 
-const base = process.env.TLN_URL ?? "http://127.0.0.1:4540";
-assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
-const browser = await chromium.launch({ channel: "msedge", headless: true });
-
-const fault = (page: Page, mode: string) =>
-  page.evaluate((mode) => {
-    document.documentElement.dataset.captureFault = mode;
-  }, mode);
-
-try {
+const base = h.localBaseUrl();
+const fault = (p: Page, m: string) =>
+  p.evaluate((v) => {
+    document.documentElement.dataset.captureFault = v;
+  }, m);
+await h.withBrowser(async (browser) => {
   for (const width of [320, 390]) {
+    const view = { width, height: 844 };
     const page = await browser.newPage({
-      viewport: { width, height: 844 },
+      viewport: view,
       hasTouch: true,
       isMobile: true,
       reducedMotion: "reduce",
@@ -23,116 +21,91 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     try {
       await page.addInitScript(() => {
-        const add = IDBObjectStore.prototype.add;
-        IDBObjectStore.prototype.add = function (value, key) {
-          const root = document.documentElement;
-          if (this.name === "boneyard" && value?.kind === "idea") {
-            if (root.dataset.captureFault === "write") {
-              delete root.dataset.captureFault;
+        const ds = () => document.documentElement.dataset;
+        const { add, getAll } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.add = function (v, k) {
+          if (this.name === "boneyard" && v?.kind === "idea") {
+            if (ds().captureFault === "write") {
+              delete ds().captureFault;
               throw new DOMException("Synthetic write failure", "QuotaExceededError");
             }
-            if (root.dataset.captureFault === "readback") {
-              root.dataset.captureFault = "blocked-read";
-            }
+            if (ds().captureFault === "readback") ds().captureFault = "blocked-read";
           }
-          return add.call(this, value, key);
+          return add.call(this, v, k);
         };
-        const getAll = IDBObjectStore.prototype.getAll;
         IDBObjectStore.prototype.getAll = function (...args) {
           if (
             this.name === "boneyard" &&
             this.transaction.mode === "readonly" &&
-            document.documentElement.dataset.captureFault === "blocked-read"
+            ds().captureFault === "blocked-read"
           )
             throw new DOMException("Synthetic refresh failure", "InvalidStateError");
           return getAll.apply(this, args);
         };
-        const transaction = IDBDatabase.prototype.transaction;
+        const origTx = IDBDatabase.prototype.transaction;
         IDBDatabase.prototype.transaction = function (...args) {
-          const tx = transaction.apply(this, args);
+          const tx = origTx.apply(this, args);
           if (
             args[1] === "readwrite" &&
             tx.objectStoreNames.contains("boneyard") &&
-            document.documentElement.dataset.captureFault === "slow"
+            ds().captureFault === "slow"
           ) {
-            delete document.documentElement.dataset.captureFault;
-            Object.defineProperty(tx, "oncomplete", {
-              set(handler: (event: Event) => void) {
-                tx.addEventListener("complete", (event) =>
-                  setTimeout(() => handler.call(tx, event), 450),
-                );
-              },
-            });
+            delete ds().captureFault;
+            const delay = (fn: (e: Event) => void) =>
+              tx.addEventListener("complete", (e) => setTimeout(() => fn.call(tx, e), 450));
+            Object.defineProperty(tx, "oncomplete", { set: delay });
           }
           return tx;
         };
       });
-      await page.route("**/api/auth/login", (route) =>
-        route.fulfill({ json: { configured: false } }),
-      );
-      await page.goto(base + "/stories");
-      await page.getByRole("button", { name: "Open local studio", exact: true }).click();
-      await page.goto(base + "/boneyard");
+      await h.openLocalBoneyard(page, base);
       const composer = page.getByRole("textbox", { name: "New idea", exact: true });
-      const keep = page.getByRole("button", { name: "Keep idea", exact: true });
+      const keep = h.btn(page, "Keep idea");
+      const val = () => composer.inputValue();
       const text = "A phone note that must survive a failed save";
       await composer.tap();
       await composer.pressSequentially(text);
       await page.setViewportSize({ width, height: 335 });
       await page.waitForFunction(() => {
-        const actions = document.querySelector(".by-capture__actions")!.getBoundingClientRect();
-        return actions.top >= 0 && actions.bottom <= (window.visualViewport?.height ?? innerHeight);
+        const a = document.querySelector(".by-capture__actions")!.getBoundingClientRect();
+        return a.top >= 0 && a.bottom <= (window.visualViewport?.height ?? innerHeight);
       });
       await fault(page, "write");
       await keep.tap();
       await page.getByRole("alert").filter({ hasText: "Your draft is still here" }).waitFor();
-      assert.equal(await composer.inputValue(), text);
-      assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
+      assert.equal(await val(), text);
+      assert.equal(await composer.evaluate((el) => el === document.activeElement), true);
       await keep.tap();
-      await page.getByRole("button", { name: text, exact: true }).waitFor({ state: "attached" });
-      assert.equal(await page.getByRole("button", { name: text, exact: true }).count(), 1);
-      assert.equal(await composer.inputValue(), "");
-
+      await h.btn(page, text).waitFor({ state: "attached" });
+      assert.equal(await h.btn(page, text).count(), 1);
+      assert.equal(await val(), "");
       await composer.fill("A committed capture");
       await fault(page, "slow");
       await keep.tap();
-      await page.getByRole("button", { name: "Saving…", exact: true }).waitFor();
-      await composer.fill("A new fragment typed while saving");
+      await h.btn(page, "Saving…").waitFor();
+      const midSave = "A new fragment typed while saving";
+      await composer.fill(midSave);
       await keep.waitFor();
-      assert.equal(await composer.inputValue(), "A new fragment typed while saving");
-      assert.equal(
-        await page.getByRole("button", { name: "A committed capture", exact: true }).count(),
-        1,
-      );
+      assert.equal(await val(), midSave);
+      assert.equal(await h.btn(page, "A committed capture").count(), 1);
       await page.reload();
       await composer.waitFor();
-      assert.equal(await composer.inputValue(), "A new fragment typed while saving");
-
-      await composer.fill("Committed even if the refresh fails");
+      assert.equal(await val(), midSave);
+      const committed = "Committed even if the refresh fails";
+      await composer.fill(committed);
       await fault(page, "readback");
       await keep.tap();
       await page.getByRole("alert").filter({ hasText: "Saved on this device" }).waitFor();
-      assert.equal(await composer.inputValue(), "");
+      assert.equal(await val(), "");
       await page.reload();
-      await page
-        .getByRole("button", { name: "Committed even if the refresh fails", exact: true })
-        .waitFor();
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Committed even if the refresh fails", exact: true })
-          .count(),
-        1,
-      );
+      await h.btn(page, committed).waitFor();
+      assert.equal(await h.btn(page, committed).count(), 1);
       assert.deepEqual(errors, []);
-      console.log(
-        "PASS",
-        width,
-        "px: shortened viewport, one-tap retry, typing mid-save, committed refresh failure",
-      );
+      const msg =
+        "px: shortened viewport, one-tap retry, typing mid-save, committed refresh failure";
+      console.log("PASS", width, msg);
     } finally {
       await page.close();
     }
   }
-} finally {
-  await browser.close();
-}
+});
