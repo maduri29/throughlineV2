@@ -1,263 +1,184 @@
-import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import type { Locator, Page } from "playwright-core";
+import * as h from "./verify-harness";
 
-const browser = await chromium.launch({ channel: "msedge", headless: true });
-let passed = 0;
-function check(name: string, value: boolean) {
-  assert.ok(value, name);
-  console.log(`PASS ${name}`);
-  passed++;
-}
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  page.setDefaultTimeout(15_000);
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${process.env.TLN_URL ?? "http://localhost:4517"}/stories`);
-  await page.locator(".tln-library__welcome").waitFor();
-  const trigger = page.getByRole("button", { name: "Quick search", exact: true });
-  const dialog = page.getByRole("dialog", { name: "Quick search" });
-  const search = dialog.getByRole("combobox");
-  await trigger.click();
-  await dialog.waitFor();
-  check(
-    "search opens and focuses its input",
-    await search.evaluate((el) => document.activeElement === el),
-  );
-  check(
-    "empty library offers three useful destinations",
-    (await page.getByRole("option").count()) === 3,
-  );
-  await search.press("Tab");
-  await page.keyboard.press("Tab");
-  check(
-    "keyboard focus stays in the modal",
-    await dialog.evaluate((el) => el.contains(document.activeElement)),
-  );
-  await page.keyboard.press("Escape");
-  check(
-    "Escape closes and restores focus",
-    await trigger.evaluate((el) => el === document.activeElement),
-  );
-  await page.keyboard.press("Control+k");
-  await search.fill("boneyard");
-  await search.press("Enter");
-  await page.waitForURL("**/boneyard");
-  check("quick search navigates to Boneyard", new URL(page.url()).pathname === "/boneyard");
-  await trigger.click();
-  await search.fill("research");
-  await search.press("Enter");
-  await page.waitForURL("**/research");
-  check("quick search navigates to Research", new URL(page.url()).pathname === "/research");
-  await trigger.click();
-  await search.fill("library");
-  await search.press("Enter");
-  await page.waitForURL("**/stories");
-
-  const urls: string[] = [];
-  for (const title of ["Afterlight", "Zebra Crossing"]) {
-    await page.getByRole("button", { name: "New story", exact: true }).click();
-    const titleInput = page.getByLabel("New story title");
-    await titleInput.pressSequentially("Temporary");
-    await titleInput.press("Control+z");
-    check(`text undo remains native while naming ${title}`, (await titleInput.inputValue()) === "");
-    await titleInput.fill(title);
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-    await page.locator(".tln-workspace").waitFor();
-    urls.push(page.url());
-    if (title === "Afterlight") await page.getByTitle("All stories", { exact: true }).click();
-  }
-  await trigger.click();
-  await search.fill("afterlight");
-  check(
-    "search highlights matching titles",
-    (await dialog.locator("mark").innerText()) === "Afterlight",
-  );
-  await search.press("Enter");
-  await page.waitForURL(urls[0]!);
-  await page.locator(".tln-story-bar__title").filter({ hasText: "Afterlight" }).waitFor();
-  check("story switching updates both URL and loaded story", page.url() === urls[0]);
-  await page.reload();
-  await page.locator(".tln-story-bar__title").filter({ hasText: "Afterlight" }).waitFor();
-  check("search-selected story survives refresh", page.url() === urls[0]);
-  await page.goBack();
-  await page.locator(".tln-story-bar__title").filter({ hasText: "Zebra Crossing" }).waitFor();
-  check("Back restores the previous story", page.url() === urls[1]);
-  await page.getByTitle("All stories", { exact: true }).click();
-  await trigger.click();
-  await search.fill("zebra");
-  await search.press("Enter");
-  await page.waitForURL(urls[1]!);
-  check(
-    "current story can also be opened from the library",
-    await page.locator(".tln-workspace").isVisible(),
-  );
-
-  await trigger.click();
-  await search.fill("zz-no-such-result");
-  check(
-    "no matches has a useful recovery action",
-    await page.getByRole("button", { name: "Clear search", exact: true }).isVisible(),
-  );
-  await search.press("ArrowDown");
-  await search.press("Enter");
-  check("Enter with no matches keeps search open", await dialog.isVisible());
-  await page.getByRole("button", { name: "Clear search", exact: true }).click();
-  check(
-    "clearing restores results and input focus",
-    (await page.getByRole("option").count()) > 0 &&
-      (await search.evaluate((el) => el === document.activeElement)),
-  );
-  await search.press("ArrowUp");
-  check(
-    "keyboard navigation wraps to the last result",
-    (await page.getByRole("option").last().getAttribute("aria-selected")) === "true",
-  );
-  await search.press("ArrowDown");
-  check(
-    "keyboard navigation wraps to the first result",
-    (await page.getByRole("option").first().getAttribute("aria-selected")) === "true",
-  );
-  for (const width of [1440, 768, 390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    check(
-      `search fits ${width}px`,
-      await dialog.evaluate((el) => {
-        const rect = el.getBoundingClientRect();
+const base = h.baseUrl();
+const { check: c, stats } = h.createChecker();
+const isFocused = (loc: Locator) => loc.evaluate((el) => el === document.activeElement);
+const quickJump = async (p: Page, query: string) => {
+  await h.btn(p, "Quick search").click();
+  const box = p.getByRole("dialog", { name: "Quick search" }).getByRole("combobox");
+  await box.fill(query);
+  await box.press("Enter");
+};
+await h.withPage(
+  async (page, browser, errors) => {
+    await h.go(page, `${base}/stories`, ".tln-library__welcome");
+    const trigger = h.btn(page, "Quick search");
+    const dialog = page.getByRole("dialog", { name: "Quick search" });
+    const search = dialog.getByRole("combobox");
+    const opts = page.getByRole("option");
+    const waitTitle = (t: string) =>
+      page.locator(".tln-story-bar__title").filter({ hasText: t }).waitFor();
+    await trigger.click();
+    await dialog.waitFor();
+    c("search opens and focuses its input", await isFocused(search));
+    c("empty library offers three useful destinations", await h.countIs(opts, 3));
+    await search.press("Tab");
+    await page.keyboard.press("Tab");
+    const inModal = await dialog.evaluate((el) => el.contains(document.activeElement));
+    c("keyboard focus stays in the modal", inModal);
+    await page.keyboard.press("Escape");
+    c("Escape closes and restores focus", await isFocused(trigger));
+    await page.keyboard.press("Control+k");
+    await search.fill("boneyard");
+    await search.press("Enter");
+    await page.waitForURL("**/boneyard");
+    c("quick search navigates to Boneyard", new URL(page.url()).pathname === "/boneyard");
+    await quickJump(page, "research");
+    await page.waitForURL("**/research");
+    c("quick search navigates to Research", new URL(page.url()).pathname === "/research");
+    await quickJump(page, "library");
+    await page.waitForURL("**/stories");
+    const urls: string[] = [];
+    for (const title of ["Afterlight", "Zebra Crossing"]) {
+      await h.btn(page, "New story").click();
+      const input = h.lbl(page, "New story title", false);
+      await input.pressSequentially("Temporary");
+      await input.press("Control+z");
+      c(`text undo remains native while naming ${title}`, await h.valIs(input, ""));
+      await input.fill(title);
+      await h.btn(page, "Create").click();
+      await page.locator(".tln-workspace").waitFor();
+      urls.push(page.url());
+      if (title === "Afterlight") await page.getByTitle("All stories", { exact: true }).click();
+    }
+    await trigger.click();
+    await search.fill("afterlight");
+    const mark = await dialog.locator("mark").innerText();
+    c("search highlights matching titles", mark === "Afterlight");
+    await search.press("Enter");
+    await page.waitForURL(urls[0]!);
+    await waitTitle("Afterlight");
+    c("story switching updates both URL and loaded story", page.url() === urls[0]);
+    await page.reload();
+    await waitTitle("Afterlight");
+    c("search-selected story survives refresh", page.url() === urls[0]);
+    await page.goBack();
+    await waitTitle("Zebra Crossing");
+    c("Back restores the previous story", page.url() === urls[1]);
+    await page.getByTitle("All stories", { exact: true }).click();
+    await quickJump(page, "zebra");
+    await page.waitForURL(urls[1]!);
+    const wsVis = await page.locator(".tln-workspace").isVisible();
+    c("current story can also be opened from the library", wsVis);
+    await trigger.click();
+    await search.fill("zz-no-such-result");
+    const clearBtn = h.btn(page, "Clear search");
+    c("no matches has a useful recovery action", await clearBtn.isVisible());
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    c("Enter with no matches keeps search open", await dialog.isVisible());
+    await clearBtn.click();
+    const cleared = (await opts.count()) > 0 && (await isFocused(search));
+    c("clearing restores results and input focus", cleared);
+    await search.press("ArrowUp");
+    const lastSel = (await opts.last().getAttribute("aria-selected")) === "true";
+    c("keyboard navigation wraps to the last result", lastSel);
+    await search.press("ArrowDown");
+    const firstSel = (await opts.first().getAttribute("aria-selected")) === "true";
+    c("keyboard navigation wraps to the first result", firstSel);
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const fits = await dialog.evaluate((el) => {
+        const { left, right, bottom } = el.getBoundingClientRect();
         return (
-          rect.left >= 0 &&
-          rect.right <= innerWidth &&
-          rect.bottom <= innerHeight &&
+          left >= 0 &&
+          right <= innerWidth &&
+          bottom <= innerHeight &&
           el.scrollWidth <= el.clientWidth
         );
-      }),
-    );
-  }
-  await page.setViewportSize({ width: 390, height: 400 });
-  check(
-    "search fits a reduced viewport with a keyboard",
-    await dialog.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
-  );
-  await search.press("ArrowUp");
-  check(
-    "active results scroll into view",
-    await page.getByRole("option", { selected: true }).evaluate((el) => {
-      const rect = el.getBoundingClientRect();
-      const list = el.closest('[role="listbox"]')!.getBoundingClientRect();
-      return rect.top >= list.top && rect.bottom <= list.bottom;
-    }),
-  );
-  await page.getByRole("button", { name: "Close quick search" }).click();
-  await page.getByRole("button", { name: "Toggle theme" }).click();
-  await trigger.click();
-  check(
-    "dialog inherits the light theme",
-    await dialog.evaluate((el) => getComputedStyle(el).colorScheme === "light"),
-  );
-  await page.mouse.click(2, 2);
-  check("backdrop closes search", (await dialog.count()) === 0);
-
-  const sample = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  sample.setDefaultTimeout(15_000);
-  sample.on("pageerror", (error) => errors.push(error.message));
-  await sample.goto(`${process.env.TLN_URL ?? "http://localhost:4517"}/stories`);
-  await sample.getByRole("button", { name: "Open the sample story" }).click();
-  await sample.locator(".tln-workspace").waitFor();
-  await sample.getByRole("button", { name: "Quick search", exact: true }).click();
-  const sampleSearch = sample.getByRole("dialog", { name: "Quick search" }).getByRole("combobox");
-  await sampleSearch.fill("scene");
-  check(
-    "search includes scenes from the current story",
-    (await sample.getByRole("dialog", { name: "Quick search" }).getByRole("option").count()) > 0,
-  );
-  const sceneTitle = await sample
-    .getByRole("option")
-    .first()
-    .locator(".tln-palette__label")
-    .innerText();
-  await sampleSearch.press("Enter");
-  await sample.locator("#tln-inspector-title").waitFor();
-  check(
-    "choosing a scene selects its inspector",
-    (await sample.locator("#tln-inspector-title").inputValue()) === sceneTitle,
-  );
-  const visibleCard = await sample.locator(".react-flow__node.selectable").evaluateAll((elements) =>
-    elements
-      .find((el) => {
-        const rect = el.getBoundingClientRect();
+      });
+      c(`search fits ${width}px`, fits);
+    }
+    await page.setViewportSize({ width: 390, height: 400 });
+    const kbFits = await dialog.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight);
+    c("search fits a reduced viewport with a keyboard", kbFits);
+    await search.press("ArrowUp");
+    const scrolled = await page.getByRole("option", { selected: true }).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const l = el.closest('[role="listbox"]')!.getBoundingClientRect();
+      return r.top >= l.top && r.bottom <= l.bottom;
+    });
+    c("active results scroll into view", scrolled);
+    await h.btn(page, "Close quick search", false).click();
+    await h.btn(page, "Toggle theme", false).click();
+    await trigger.click();
+    const isLight = await dialog.evaluate((el) => getComputedStyle(el).colorScheme === "light");
+    c("dialog inherits the light theme", isLight);
+    await page.mouse.click(2, 2);
+    c("backdrop closes search", await h.countIs(dialog, 0));
+    const s = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    s.setDefaultTimeout(15_000);
+    s.on("pageerror", (e) => errors.push(e.message));
+    await s.goto(`${base}/stories`);
+    await h.btn(s, "Open the sample story", false).click();
+    await s.locator(".tln-workspace").waitFor();
+    const sDlg = s.getByRole("dialog", { name: "Quick search" });
+    const sBox = sDlg.getByRole("combobox");
+    const sOpts = sDlg.getByRole("option");
+    const insp = s.locator("#tln-inspector-title");
+    const dossier = s.getByRole("main", { name: "Character dossier" });
+    const h2 = s.locator(".character-dossier__header h2");
+    await h.btn(s, "Quick search").click();
+    await sBox.fill("scene");
+    c("search includes scenes from the current story", (await sOpts.count()) > 0);
+    const sceneTitle = await sOpts.first().locator(".tln-palette__label").innerText();
+    await sBox.press("Enter");
+    await insp.waitFor();
+    c("choosing a scene selects its inspector", await h.valIs(insp, sceneTitle));
+    const cardId = await s.evaluate(() => {
+      const nodes = [...document.querySelectorAll(".react-flow__node.selectable")];
+      const hit = nodes.find((el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
         return (
           el.querySelector(".tln-card") &&
-          rect.left > 10 &&
-          rect.top > 200 &&
-          rect.right < innerWidth - 370 &&
-          rect.bottom < innerHeight - 20
+          left > 10 &&
+          top > 200 &&
+          right < innerWidth - 370 &&
+          bottom < innerHeight - 20
         );
-      })
-      ?.getAttribute("data-id"),
-  );
-  assert.ok(visibleCard, "sample has a visible map card");
-  const card = sample.locator(`.react-flow__node[data-id="${visibleCard}"]`);
-  const cardTitle = await card.locator(".tln-card__title").innerText();
-  await card.click();
-  check(
-    "map clicks still update selection after a search jump",
-    (await sample.locator("#tln-inspector-title").inputValue()) === cardTitle,
-  );
-  await sample.getByRole("button", { name: "Quick search", exact: true }).click();
-  await sampleSearch.fill("charters");
-  await sampleSearch.press("Tab");
-  await sample.keyboard.press("Tab");
-  check(
-    "Tab in search preserves the selected scene behind it",
-    (await sample.locator("#tln-inspector-title").inputValue()) === cardTitle,
-  );
-  await sample
-    .getByRole("dialog", { name: "Quick search" })
-    .getByRole("option")
-    .filter({ hasText: "Maya" })
-    .waitFor();
-  check(
-    "search also finds character backstory text",
-    (await sample.getByRole("dialog", { name: "Quick search" }).getByRole("option").count()) === 1,
-  );
-  const characterTitle = await sample
-    .getByRole("option")
-    .locator(".tln-palette__label")
-    .innerText();
-  await sampleSearch.press("Enter");
-  await sample.getByRole("main", { name: "Character dossier" }).waitFor();
-  check(
-    "choosing a character opens its details",
-    (await sample.locator(".character-dossier__header h2").innerText()) === characterTitle,
-  );
-  const otherCharacter = sample
-    .locator(".characters-roster__item")
-    .filter({ hasNotText: characterTitle })
-    .first();
-  await otherCharacter.click();
-  check(
-    "a search-selected character can switch to another profile",
-    (await sample.locator(".character-dossier__header h2").innerText()) !== characterTitle,
-  );
-  await sample.getByRole("button", { name: "Quick search", exact: true }).click();
-  await sampleSearch.fill("charters");
-  await sampleSearch.press("Enter");
-  await sample.getByRole("main", { name: "Character dossier" }).waitFor();
-  check(
-    "search can reopen the same character",
-    (await sample.locator(".character-dossier__header h2").innerText()) === characterTitle,
-  );
-  await sample.setViewportSize({ width: 390, height: 844 });
-  await sample.getByRole("button", { name: "Quick search", exact: true }).click();
-  await sampleSearch.fill(sceneTitle);
-  await sampleSearch.press("Enter");
-  await sample.locator("#tln-inspector-title").waitFor();
-  check(
-    "scene search opens details on a phone",
-    (await sample.locator("#tln-inspector-title").inputValue()) === sceneTitle,
-  );
-  check("no browser runtime errors", errors.length === 0);
-  console.log(`${passed} search checks passed`);
-} finally {
-  await browser.close();
-}
+      });
+      return hit?.getAttribute("data-id");
+    });
+    assert.ok(cardId, "sample has a visible map card");
+    const card = s.locator(`.react-flow__node[data-id="${cardId}"]`);
+    const cardTitle = await card.locator(".tln-card__title").innerText();
+    await card.click();
+    c("map clicks still update selection after a search jump", await h.valIs(insp, cardTitle));
+    await h.btn(s, "Quick search").click();
+    await sBox.fill("charters");
+    await sBox.press("Tab");
+    await s.keyboard.press("Tab");
+    c("Tab in search preserves the selected scene behind it", await h.valIs(insp, cardTitle));
+    await sOpts.filter({ hasText: "Maya" }).waitFor();
+    c("search also finds character backstory text", await h.countIs(sOpts, 1));
+    const charTitle = await sOpts.locator(".tln-palette__label").innerText();
+    await sBox.press("Enter");
+    await dossier.waitFor();
+    c("choosing a character opens its details", (await h2.innerText()) === charTitle);
+    await s.locator(".characters-roster__item").filter({ hasNotText: charTitle }).first().click();
+    const switched = (await h2.innerText()) !== charTitle;
+    c("a search-selected character can switch to another profile", switched);
+    await quickJump(s, "charters");
+    await dossier.waitFor();
+    c("search can reopen the same character", (await h2.innerText()) === charTitle);
+    await s.setViewportSize({ width: 390, height: 844 });
+    await quickJump(s, sceneTitle);
+    await insp.waitFor();
+    c("scene search opens details on a phone", await h.valIs(insp, sceneTitle));
+    c("no browser runtime errors", errors.length === 0);
+    console.log(`${stats.passed} search checks passed`);
+  },
+  { viewport: { width: 1440, height: 1000 }, timeout: 15_000 },
+);

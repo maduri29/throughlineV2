@@ -1,234 +1,150 @@
-import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-const base = process.env.TLN_URL ?? "http://127.0.0.1:4540";
-assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
-const browser = await chromium.launch({ channel: "msedge", headless: true });
-let count = 0;
-const check = (name: string, ok: boolean) => {
-  assert.ok(ok, name);
-  count++;
-  console.log(`PASS ${name}`);
+import type { Page } from "playwright-core";
+import * as h from "./verify-harness";
+
+const base = h.localBaseUrl();
+const { check: c, stats } = h.createChecker();
+const waitSel = (p: Page, sel: string, n: number) =>
+  p.waitForFunction(([s, k]) => document.querySelectorAll(s).length === k, [sel, n] as const);
+const toggleCol = async (p: Page, name: string, want: boolean) => {
+  await h.lbl(p, name).click();
+  await p.waitForFunction(
+    ([l, w]) => {
+      const labels = [...document.querySelectorAll(".by-detail label")];
+      return labels.some(
+        (el) => el.textContent?.trim() === l && Boolean(el.querySelector("input")?.checked) === w,
+      );
+    },
+    [name, want] as const,
+  );
 };
-try {
-  const page = await browser.newPage({
-    viewport: { width: 1440, height: 1000 },
-    acceptDownloads: true,
-  });
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/api/auth/login", (route) => route.fulfill({ json: { configured: false } }));
-  await page.goto(base + "/stories");
-  await page.getByRole("button", { name: "Open local studio", exact: true }).click();
-  await page.goto(`${base}/boneyard`);
-  await page.getByLabel("New idea", { exact: true }).waitFor();
-  await page
-    .getByLabel("New idea", { exact: true })
-    .fill("A lighthouse remembers\nevery ship it has lost.");
-  await page.reload();
-  await page.getByLabel("New idea", { exact: true }).waitFor();
-  check(
-    "capture draft survives reload",
-    (await page.getByLabel("New idea", { exact: true }).inputValue()).includes("every ship"),
-  );
-  await page.getByRole("button", { name: "Keep idea", exact: true }).click();
-  await page.locator(".by-card").waitFor();
-  check("multiline capture creates one idea", (await page.locator(".by-card").count()) === 1);
-  check(
-    "saved capture clears composer",
-    (await page.getByLabel("New idea", { exact: true }).inputValue()) === "",
-  );
-  await page.getByLabel("New idea", { exact: true }).fill("A radio that broadcasts tomorrow");
-  await page.getByRole("button", { name: "Keep idea", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".by-card").length === 2);
-  await page.locator(".by-collections > summary").click();
-  await page.getByLabel("New collection name").fill("Coastal mysteries");
-  await page.getByRole("button", { name: "Create collection", exact: true }).click();
-  await page.locator(".by-collection-editor").waitFor();
-  await page.getByLabel("New collection name").fill("Unreliable memories");
-  await page.getByRole("button", { name: "Create collection", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".by-collection-editor").length === 2);
-  await page
-    .locator(".by-card")
-    .filter({ hasText: "A lighthouse remembers" })
-    .getByRole("button", { name: "Explore idea" })
-    .click();
-  await page.getByLabel("Idea body", { exact: true }).waitFor();
-  const ideaUrl = page.url();
-  await page.getByLabel("Add a thought", { exact: true }).fill("Maybe the keeper cannot swim.");
-  await page.getByRole("button", { name: "Add thought", exact: true }).click();
-  await page.locator(".by-thought").waitFor();
-  check(
-    "follow-up is separate from core text",
-    !(await page.getByLabel("Idea body", { exact: true }).inputValue()).includes("keeper"),
-  );
-  await page.getByLabel("Coastal mysteries", { exact: true }).click();
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll(".by-detail label")).some(
-      (el) => el.textContent?.trim() === "Coastal mysteries" && el.querySelector("input")?.checked,
-    ),
-  );
-  await page.getByLabel("Unreliable memories", { exact: true }).click();
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll(".by-detail label")).some(
-      (el) =>
-        el.textContent?.trim() === "Unreliable memories" && el.querySelector("input")?.checked,
-    ),
-  );
-  await page.getByLabel("Coastal mysteries", { exact: true }).click();
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll(".by-detail label")).some(
-      (el) => el.textContent?.trim() === "Coastal mysteries" && !el.querySelector("input")?.checked,
-    ),
-  );
-  check(
-    "membership removal leaves other collection intact",
-    await page.getByLabel("Unreliable memories", { exact: true }).isChecked(),
-  );
-  await page
-    .getByLabel("Connect another idea")
-    .selectOption({ label: "A radio that broadcasts tomorrow" });
-  await page.getByLabel("Connection reason").fill("Both remember events out of order.");
-  await page.getByRole("button", { name: "Connect ideas", exact: true }).click();
-  await page
-    .getByRole("button", { name: "A radio that broadcasts tomorrow", exact: true })
-    .last()
-    .waitFor();
-  await page.getByRole("button", { name: "Back to ideas", exact: true }).click();
-  await page.getByLabel("Search ideas", { exact: true }).fill("cannot swim");
-  await page.waitForFunction(() => document.querySelectorAll(".by-card").length === 1);
-  check(
-    "search finds follow-up content",
-    (await page.locator(".by-match").innerText()).includes("keeper"),
-  );
-  await page.getByLabel("Search ideas", { exact: true }).fill("");
-  await page.goto(ideaUrl);
-  await page.getByLabel("Idea body", { exact: true }).waitFor();
-  check(
-    "detail route and thought survive reload",
-    (await page.locator(".by-thought").count()) === 1,
-  );
-  await page
-    .getByLabel("Idea body", { exact: true })
-    .fill("The lighthouse remembers every ship. The keeper remembers none.");
-  await page.getByRole("button", { name: "Save idea", exact: true }).click();
-  await page.waitForFunction(
-    () =>
-      document.querySelector(".by-card__summary")?.textContent?.includes("keeper remembers") ||
-      Array.from(document.querySelectorAll(".by-card__summary")).some((el) =>
+await h.withPage(
+  async (page, browser, errors) => {
+    await h.openLocalBoneyard(page, base);
+    const newIdea = h.lbl(page, "New idea");
+    const ideaBody = h.lbl(page, "Idea body");
+    const keep = h.btn(page, "Keep idea");
+    const cards = page.locator(".by-card");
+    const thoughts = page.locator(".by-thought");
+    await newIdea.fill("A lighthouse remembers\nevery ship it has lost.");
+    await page.reload();
+    await newIdea.waitFor();
+    c("capture draft survives reload", (await newIdea.inputValue()).includes("every ship"));
+    await keep.click();
+    await cards.waitFor();
+    c("multiline capture creates one idea", await h.countIs(cards, 1));
+    c("saved capture clears composer", await h.valIs(newIdea, ""));
+    const radio = "A radio that broadcasts tomorrow";
+    await newIdea.fill(radio);
+    await keep.click();
+    await waitSel(page, ".by-card", 2);
+    await page.locator(".by-collections > summary").click();
+    for (const [idx, title] of ["Coastal mysteries", "Unreliable memories"].entries()) {
+      await h.lbl(page, "New collection name", false).fill(title);
+      await h.btn(page, "Create collection").click();
+      await waitSel(page, ".by-collection-editor", idx + 1);
+    }
+    await h.btn(cards.filter({ hasText: "A lighthouse remembers" }), "Explore idea", false).click();
+    await ideaBody.waitFor();
+    const ideaUrl = page.url();
+    await h.lbl(page, "Add a thought").fill("Maybe the keeper cannot swim.");
+    await h.btn(page, "Add thought").click();
+    await thoughts.waitFor();
+    c("follow-up is separate from core text", !(await ideaBody.inputValue()).includes("keeper"));
+    await toggleCol(page, "Coastal mysteries", true);
+    await toggleCol(page, "Unreliable memories", true);
+    await toggleCol(page, "Coastal mysteries", false);
+    const stillMember = await h.lbl(page, "Unreliable memories").isChecked();
+    c("membership removal leaves other collection intact", stillMember);
+    await h.lbl(page, "Connect another idea", false).selectOption({ label: radio });
+    await h.lbl(page, "Connection reason", false).fill("Both remember events out of order.");
+    await h.btn(page, "Connect ideas").click();
+    await h.btn(page, radio).last().waitFor();
+    await h.btn(page, "Back to ideas").click();
+    await h.lbl(page, "Search ideas").fill("cannot swim");
+    await waitSel(page, ".by-card", 1);
+    c("search finds follow-up content", await h.hasText(page.locator(".by-match"), "keeper"));
+    await h.lbl(page, "Search ideas").fill("");
+    await h.go(page, ideaUrl, ideaBody);
+    c("detail route and thought survive reload", await h.countIs(thoughts, 1));
+    await ideaBody.fill("The lighthouse remembers every ship. The keeper remembers none.");
+    await h.btn(page, "Save idea").click();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".by-card__summary")].some((el) =>
         el.textContent?.includes("keeper remembers"),
       ),
-  );
-  await page.locator(".by-revisions > summary").click();
-  check(
-    "original capture is preserved",
-    (await page.locator(".by-revisions").innerText()).includes("every ship it has lost"),
-  );
-  await page.getByRole("button", { name: "Evolve idea", exact: true }).click();
-  await page.getByLabel("Evolution title").fill("The Last Light");
-  await page.getByRole("button", { name: "Confirm evolution", exact: true }).click();
-  await page.getByRole("button", { name: "Keep exploring", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Keep exploring", exact: true }).click();
-  check(
-    "evolution keeps source idea",
-    (await page.getByLabel("Idea body", { exact: true }).count()) === 1,
-  );
-  await page.getByRole("button", { name: "Open story", exact: true }).click();
-  await page.locator(".by-origins > summary").waitFor();
-  await page.locator(".by-origins > summary").click();
-  check(
-    "story retains source snapshot and backlink",
-    (await page.locator(".by-origins").innerText()).includes("keeper remembers"),
-  );
-  await page.getByRole("button", { name: "Explore source idea", exact: true }).click();
-  await page.getByLabel("Idea body", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Move to trash", exact: true }).click();
-  await page.getByRole("button", { name: "Restore to ideas", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Restore to ideas", exact: true }).click();
-  await page
-    .locator(".by-detail")
-    .getByRole("button", { name: "Set aside", exact: true })
-    .waitFor();
-  check("trash is recoverable", (await page.locator(".by-thought").count()) === 1);
-  const downloadEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Back up ideas", exact: true }).click();
-  const download = await downloadEvent;
-  check(
-    "Boneyard backup downloads",
-    download.suggestedFilename().startsWith("story-lane-boneyard-"),
-  );
-  for (const width of [320, 390, 768]) {
-    await page.setViewportSize({ width, height: 844 });
-    check(
-      `detail fits ${width}px`,
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     );
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Back to ideas", exact: true }).click();
-  await page.getByLabel("New idea", { exact: true }).waitFor({ state: "visible" });
-  check("phone feed has capture", await page.getByLabel("New idea", { exact: true }).isVisible());
-  const restoreContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const restored = await restoreContext.newPage();
-  await restored.route("**/api/auth/login", (route) =>
-    route.fulfill({ json: { configured: false } }),
-  );
-  await restored.goto(base + "/stories");
-  await restored.getByRole("button", { name: "Open local studio", exact: true }).click();
-  await restored.goto(`${base}/boneyard`);
-  await restored.getByLabel("New idea", { exact: true }).waitFor();
-  const backupPath = await download.path();
-  assert.ok(backupPath);
-  await restored.getByLabel("Import ideas backup").setInputFiles(backupPath);
-  await restored.waitForFunction(() => document.querySelectorAll(".by-card").length === 2);
-  check(
-    "backup restores ideas onto another device",
-    (await restored.locator(".by-card").count()) === 2,
-  );
-  await restored
-    .locator(".by-card")
-    .filter({ hasText: "keeper remembers" })
-    .getByRole("button", { name: "Explore idea", exact: true })
-    .click();
-  await restored.getByLabel("Idea body", { exact: true }).waitFor();
-  check(
-    "backup restores thoughts and destination history",
-    (await restored.locator(".by-thought").count()) === 1 &&
-      (await restored.locator(".by-detail").innerText()).includes("The Last Light"),
-  );
-  await restored.getByRole("button", { name: "Back to ideas", exact: true }).click();
-  await restored.getByLabel("New idea", { exact: true }).waitFor({ state: "visible" });
-  await restored.evaluate(() => {
-    const original = IDBDatabase.prototype.transaction;
-    Object.defineProperty(window, "__restoreTransactions", {
-      configurable: true,
-      value: () => {
-        IDBDatabase.prototype.transaction = original;
-      },
+    await page.locator(".by-revisions > summary").click();
+    const revOk = await h.hasText(page.locator(".by-revisions"), "every ship it has lost");
+    c("original capture is preserved", revOk);
+    await h.btn(page, "Evolve idea").click();
+    await h.lbl(page, "Evolution title", false).fill("The Last Light");
+    for (const b of ["Confirm evolution", "Keep exploring"]) await h.btn(page, b).click();
+    c("evolution keeps source idea", await h.countIs(ideaBody, 1));
+    await h.btn(page, "Open story").click();
+    await page.locator(".by-origins > summary").click();
+    const origOk = await h.hasText(page.locator(".by-origins"), "keeper remembers");
+    c("story retains source snapshot and backlink", origOk);
+    await h.btn(page, "Explore source idea").click();
+    await ideaBody.waitFor();
+    for (const b of ["Move to trash", "Restore to ideas"]) await h.btn(page, b).click();
+    await h.btn(page.locator(".by-detail"), "Set aside").waitFor();
+    c("trash is recoverable", await h.countIs(thoughts, 1));
+    const dlEv = page.waitForEvent("download");
+    await h.btn(page, "Back up ideas").click();
+    const dl = await dlEv;
+    c("Boneyard backup downloads", dl.suggestedFilename().startsWith("story-lane-boneyard-"));
+    await h.checkWidths(page, [320, 390, 768], 844, "detail", c);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await h.btn(page, "Back to ideas").click();
+    await newIdea.waitFor({ state: "visible" });
+    c("phone feed has capture", await newIdea.isVisible());
+    const restoreCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const r = await restoreCtx.newPage();
+    await h.openLocalBoneyard(r, base);
+    const rIdea = h.lbl(r, "New idea");
+    const rKeep = h.btn(r, "Keep idea");
+    const rCards = r.locator(".by-card");
+    await rIdea.waitFor();
+    const backupPath = await dl.path();
+    assert.ok(backupPath);
+    await h.lbl(r, "Import ideas backup", false).setInputFiles(backupPath);
+    await waitSel(r, ".by-card", 2);
+    c("backup restores ideas onto another device", await h.countIs(rCards, 2));
+    await h.btn(rCards.filter({ hasText: "keeper remembers" }), "Explore idea").click();
+    await h.lbl(r, "Idea body").waitFor();
+    const hasRestored =
+      (await h.countIs(r.locator(".by-thought"), 1)) &&
+      (await h.hasText(r.locator(".by-detail"), "The Last Light"));
+    c("backup restores thoughts and destination history", hasRestored);
+    await h.btn(r, "Back to ideas").click();
+    await rIdea.waitFor({ state: "visible" });
+    await r.evaluate(() => {
+      const orig = IDBDatabase.prototype.transaction;
+      const restore = () => {
+        IDBDatabase.prototype.transaction = orig;
+      };
+      Object.defineProperty(window, "__restoreTx", { configurable: true, value: restore });
+      IDBDatabase.prototype.transaction = function (
+        ...args: Parameters<IDBDatabase["transaction"]>
+      ) {
+        if (args[1] === "readwrite")
+          throw new DOMException("Simulated storage failure", "QuotaExceededError");
+        return orig.apply(this, args);
+      };
     });
-    IDBDatabase.prototype.transaction = function (...args: Parameters<IDBDatabase["transaction"]>) {
-      if (args[1] === "readwrite")
-        throw new DOMException("Simulated storage failure", "QuotaExceededError");
-      return original.apply(this, args);
-    };
-  });
-  await restored.getByLabel("New idea", { exact: true }).fill("Keep this even if the save fails");
-  await restored.getByRole("button", { name: "Keep idea", exact: true }).click();
-  await restored.getByRole("alert").filter({ hasText: "Your draft is still here." }).waitFor();
-  check(
-    "failed persistence preserves capture text",
-    (await restored.getByLabel("New idea", { exact: true }).inputValue()) ===
-      "Keep this even if the save fails",
-  );
-  await restored.evaluate(() => {
-    const restore = Reflect.get(window, "__restoreTransactions") as () => void;
-    restore();
-  });
-  await restored.getByRole("button", { name: "Keep idea", exact: true }).click();
-  await restored.waitForFunction(() => document.querySelectorAll(".by-card").length === 3);
-  check("save retry creates exactly one idea", (await restored.locator(".by-card").count()) === 3);
-  await restoreContext.close();
-  check("no runtime errors", errors.length === 0);
-  console.log(`${count} Boneyard workflow checks passed`);
-} finally {
-  await browser.close();
-}
+    const draft = "Keep this even if the save fails";
+    await rIdea.fill(draft);
+    await rKeep.click();
+    await r.getByRole("alert").filter({ hasText: "Your draft is still here." }).waitFor();
+    c("failed persistence preserves capture text", await h.valIs(rIdea, draft));
+    await r.evaluate(() => (Reflect.get(window, "__restoreTx") as () => void)());
+    await rKeep.click();
+    await waitSel(r, ".by-card", 3);
+    c("save retry creates exactly one idea", await h.countIs(rCards, 3));
+    await restoreCtx.close();
+    c("no runtime errors", errors.length === 0);
+    console.log(`${stats.passed} Boneyard workflow checks passed`);
+  },
+  { viewport: { width: 1440, height: 1000 }, acceptDownloads: true },
+);

@@ -1,882 +1,552 @@
-import { chromium } from "playwright-core";
+import type { BrowserContext, Locator, Page, Route } from "playwright-core";
+import * as h from "./verify-harness";
 
-const base = process.env.TLN_URL ?? "http://localhost:4517";
-const browser = await chromium.launch({ channel: "msedge", headless: true });
-let passed = 0;
-function check(name: string, ok: boolean) {
-  if (!ok) throw new Error(`FAIL ${name}`);
-  passed++;
-  console.log(`PASS ${name}`);
-}
+const base = h.baseUrl();
+const { check: c, stats } = h.createChecker();
 const people: Record<string, { uid: string; username: string }> = {
   "alice@example.com": { uid: "fixture-alice", username: "writer-a" },
   "bob@example.com": { uid: "fixture-bob", username: "writer-b" },
 };
+const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+const decodeJwt = (raw?: string) => {
+  const part = raw?.split(".")[1];
+  return part ? JSON.parse(Buffer.from(part, "base64url").toString()) : null;
+};
+const authOf = (r: Route) => decodeJwt(r.request().headers().authorization);
+const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body });
+const err = (r: Route, msg: string, status = 403) => json(r, { error: msg }, status);
+const onJson = async (ctx: BrowserContext, map: Record<string, unknown>) => {
+  for (const [glob, body] of Object.entries(map)) await ctx.route(glob, (r) => json(r, body));
+};
+const userRec = (email: string, localId: string, times = false) => {
+  const now = String(Date.now());
+  const providerUserInfo = [{ providerId: "password", email }];
+  const rec = { localId, email, emailVerified: true, providerUserInfo };
+  return times ? { ...rec, createdAt: now, lastLoginAt: now } : rec;
+};
 function token(email: string, uid: string) {
   const now = Math.floor(Date.now() / 1000);
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
-    sub: uid,
-    user_id: uid,
-    email,
-    email_verified: true,
-    auth_time: now,
-    iat: now,
-    exp: now + 3600,
-    aud: "throughline-3b2dd",
-    iss: "https://securetoken.google.com/throughline-3b2dd",
-    firebase: { identities: { email: [email] }, sign_in_provider: "password" },
-  })}.synthetic-test-signature`;
+  const firebase = { identities: { email: [email] }, sign_in_provider: "password" };
+  const iss = "https://securetoken.google.com/throughline-3b2dd";
+  const c1 = { sub: uid, user_id: uid, email, email_verified: true, auth_time: now, iat: now };
+  const c2 = { exp: now + 3600, aud: "throughline-3b2dd", iss, firebase };
+  return `${enc({ alg: "RS256", typ: "JWT" })}.${enc({ ...c1, ...c2 })}.synthetic-test-signature`;
 }
-try {
+const authBody = (email: string, localId: string, registered?: boolean) => {
+  const idToken = token(email, localId);
+  const baseBody = { localId, email, idToken, refreshToken: "fixture-refresh", expiresIn: "3600" };
+  return registered ? { ...baseBody, registered } : baseBody;
+};
+const putIdbNode = (p: Page, dbName: string, node: Record<string, unknown>, ver?: number) =>
+  p.evaluate(
+    async ([name, rec, v]) => {
+      const req = v ? indexedDB.open(name, v) : indexedDB.open(name);
+      if (v)
+        req.onupgradeneeded = () => {
+          for (const s of ["nodes", "edges", "files", "boneyard"])
+            req.result.createObjectStore(s, { keyPath: "id" });
+          req.result.createObjectStore("meta", { keyPath: "key" });
+          req.result.createObjectStore("history", { keyPath: "projectId" });
+        };
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+      const tx = db.transaction("nodes", "readwrite");
+      tx.objectStore("nodes").put(rec);
+      await new Promise<void>((res, rej) => {
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+      db.close();
+    },
+    [dbName, node, ver] as const,
+  );
+await h.withBrowser(async (browser) => {
   const plain = await browser.newContext();
   const setup = await plain.newPage();
-  await setup.goto(base + "/stories");
-  await setup.getByLabel("Username or email").waitFor();
-  check(
-    "real server shows login instead of private content",
-    await setup.getByRole("button", { name: "Sign in", exact: true }).isVisible(),
-  );
-  check(
-    "anonymous graph API fails closed",
-    (await plain.request.post(base + "/api/sync", { data: { syncKey: "old-key" } })).status() ===
-      401,
-  );
-  check(
-    "anonymous Boneyard API fails closed",
-    (
-      await plain.request.post(base + "/api/boneyard-sync", {
-        data: { syncKey: "old-key", revisions: [] },
-      })
-    ).status() === 401,
-  );
-  check(
-    "real server rejects a forged Firebase token",
-    (
-      await plain.request.get(base + "/api/auth/access", {
-        headers: { Authorization: "Bearer forged-token" },
-      })
-    ).status() === 401,
-  );
+  await h.go(setup, `${base}/stories`, h.lbl(setup, "Username or email", false));
+  const api = plain.request;
+  const loginVis = await h.btn(setup, "Sign in").isVisible();
+  c("real server shows login instead of private content", loginVis);
+  const syncAnon = await api.post(`${base}/api/sync`, { data: { syncKey: "old-key" } });
+  const byData = { syncKey: "old-key", revisions: [] };
+  const byAnon = await api.post(`${base}/api/boneyard-sync`, { data: byData });
+  const forgedHdr = { Authorization: "Bearer forged-token" };
+  const forged = await api.get(`${base}/api/auth/access`, { headers: forgedHdr });
+  c("anonymous graph API fails closed", syncAnon.status() === 401);
+  c("anonymous Boneyard API fails closed", byAnon.status() === 401);
+  c("real server rejects a forged Firebase token", forged.status() === 401);
   await plain.close();
-
-  const context = await browser.newContext();
+  const ctx = await browser.newContext();
   let resetEmails = 0;
   let deletedNewUsers = 0;
-  let loseRegistrationResponse = false;
-  await context.route("**/api/auth/register", async (route) => {
-    const body = route.request().postDataJSON();
-    if (loseRegistrationResponse && body.inviteCode === "fixture-invite-code") {
-      await route.abort();
-      return;
-    }
-    await route.fulfill({
-      status: body.inviteCode === "fixture-invite-code" ? 201 : 403,
-      json:
-        body.inviteCode === "fixture-invite-code"
-          ? { username: body.username }
-          : { error: "The invitation code is incorrect." },
-    });
+  let loseReg = false;
+  await ctx.route("**/api/auth/register", (r) => {
+    const b = r.request().postDataJSON();
+    const ok = b.inviteCode === "fixture-invite-code";
+    if (loseReg && ok) return r.abort();
+    if (ok) return json(r, { username: b.username }, 201);
+    return err(r, "The invitation code is incorrect.");
   });
-  await context.route("**/api/auth/login", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({ json: { configured: true, registrationEnabled: true, remaining: 4 } });
-      return;
-    }
-    const login = String(route.request().postDataJSON().login).trim().toLowerCase();
-    const email = Object.entries(people).find(
-      ([email, person]) => email === login || person.username === login,
-    )?.[0];
-    await route.fulfill({
-      status: email ? 200 : 403,
-      json: email
-        ? { email }
-        : { error: "Check your sign-in details or contact the workspace owner." },
-    });
+  await ctx.route("**/api/auth/login", (r) => {
+    if (r.request().method() === "GET")
+      return json(r, { configured: true, registrationEnabled: true, remaining: 4 });
+    const login = String(r.request().postDataJSON().login).trim().toLowerCase();
+    const email = Object.entries(people).find(([e, p]) => e === login || p.username === login)?.[0];
+    if (email) return json(r, { email });
+    return err(r, "Check your sign-in details or contact the workspace owner.");
   });
-  await context.route("**/api/auth/invitations", async (route) => {
-    const encoded = (route.request().headers().authorization ?? "").split(".")[1];
-    const identity = encoded ? JSON.parse(Buffer.from(encoded, "base64url").toString()) : null;
-    const owner = identity?.email === "alice@example.com";
-    await route.fulfill({
-      status: 200,
-      json: owner
-        ? { owner: true, code: "fixture-invite-code", used: 2, limit: 5, remaining: 3 }
-        : { owner: false },
-    });
+  await ctx.route("**/api/auth/invitations", (r) => {
+    const owner = authOf(r)?.email === "alice@example.com";
+    const inv = { owner: true, code: "fixture-invite-code", used: 2, limit: 5, remaining: 3 };
+    return json(r, owner ? inv : { owner: false });
   });
-  await context.route("**/api/auth/access", async (route) => {
-    const authorization = route.request().headers().authorization ?? "";
-    const encoded = authorization.split(".")[1];
-    const identity = encoded ? JSON.parse(Buffer.from(encoded, "base64url").toString()) : null;
-    await route.fulfill({
-      status: identity ? 200 : 401,
-      json: identity ? { uid: identity.sub, email: identity.email } : { error: "Sign in again." },
-    });
+  await ctx.route("**/api/auth/access", (r) => {
+    const id = authOf(r);
+    return id ? json(r, { uid: id.sub, email: id.email }) : err(r, "Sign in again.", 401);
   });
-  await context.route("**/api/sync", (route) => route.fulfill({ json: { configured: false } }));
-  await context.route("https://identitytoolkit.googleapis.com/**", async (route) => {
-    const url = route.request().url();
-    const body = route.request().postData() ? route.request().postDataJSON() : {};
+  await ctx.route("**/api/sync", (r) => json(r, { configured: false }));
+  await ctx.route("https://identitytoolkit.googleapis.com/**", (r) => {
+    const url = r.request().url();
+    const b = r.request().postData() ? r.request().postDataJSON() : {};
     if (url.includes("accounts:delete")) {
       deletedNewUsers++;
-      await route.fulfill({ json: {} });
-      return;
+      return json(r, {});
     }
     if (url.includes("accounts:signUp")) {
-      people[body.email] = { uid: "fixture-newwriter", username: "new-writer" };
-      await route.fulfill({
-        json: {
-          localId: "fixture-newwriter",
-          email: body.email,
-          idToken: token(body.email, "fixture-newwriter"),
-          refreshToken: "fixture-refresh",
-          expiresIn: "3600",
-        },
-      });
-      return;
+      people[b.email] = { uid: "fixture-newwriter", username: "new-writer" };
+      return json(r, authBody(b.email, "fixture-newwriter"));
     }
     if (url.includes("accounts:signInWithPassword")) {
-      const person = people[body.email as keyof typeof people];
-      if (!person || body.password !== "fixture-password") {
-        await route.fulfill({
-          status: 400,
-          json: { error: { code: 400, message: "INVALID_LOGIN_CREDENTIALS" } },
-        });
-        return;
-      }
-      await route.fulfill({
-        json: {
-          localId: person.uid,
-          email: body.email,
-          idToken: token(body.email, person.uid),
-          refreshToken: "fixture-refresh",
-          expiresIn: "3600",
-          registered: true,
-        },
-      });
-      return;
+      const person = people[b.email];
+      if (!person || b.password !== "fixture-password")
+        return json(r, { error: { code: 400, message: "INVALID_LOGIN_CREDENTIALS" } }, 400);
+      return json(r, authBody(b.email, person.uid, true));
     }
     if (url.includes("accounts:lookup")) {
-      const identity = JSON.parse(
-        Buffer.from(String(body.idToken).split(".")[1]!, "base64url").toString(),
-      );
-      await route.fulfill({
-        json: {
-          users: [
-            {
-              localId: identity.sub,
-              email: identity.email,
-              emailVerified: true,
-              providerUserInfo: [{ providerId: "password", email: identity.email }],
-              createdAt: String(Date.now()),
-              lastLoginAt: String(Date.now()),
-            },
-          ],
-        },
-      });
-      return;
+      const id = decodeJwt(String(b.idToken));
+      return json(r, { users: [userRec(id.email, id.sub, true)] });
     }
     if (url.includes("accounts:sendOobCode")) {
       resetEmails++;
-      await route.fulfill({ json: { email: body.email } });
-      return;
+      return json(r, { email: b.email });
     }
-    await route.fulfill({
-      json: { projectId: "throughline-3b2dd", authorizedDomains: ["localhost"] },
-    });
+    return json(r, { projectId: "throughline-3b2dd", authorizedDomains: ["localhost"] });
   });
-  // Never send synthetic credentials or tokens to a real Firebase endpoint.
-  await context.route("https://securetoken.googleapis.com/**", (route) => route.abort());
-  const page = await context.newPage();
-  await page.goto(base + "/stories");
-  await page.getByLabel("Username or email").waitFor();
-  check(
-    "signed-out users cannot see story library",
-    (await page.getByRole("heading", { name: "Your stories", exact: true }).count()) === 0,
-  );
-  check(
-    "password input is masked",
-    (await page.getByLabel("Password", { exact: true }).getAttribute("type")) === "password",
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
-  check(
-    "mobile login has no horizontal overflow",
-    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-  );
-  await page.getByLabel("Username or email").fill("writer-a");
-  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await ctx.route("https://securetoken.googleapis.com/**", (r) => r.abort());
+  const page = await ctx.newPage();
+  const hdg = (name: string, s: h.Scope = page) => s.getByRole("heading", { name, exact: true });
+  const text = (s: string, p: Page = page) => p.getByText(s, { exact: true });
+  const click = (name: string | RegExp, s: h.Scope = page, exact = true) =>
+    h.btn(s, name, exact).click();
+  const fill = (label: string, val: string, s: h.Scope = page, exact = true) =>
+    h.lbl(s, label, exact).fill(val);
+  const userIn = h.lbl(page, "Username or email", false);
+  const passIn = h.lbl(page, "Password");
+  const legacy = text("Alice private legacy story");
+  const acctLink = page.getByRole("link", { name: "Account", exact: true });
+  const authErr = page.locator(".auth-error");
+  const view = (width: number, height: number) => page.setViewportSize({ width, height });
+  const reloadTo = async (wait: Locator, p = page) => {
+    await p.reload();
+    await wait.waitFor();
+  };
+  const signIn = async (login: string) => {
+    await userIn.fill(login);
+    await passIn.fill("fixture-password");
+    await click("Sign in");
+    await hdg("Your stories").waitFor();
+  };
+  const signOut = async () => {
+    await h.go(page, `${base}/profile`, hdg("Your profile"));
+    await click("Sign out");
+    await userIn.waitFor();
+  };
+  const saveReloadTab = async (t: string) => {
+    await page.keyboard.press("Control+s");
+    await h.btn(page, /^Saved on this device,/).waitFor();
+    await page.reload();
+    await h.tab(page, t).click();
+  };
+  await h.go(page, `${base}/stories`, userIn);
+  c("signed-out users cannot see story library", await h.countIs(hdg("Your stories"), 0));
+  c("password input is masked", (await passIn.getAttribute("type")) === "password");
+  await view(390, 844);
+  c("mobile login has no horizontal overflow", await h.fitsWidth(page));
+  await userIn.fill("writer-a");
+  await click("Forgot password?", page, false);
   await page.getByRole("status").filter({ hasText: "password reset link" }).waitFor();
-  check("password recovery uses provisioned email", resetEmails === 1);
-  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.locator(".auth-error").waitFor();
-  check(
-    "wrong password displays accessible error",
-    (await page.locator(".auth-error").innerText()).includes("Check your username"),
-  );
-
-  // Seed a legacy database in this disposable browser context only.
-  await page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("throughline.v1", 3);
-      request.onupgradeneeded = () => {
-        for (const name of ["nodes", "edges", "files", "boneyard"])
-          request.result.createObjectStore(name, { keyPath: "id" });
-        request.result.createObjectStore("meta", { keyPath: "key" });
-        request.result.createObjectStore("history", { keyPath: "projectId" });
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction("nodes", "readwrite");
-      transaction.objectStore("nodes").put({
-        id: "legacy-story",
-        type: "project",
-        title: "Alice private legacy story",
-        order: [],
-      });
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-    database.close();
-  });
-  async function signIn(login: string) {
-    await page.getByLabel("Username or email").fill(login);
-    await page.getByLabel("Password", { exact: true }).fill("fixture-password");
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.getByRole("heading", { name: "Your stories", exact: true }).waitFor();
-  }
-  async function signOut() {
-    await page.goto(base + "/profile");
-    await page.getByRole("heading", { name: "Your profile", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByLabel("Username or email").waitFor();
-  }
+  c("password recovery uses provisioned email", resetEmails === 1);
+  await passIn.fill("wrong-password");
+  await click("Sign in");
+  c("wrong password displays accessible error", await h.hasText(authErr, "Check your username"));
+  const legNode = {
+    id: "legacy-story",
+    type: "project",
+    title: "Alice private legacy story",
+    order: [],
+  };
+  await putIdbNode(page, "throughline.v1", legNode, 3);
   await signIn("writer-a");
-  check(
-    "username sign-in opens private workspace",
-    await page.getByRole("link", { name: "Account", exact: true }).isVisible(),
-  );
-  check(
-    "Account sits beside theme in header",
-    (await page.locator(".tln-tool--theme + .tln-tool--account").count()) === 1,
-  );
-  check(
-    "floating account and redundant cloud button removed",
-    (await page.locator(".auth-account").count()) === 0 &&
-      (await page.getByRole("button", { name: "Cloud sync", exact: true }).count()) === 0,
-  );
-  check(
-    "legacy work is never automatically assigned",
-    (await page.getByText("Alice private legacy story", { exact: true }).count()) === 0,
-  );
-  await page.getByRole("link", { name: "Account", exact: true }).click();
-  await page.getByRole("heading", { name: "Your profile", exact: true }).waitFor();
-  check(
-    "Account opens a profile route instead of a modal",
-    new URL(page.url()).pathname === "/profile" &&
-      (await page.locator("#account-panel").count()) === 0,
-  );
-  await page.getByRole("button", { name: "Import previous local work" }).click();
-  await page.getByText("Alice private legacy story", { exact: true }).waitFor();
-  check(
-    "explicit legacy import restores original stories",
-    await page.getByText("Alice private legacy story", { exact: true }).isVisible(),
-  );
-  await page.reload();
-  await page.getByText("Alice private legacy story", { exact: true }).waitFor();
-  check("saved sign-in and private stories survive reload", true);
-  await page.getByText("Alice private legacy story", { exact: true }).click();
+  c("username sign-in opens private workspace", await acctLink.isVisible());
+  const beside = await h.countIs(page.locator(".tln-tool--theme + .tln-tool--account"), 1);
+  c("Account sits beside theme in header", beside);
+  const noFloat = await h.countIs(page.locator(".auth-account"), 0);
+  const noCloud = await h.countIs(h.btn(page, "Cloud sync"), 0);
+  c("floating account and redundant cloud button removed", noFloat && noCloud);
+  c("legacy work is never automatically assigned", await h.countIs(legacy, 0));
+  await acctLink.click();
+  await hdg("Your profile").waitFor();
+  const isProfile = new URL(page.url()).pathname === "/profile";
+  const noModal = await h.countIs(page.locator("#account-panel"), 0);
+  c("Account opens a profile route instead of a modal", isProfile && noModal);
+  await click("Import previous local work", page, false);
+  await legacy.waitFor();
+  c("explicit legacy import restores original stories", await legacy.isVisible());
+  await reloadTo(legacy);
+  c("saved sign-in and private stories survive reload", true);
+  await legacy.click();
   const downloads = page.locator(".tln-story-bar .script-downloads");
+  const dlTool = async (name: RegExp) => {
+    await downloads.locator("summary").click();
+    const [ev] = await Promise.all([page.waitForEvent("download"), click(name, downloads)]);
+    return ev;
+  };
+  const backupJson = async () =>
+    JSON.parse(await Bun.file((await (await dlTool(/Story backup/)).path())!).text());
+  const ftnFile = (await dlTool(/Fountain/)).suggestedFilename();
+  c("story toolbar downloads Fountain", ftnFile.endsWith(".fountain"));
+  const bakFile = (await dlTool(/Story backup/)).suggestedFilename();
+  c("story toolbar downloads backup", bakFile.endsWith(".json"));
   await downloads.locator("summary").click();
-  const fountainDownload = page.waitForEvent("download");
-  await downloads.getByRole("button", { name: /Fountain/ }).click();
-  check(
-    "story toolbar downloads Fountain",
-    (await fountainDownload).suggestedFilename().endsWith(".fountain"),
-  );
-  await downloads.locator("summary").click();
-  const backupDownload = page.waitForEvent("download");
-  await downloads.getByRole("button", { name: /Story backup/ }).click();
-  check(
-    "story toolbar downloads backup",
-    (await backupDownload).suggestedFilename().endsWith(".json"),
-  );
-  await downloads.locator("summary").click();
-  const printPage = page.waitForEvent("popup");
-  await downloads.getByRole("button", { name: /Print/ }).click();
-  const preview = await printPage;
+  const [preview] = await Promise.all([page.waitForEvent("popup"), click(/Print/, downloads)]);
   await preview.waitForLoadState();
-  check(
-    "PDF preview has title and save instructions",
-    (await preview.locator("h1").textContent()) === "Alice private legacy story" &&
-      (await preview.locator(".print-help").innerText()).includes("Save as PDF"),
-  );
+  const pdfTitle = (await preview.locator("h1").textContent()) === "Alice private legacy story";
+  const pdfHelp = await h.hasText(preview.locator(".print-help"), "Save as PDF");
+  c("PDF preview has title and save instructions", pdfTitle && pdfHelp);
   await preview.close();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
+  await view(1280, 900);
+  await h.tab(page, "Timeline").click();
   const board = page.getByRole("region", { name: "Sequence board", exact: true });
-  await board.getByRole("button", { name: "+ New sequence", exact: true }).click();
-  await board.getByLabel("New sequence name").fill("Opening");
-  await board.getByRole("button", { name: "Add sequence", exact: true }).click();
-  const opening = board.getByRole("region", { name: "Opening", exact: true });
-  await opening.getByRole("button", { name: "+ Add scene", exact: true }).click();
-  await page.locator("#tln-inspector-title").fill("First scene");
-  await page.locator("#tln-inspector-title").press("Tab");
-  await opening.getByRole("button", { name: "+ Add scene", exact: true }).click();
-  await page.locator("#tln-inspector-title").fill("Second scene");
-  await page.locator("#tln-inspector-title").press("Tab");
-  await board.getByLabel("Outline for Second scene").fill("A discovery changes the plan.");
-  await board.getByLabel("Turning point for Second scene").fill("The team must leave tonight.");
-  await board.getByRole("button", { name: "Save scene", exact: true }).click();
-  check(
-    "scene editor saves outline and turning-point edits",
-    (await board.locator(".sequence-board__synopsis").allTextContents()).includes(
-      "A discovery changes the plan.",
-    ) && (await board.locator(".sequence-board__turn").innerText()).includes("leave tonight"),
-  );
-  await opening.getByRole("button", { name: "Second scene", exact: true }).click();
-  await board.getByRole("button", { name: "Move Second scene earlier", exact: true }).click();
-  check(
-    "sequence board reorders scenes without a node canvas",
-    (await opening.locator(".sequence-board__title").allTextContents()).join(",") ===
-      "Second scene,First scene" && (await board.locator(".react-flow").count()) === 0,
-  );
-  await board.getByRole("button", { name: "+ New sequence", exact: true }).click();
-  await board.getByLabel("New sequence name").fill("Ending");
-  await board.getByRole("button", { name: "Add sequence", exact: true }).click();
-  await opening.getByRole("button", { name: "First scene", exact: true }).click();
-  await board.getByLabel("Sequence for First scene").selectOption({ label: "Ending" });
-  check(
-    "scene moves between sequences",
-    await board
-      .getByRole("region", { name: "Ending", exact: true })
-      .getByRole("button", { name: "First scene", exact: true })
-      .isVisible(),
-  );
-  await downloads.locator("summary").click();
-  const orderedBackup = page.waitForEvent("download");
-  await downloads.getByRole("button", { name: /Story backup/ }).click();
-  const backupPath = await (await orderedBackup).path();
-  const exported = JSON.parse(await Bun.file(backupPath!).text());
+  const region = (name: string) => board.getByRole("region", { name, exact: true });
+  const cards = board.locator(".sequence-board__card");
+  const addSeq = async (name: string) => {
+    await click("+ New sequence", board);
+    await fill("New sequence name", name, board, false);
+    await click("Add sequence", board);
+  };
+  const addScene = async (seq: Locator, title: string) => {
+    await click("+ Add scene", seq);
+    const ti = page.locator("#tln-inspector-title");
+    await ti.fill(title);
+    await ti.press("Tab");
+  };
+  await addSeq("Opening");
+  const opening = region("Opening");
+  await addScene(opening, "First scene");
+  await addScene(opening, "Second scene");
+  await fill("Outline for Second scene", "A discovery changes the plan.", board, false);
+  await fill("Turning point for Second scene", "The team must leave tonight.", board, false);
+  await click("Save scene", board);
+  const synList = await board.locator(".sequence-board__synopsis").allTextContents();
+  const synOk = synList.includes("A discovery changes the plan.");
+  const turnOk = await h.hasText(board.locator(".sequence-board__turn"), "leave tonight");
+  c("scene editor saves outline and turning-point edits", synOk && turnOk);
+  await click("Second scene", opening);
+  await click("Move Second scene earlier", board);
+  const seqTitles = () => opening.locator(".sequence-board__title").allTextContents();
+  const reordered = (await seqTitles()).join(",") === "Second scene,First scene";
+  const noCanvas = await h.countIs(board.locator(".react-flow"), 0);
+  c("sequence board reorders scenes without a node canvas", reordered && noCanvas);
+  await addSeq("Ending");
+  const firstInEnding = h.btn(region("Ending"), "First scene");
+  await click("First scene", opening);
+  await h.lbl(board, "Sequence for First scene", false).selectOption({ label: "Ending" });
+  c("scene moves between sequences", await firstInEnding.isVisible());
+  const exported = await backupJson();
   const first = exported.nodes.find((n: { title: string }) => n.title === "First scene");
   const ending = exported.nodes.find((n: { title: string }) => n.title === "Ending");
-  check(
-    "backup preserves moved scene membership and order",
-    first.parentId === ending.id && ending.order.includes(first.id),
-  );
-  const firstCard = board
-    .locator(".sequence-board__card")
-    .filter({ has: page.getByRole("button", { name: "First scene", exact: true }) });
-  const secondCard = board
-    .locator(".sequence-board__card")
-    .filter({ has: page.getByRole("button", { name: "Second scene", exact: true }) });
-  await firstCard
-    .locator(".sequence-board__number")
-    .dragTo(secondCard.locator(".sequence-board__number"), { timeout: 10000 });
-  check(
-    "dragging places scene before its target",
-    (await opening.locator(".sequence-board__title").allTextContents()).join(",") ===
-      "First scene,Second scene",
-  );
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  check(
-    "undo restores scene to its previous sequence",
-    await board
-      .getByRole("region", { name: "Ending", exact: true })
-      .getByRole("button", { name: "First scene", exact: true })
-      .isVisible(),
-  );
-  await board.getByRole("button", { name: "Open script ↗", exact: true }).click();
-  check("board opens selected scene in Script", await page.locator(".tln-script").isVisible());
-  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
-  await page.keyboard.press("Control+s");
-  await page.getByRole("button", { name: /^Saved on this device,/ }).waitFor();
-  await page.reload();
-  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Ending", exact: true })
-    .getByRole("button", { name: "First scene", exact: true })
-    .waitFor();
-  check(
-    "sequence arrangement survives reload",
-    await page
-      .getByRole("region", { name: "Ending", exact: true })
-      .getByRole("button", { name: "First scene", exact: true })
-      .isVisible(),
-  );
-
-  await board.getByLabel("Find a scene").fill("discovery");
-  check(
-    "scene search finds outline text",
-    (await board.locator(".sequence-board__card").count()) === 1 &&
-      (await board.getByRole("button", { name: "Second scene", exact: true }).isVisible()),
-  );
-  await board.getByRole("button", { name: "Clear scene search" }).click();
-  await board
-    .getByRole("navigation", { name: "Filter sequences" })
-    .getByRole("button", { name: /Ending/ })
-    .click();
-  check(
-    "sequence filter narrows the scene list",
-    (await board.locator(".sequence-board__card").count()) === 1 &&
-      (await board.getByRole("button", { name: "First scene", exact: true }).isVisible()),
-  );
-  await board
-    .getByRole("navigation", { name: "Filter sequences" })
-    .getByRole("button", { name: /All scenes/ })
-    .click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  check(
-    "mobile sequence board has no horizontal overflow",
-    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-  );
-  await board.getByRole("button", { name: "First scene", exact: true }).click();
-  check(
-    "mobile scene editor has a reachable save action",
-    (await board.getByRole("button", { name: "Save scene", exact: true }).isVisible()) &&
-      (await page.evaluate(() => {
-        const footer = document.querySelector(".sb-editor footer")!.getBoundingClientRect();
-        return (
-          footer.bottom <= innerHeight &&
-          footer.width > 250 &&
-          document.querySelector(".sb-editor-body")!.scrollWidth <=
-            document.querySelector(".sb-editor-body")!.clientWidth
-        );
-      })),
-  );
-  await board.getByRole("button", { name: "Save scene", exact: true }).click();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("tab", { name: "Characters", exact: true }).click();
+  const movedOk = first.parentId === ending.id && ending.order.includes(first.id);
+  c("backup preserves moved scene membership and order", movedOk);
+  const cardNum = (name: string) =>
+    cards.filter({ has: h.btn(page, name) }).locator(".sequence-board__number");
+  await cardNum("First scene").dragTo(cardNum("Second scene"), { timeout: 10000 });
+  const dragged = (await seqTitles()).join(",") === "First scene,Second scene";
+  c("dragging places scene before its target", dragged);
+  await click("Undo");
+  c("undo restores scene to its previous sequence", await firstInEnding.isVisible());
+  await click("Open script ↗", board);
+  c("board opens selected scene in Script", await page.locator(".tln-script").isVisible());
+  await h.tab(page, "Timeline").click();
+  await saveReloadTab("Timeline");
+  await firstInEnding.waitFor();
+  c("sequence arrangement survives reload", await firstInEnding.isVisible());
+  await fill("Find a scene", "discovery", board, false);
+  const foundSc = (await h.countIs(cards, 1)) && (await h.btn(board, "Second scene").isVisible());
+  c("scene search finds outline text", foundSc);
+  await click("Clear scene search", board, false);
+  const filterNav = board.getByRole("navigation", { name: "Filter sequences" });
+  await click(/Ending/, filterNav);
+  const filtSc = (await h.countIs(cards, 1)) && (await h.btn(board, "First scene").isVisible());
+  c("sequence filter narrows the scene list", filtSc);
+  await click(/All scenes/, filterNav);
+  await view(390, 844);
+  c("mobile sequence board has no horizontal overflow", await h.fitsWidth(page));
+  await click("First scene", board);
+  const edFits = await page.evaluate(() => {
+    const f = document.querySelector(".sb-editor footer")!.getBoundingClientRect();
+    const b = document.querySelector(".sb-editor-body")!;
+    return f.bottom <= innerHeight && f.width > 250 && b.scrollWidth <= b.clientWidth;
+  });
+  const saveOk = (await h.btn(board, "Save scene").isVisible()) && edFits;
+  c("mobile scene editor has a reachable save action", saveOk);
+  await click("Save scene", board);
+  await view(1280, 900);
+  await h.tab(page, "Characters").click();
   const roster = page.getByRole("complementary", { name: "Character roster" });
   const dossier = page.getByRole("main", { name: "Character dossier" });
-  await roster.getByRole("button", { name: "+ Add", exact: true }).click();
-  await dossier.getByLabel("Name", { exact: true }).fill("Dr Ada");
-  await dossier.getByLabel("Age", { exact: true }).fill("late 30s");
-  await dossier.getByLabel("Story role", { exact: true }).fill("Protagonist");
-  await dossier
-    .getByLabel("Short summary", { exact: true })
-    .fill("An investigator returning home.");
-  await dossier
-    .locator(".character-dossier__fold")
-    .filter({ hasText: "Personality & motives" })
-    .locator("summary")
-    .click();
-  await dossier.getByLabel("Traits & voice", { exact: true }).fill("radiant skeptic with dry wit");
-  await dossier.getByLabel("Motivation", { exact: true }).fill("Protect the village");
-  await dossier.getByLabel("Inner conflict or flaw", { exact: true }).fill("Cannot ask for help");
-  await dossier
-    .locator(".character-dossier__fold")
-    .filter({ hasText: "Appearance & style" })
-    .locator("summary")
-    .click();
-  await dossier
-    .getByLabel("Appearance & style", { exact: true })
-    .fill("Worn linen jacket and precise gestures");
-  await dossier
-    .locator(".character-dossier__fold")
-    .filter({ hasText: "Backstory" })
-    .locator("summary")
-    .click();
-  await dossier.getByLabel("Backstory", { exact: true }).fill("Left home after a failed rescue");
-  await dossier
-    .locator(".character-dossier__fold")
-    .filter({ hasText: "Relationship notes" })
-    .locator("summary")
-    .click();
-  await dossier
-    .getByLabel("Relationship notes", { exact: true })
-    .fill("Trusts Ben but keeps a secret");
-  await downloads.locator("summary").click();
-  const unsavedBackup = page.waitForEvent("download");
-  await downloads.getByRole("button", { name: /Story backup/ }).click();
-  const unsavedPath = await (await unsavedBackup).path();
-  const unsavedJson = JSON.parse(await Bun.file(unsavedPath!).text());
-  check(
-    "unsaved character edits stay out of backup",
-    !unsavedJson.nodes.some((node: { title: string }) => node.title === "Dr Ada"),
-  );
-  await dossier.getByRole("button", { name: "Save changes" }).click();
-  check(
-    "saved character opens as a readable profile",
-    (await dossier.getByText("An investigator returning home.").isVisible()) &&
-      (await dossier.getByRole("button", { name: "Edit profile" }).isVisible()),
-  );
-  await dossier.getByRole("button", { name: "Edit profile" }).click();
-  check(
-    "every cast card has a poster",
-    (await page.locator(".characters-roster__item .character-poster").count()) ===
-      (await page.locator(".characters-roster__item").count()),
-  );
-  await page.getByLabel("Find a character", { exact: true }).fill("radiant skeptic");
-  check(
-    "cast search finds a character by trait",
-    (await page.locator(".characters-roster__item").count()) === 1,
-  );
-  await page.getByLabel("Find a character", { exact: true }).fill("no-character-matches-this");
-  check(
-    "cast search explains empty results",
-    await page.getByRole("status").filter({ hasText: "No characters match" }).isVisible(),
-  );
-  await page.getByRole("button", { name: "Clear character search" }).click();
-  const posterFixture = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 24;
-    canvas.height = 32;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#735b8b";
-    ctx.fillRect(0, 0, 24, 32);
-    return canvas.toDataURL("image/png").split(",")[1];
+  const dVis = (t: string) => dossier.getByText(t).isVisible();
+  const castItems = page.locator(".characters-roster__item");
+  const saveChar = h.btn(dossier, "Save changes", false);
+  const editChar = h.btn(dossier, "Edit profile", false);
+  await click("+ Add", roster);
+  const adaFields: Array<[string | null, string, string]> = [
+    [null, "Name", "Dr Ada"],
+    [null, "Age", "late 30s"],
+    [null, "Story role", "Protagonist"],
+    [null, "Short summary", "An investigator returning home."],
+    ["Personality & motives", "Traits & voice", "radiant skeptic with dry wit"],
+    [null, "Motivation", "Protect the village"],
+    [null, "Inner conflict or flaw", "Cannot ask for help"],
+    ["Appearance & style", "Appearance & style", "Worn linen jacket and precise gestures"],
+    ["Backstory", "Backstory", "Left home after a failed rescue"],
+    ["Relationship notes", "Relationship notes", "Trusts Ben but keeps a secret"],
+  ];
+  const folds = dossier.locator(".character-dossier__fold");
+  for (const [fold, label, val] of adaFields) {
+    if (fold) await folds.filter({ hasText: fold }).locator("summary").click();
+    await fill(label, val, dossier);
+  }
+  const unsaved = await backupJson();
+  const notSaved = !unsaved.nodes.some((n: { title: string }) => n.title === "Dr Ada");
+  c("unsaved character edits stay out of backup", notSaved);
+  await saveChar.click();
+  const readable = (await dVis("An investigator returning home.")) && (await editChar.isVisible());
+  c("saved character opens as a readable profile", readable);
+  await editChar.click();
+  const posterCnt = await page.locator(".characters-roster__item .character-poster").count();
+  c("every cast card has a poster", posterCnt === (await castItems.count()));
+  await fill("Find a character", "radiant skeptic");
+  c("cast search finds a character by trait", await h.countIs(castItems, 1));
+  await fill("Find a character", "no-character-matches-this");
+  const emptyStatus = page.getByRole("status").filter({ hasText: "No characters match" });
+  c("cast search explains empty results", await emptyStatus.isVisible());
+  await click("Clear character search", page, false);
+  const posterB64 = await page.evaluate(() => {
+    const cv = Object.assign(document.createElement("canvas"), { width: 24, height: 32 });
+    const x = cv.getContext("2d")!;
+    x.fillStyle = "#735b8b";
+    x.fillRect(0, 0, 24, 32);
+    return cv.toDataURL("image/png").split(",")[1];
   });
-  await dossier.getByLabel("Upload character poster").setInputFiles({
+  const file = {
     name: "poster.png",
     mimeType: "image/png",
-    buffer: Buffer.from(posterFixture!, "base64"),
-  });
+    buffer: Buffer.from(posterB64!, "base64"),
+  };
+  await h.lbl(dossier, "Upload character poster", false).setInputFiles(file);
   await page.waitForFunction(() => !!document.querySelector(".character-identity img"));
-  await dossier.getByRole("button", { name: "Save changes" }).click();
-  check(
-    "uploaded character poster appears in cast card",
-    await page.locator(".characters-roster__item.is-selected img").isVisible(),
-  );
-  await dossier.getByRole("button", { name: "Edit profile" }).click();
-  await dossier.getByLabel("Age", { exact: true }).fill("99");
-  await dossier.getByRole("button", { name: "Cancel" }).click();
-  check("cancel discards staged character edits", await dossier.getByText("late 30s").isVisible());
-  await downloads.locator("summary").click();
-  const characterBackup = page.waitForEvent("download");
-  await downloads.getByRole("button", { name: /Story backup/ }).click();
-  const characterPath = await (await characterBackup).path();
-  const characterJson = JSON.parse(await Bun.file(characterPath!).text());
-  check(
-    "backup includes the saved character poster",
-    characterJson.nodes.some(
-      (node: { title: string; posterImage?: string }) =>
-        node.title === "Dr Ada" && node.posterImage?.startsWith("data:image/webp"),
-    ),
-  );
-  const savedCharacter = characterJson.nodes.find(
-    (node: { title: string }) => node.title === "Dr Ada",
-  );
-  check(
-    "character backup includes dossier notes",
-    savedCharacter.age === "late 30s" &&
-      savedCharacter.relationships === "Trusts Ben but keeps a secret" &&
-      savedCharacter.appearance.includes("linen"),
-  );
-  await roster.getByRole("button", { name: "+ Add", exact: true }).click();
-  await dossier.getByLabel("Name", { exact: true }).fill("Ben");
-  await dossier.getByLabel("Age", { exact: true }).fill("42");
-  await dossier.getByRole("button", { name: "Save changes" }).click();
-  await roster.getByRole("button", { name: /Dr Ada/ }).click();
-  check(
-    "switching characters keeps their own details",
-    (await dossier.getByText("late 30s").isVisible()) &&
-      (await dossier.getByText("Left home after a failed rescue").isVisible()),
-  );
-  await page.keyboard.press("Control+s");
-  await page.getByRole("button", { name: /^Saved on this device,/ }).waitFor();
-  await page.reload();
-  await page.getByRole("tab", { name: "Characters", exact: true }).click();
-  await roster.getByRole("button", { name: /Dr Ada/ }).click();
-  check(
-    "character dossier survives reload",
-    (await dossier.getByText("radiant skeptic with dry wit").isVisible()) &&
-      (await dossier.getByText("late 30s").isVisible()),
-  );
+  await saveChar.click();
+  const posterVis = await page.locator(".characters-roster__item.is-selected img").isVisible();
+  c("uploaded character poster appears in cast card", posterVis);
+  await editChar.click();
+  await fill("Age", "99", dossier);
+  await click("Cancel", dossier, false);
+  c("cancel discards staged character edits", await dVis("late 30s"));
+  const charJson = await backupJson();
+  const ada = charJson.nodes.find((n: { title: string }) => n.title === "Dr Ada");
+  const hasWebp = Boolean(ada?.posterImage?.startsWith("data:image/webp"));
+  c("backup includes the saved character poster", hasWebp);
+  const adaNotes = ada.age === "late 30s" && ada.relationships === "Trusts Ben but keeps a secret";
+  c("character backup includes dossier notes", adaNotes && ada.appearance.includes("linen"));
+  await click("+ Add", roster);
+  await fill("Name", "Ben", dossier);
+  await fill("Age", "42", dossier);
+  await saveChar.click();
+  await click(/Dr Ada/, roster);
+  const ownDetails = (await dVis("late 30s")) && (await dVis("Left home after a failed rescue"));
+  c("switching characters keeps their own details", ownDetails);
+  await saveReloadTab("Characters");
+  await click(/Dr Ada/, roster);
+  const keptChar = (await dVis("radiant skeptic with dry wit")) && (await dVis("late 30s"));
+  c("character dossier survives reload", keptChar);
   await page.keyboard.press("Control+k");
-  const characterSearch = page.getByRole("dialog");
-  await characterSearch.getByRole("combobox").fill("radiant skeptic");
-  await characterSearch.getByRole("option").filter({ hasText: "Dr Ada" }).click();
-  check(
-    "global search finds new character traits and opens the dossier",
-    await dossier.getByRole("heading", { name: "Dr Ada", exact: true }).isVisible(),
-  );
-  await page.setViewportSize({ width: 417, height: 604 });
-  check(
-    "character dossier fits the narrow writing viewport",
-    await page.evaluate(() => {
-      const workspace = document.querySelector(".characters-workspace")!;
-      return (
-        document.documentElement.scrollWidth <= innerWidth &&
-        workspace.getBoundingClientRect().width > 300
-      );
-    }),
-  );
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(base + "/stories");
-
+  const charDlg = page.getByRole("dialog");
+  await charDlg.getByRole("combobox").fill("radiant skeptic");
+  await charDlg.getByRole("option").filter({ hasText: "Dr Ada" }).click();
+  const adaOpen = await hdg("Dr Ada", dossier).isVisible();
+  c("global search finds new character traits and opens the dossier", adaOpen);
+  await view(417, 604);
+  const ws = page.locator(".characters-workspace");
+  const wsWide = await ws.evaluate((el) => el.getBoundingClientRect().width > 300);
+  c("character dossier fits the narrow writing viewport", (await h.fitsWidth(page)) && wsWide);
+  await view(1280, 900);
+  await page.goto(`${base}/stories`);
   await signOut();
-  check(
-    "sign-out hides private content",
-    (await page.getByText("Alice private legacy story", { exact: true }).count()) === 0,
-  );
+  c("sign-out hides private content", await h.countIs(legacy, 0));
   await signIn("bob@example.com");
-  check(
-    "second user cannot see first user's stories",
-    (await page.getByText("Alice private legacy story", { exact: true }).count()) === 0,
-  );
-  check(
-    "browser databases are separate and legacy database preserved",
-    await page.evaluate(async () => {
-      const names = (await indexedDB.databases()).map((database) => database.name);
-      return [
-        "throughline.v1",
-        "throughline.v1.user.fixture-alice",
-        "throughline.v1.user.fixture-bob",
-      ].every((name) => names.includes(name));
-    }),
-  );
-  const otherTab = await context.newPage();
-  await otherTab.goto(base + "/stories");
-  await otherTab.getByRole("heading", { name: "Your stories", exact: true }).waitFor();
+  c("second user cannot see first user's stories", await h.countIs(legacy, 0));
+  const sepDbs = await page.evaluate(async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    const want =
+      "throughline.v1|throughline.v1.user.fixture-alice|throughline.v1.user.fixture-bob".split("|");
+    return want.every((n) => names.includes(n));
+  });
+  c("browser databases are separate and legacy database preserved", sepDbs);
+  const otherTab = await ctx.newPage();
+  await h.go(otherTab, `${base}/stories`, hdg("Your stories", otherTab));
   await signOut();
-  check("primary tab signed out with another tab open", true);
+  c("primary tab signed out with another tab open", true);
   await otherTab.bringToFront();
-  await otherTab.getByLabel("Username or email").waitFor();
-  check(
-    "sign-out in another tab closes private workspace",
-    (await otherTab.getByRole("heading", { name: "Your stories", exact: true }).count()) === 0,
-  );
+  await h.lbl(otherTab, "Username or email", false).waitFor();
+  const closedOther = await h.countIs(hdg("Your stories", otherTab), 0);
+  c("sign-out in another tab closes private workspace", closedOther);
   await otherTab.close();
   await signIn("alice@example.com");
-  await page.getByText("Alice private legacy story", { exact: true }).waitFor();
-  check("returning account retains its own saved stories", true);
-  await page.getByRole("link", { name: "Account", exact: true }).click();
-  await page.getByRole("heading", { name: "Your profile", exact: true }).waitFor();
-  check(
-    "owner profile shows invitation code and remaining seats",
-    (await page.getByLabel("Invitation code", { exact: true }).inputValue()) ===
-      "fixture-invite-code" &&
-      (await page.getByText("2 of 5 accounts in use. 3 spaces available.").isVisible()),
-  );
-  check(
-    "signed-in profile has no account creation form",
-    (await page.getByRole("link", { name: "Create a new account", exact: true }).count()) === 0 &&
-      (await page.getByLabel("Password", { exact: true }).count()) === 0,
-  );
-  await page.goto(base + "/profile/new-account");
+  await legacy.waitFor();
+  c("returning account retains its own saved stories", true);
+  await acctLink.click();
+  await hdg("Your profile").waitFor();
+  const hasCode = await h.valIs(h.lbl(page, "Invitation code"), "fixture-invite-code");
+  const hasSeats = await page.getByText("2 of 5 accounts in use. 3 spaces available.").isVisible();
+  c("owner profile shows invitation code and remaining seats", hasCode && hasSeats);
+  const createLink = page.getByRole("link", { name: "Create a new account", exact: true });
+  const noCreate = (await h.countIs(createLink, 0)) && (await h.countIs(passIn, 0));
+  c("signed-in profile has no account creation form", noCreate);
+  await page.goto(`${base}/profile/new-account`);
   await page.waitForURL("**/profile");
-  check(
-    "old account creation route redirects to profile",
-    new URL(page.url()).pathname === "/profile",
-  );
+  c("old account creation route redirects to profile", new URL(page.url()).pathname === "/profile");
   await signOut();
-  await page.getByRole("button", { name: "Create a new account" }).click();
-  await page.getByLabel("Username", { exact: true }).fill("new-writer");
-  await page.getByLabel("Email", { exact: true }).fill("newwriter@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
-  await page.getByLabel("Invitation code").fill("wrong");
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await page.locator(".auth-error").waitFor();
-  check(
-    "wrong invitation code displays registration error",
-    (await page.locator(".auth-error").innerText()).includes("invitation code"),
-  );
-  check(
-    "failed registration removes only the just-created Firebase account",
-    deletedNewUsers === 1,
-  );
-  loseRegistrationResponse = true;
-  await page.getByLabel("Invitation code").fill("fixture-invite-code");
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await page.getByRole("heading", { name: "Your stories", exact: true }).waitFor();
-  check(
-    "login screen can create and open a new private account",
-    await page.getByRole("link", { name: "Account", exact: true }).isVisible(),
-  );
-  check(
-    "lost registration response does not delete the new Firebase identity",
-    deletedNewUsers === 1,
-  );
-  check(
-    "new account cannot see existing account stories",
-    (await page.getByText("Alice private legacy story", { exact: true }).count()) === 0,
-  );
-  const cloudRecords = new Map<
-    string,
-    { kind: "nodes" | "edges"; id: string; data: any; version: number }
-  >();
-  cloudRecords.set("nodes:cloud-story", {
-    kind: "nodes",
-    id: "cloud-story",
-    data: { id: "cloud-story", type: "project", title: "Cloud imported story" },
-    version: 1,
-  });
-  await context.unroute("**/api/sync");
-  await context.route("**/api/sync", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({ json: { configured: true } });
-      return;
-    }
-    const body = route.request().postDataJSON();
-    const conflicts = body.changes
-      .filter((r: any) => (cloudRecords.get(`${r.kind}:${r.id}`)?.version ?? 0) !== r.baseVersion)
-      .map((r: any) => ({ ...cloudRecords.get(`${r.kind}:${r.id}`), local: r.data }));
+  await click("Create a new account", page, false);
+  await fill("Username", "new-writer");
+  await fill("Email", "newwriter@example.com");
+  await fill("Password", "fixture-password");
+  await fill("Invitation code", "wrong", page, false);
+  await click("Create account");
+  const invErr = await h.hasText(authErr, "invitation code");
+  c("wrong invitation code displays registration error", invErr);
+  c("failed registration removes only the just-created Firebase account", deletedNewUsers === 1);
+  loseReg = true;
+  await fill("Invitation code", "fixture-invite-code", page, false);
+  await click("Create account");
+  await hdg("Your stories").waitFor();
+  c("login screen can create and open a new private account", await acctLink.isVisible());
+  c("lost registration response does not delete the new Firebase identity", deletedNewUsers === 1);
+  c("new account cannot see existing account stories", await h.countIs(legacy, 0));
+  type CloudRec = { kind: "nodes" | "edges"; id: string; data: any; version: number };
+  const cloud = new Map<string, CloudRec>();
+  const setCloud = (title: string, version: number) => {
+    const data = { id: "cloud-story", type: "project", title };
+    cloud.set("nodes:cloud-story", { kind: "nodes", id: "cloud-story", data, version });
+  };
+  const syncSnap = () => {
+    const records = [...cloud.values()];
+    return { ok: true, protocol: 2, records, syncedAt: Date.now() };
+  };
+  setCloud("Cloud imported story", 1);
+  await ctx.unroute("**/api/sync");
+  await ctx.route("**/api/sync", (r) => {
+    if (r.request().method() === "GET") return json(r, { configured: true });
+    const { changes } = r.request().postDataJSON();
+    const isCf = (x: any) => (cloud.get(`${x.kind}:${x.id}`)?.version ?? 0) !== x.baseVersion;
+    const conflicts = changes
+      .filter(isCf)
+      .map((x: any) => ({ ...cloud.get(`${x.kind}:${x.id}`), local: x.data }));
     if (conflicts.length) {
-      await route.fulfill({
-        status: 409,
-        json: { ok: false, protocol: 2, error: "Resolve differences in your profile.", conflicts },
-      });
-      return;
+      const msg = "Resolve differences in your profile.";
+      return json(r, { ok: false, protocol: 2, error: msg, conflicts }, 409);
     }
-    for (const r of body.changes)
-      cloudRecords.set(`${r.kind}:${r.id}`, {
-        kind: r.kind,
-        id: r.id,
-        data: r.data,
-        version: r.baseVersion + 1,
-      });
-    await route.fulfill({
-      json: { ok: true, protocol: 2, records: [...cloudRecords.values()], syncedAt: Date.now() },
-    });
+    for (const { kind, id, data, baseVersion } of changes)
+      cloud.set(`${kind}:${id}`, { kind, id, data, version: baseVersion + 1 });
+    return json(r, syncSnap());
   });
-  await context.route("**/api/boneyard-sync", async (route) => {
-    await route.fulfill({
-      json: { ok: true, boneyardProtocol: 1, revisions: route.request().postDataJSON().revisions },
-    });
+  await ctx.route("**/api/boneyard-sync", (r) => {
+    const revisions = r.request().postDataJSON().revisions;
+    return json(r, { ok: true, boneyardProtocol: 1, revisions });
   });
-  await page.reload();
-  await page.getByText("Cloud imported story", { exact: true }).waitFor();
-  check("cloud download appears in a browser with no previous story copy", true);
-  await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open("throughline.v1.user.fixture-newwriter");
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    await new Promise<void>((resolve) => {
-      const tx = db.transaction("nodes", "readwrite");
-      tx.objectStore("nodes").put({
-        id: "cloud-story",
-        type: "project",
-        title: "Local conflicting edit",
-      });
-      tx.oncomplete = () => resolve();
-    });
-    db.close();
-  });
-  cloudRecords.set("nodes:cloud-story", {
-    kind: "nodes",
-    id: "cloud-story",
-    data: { id: "cloud-story", type: "project", title: "Newer remote edit" },
-    version: 2,
-  });
-  await page.goto(base + "/profile");
-  await page.getByRole("button", { name: "Sync now", exact: true }).click();
-  await page.getByRole("heading", { name: "Choose which version to keep", exact: true }).waitFor();
-  check(
-    "conflict preserves both versions and offers an explicit choice",
-    (await page.getByRole("button", { name: "Download both versions" }).isVisible()) &&
-      cloudRecords.get("nodes:cloud-story")?.data.title === "Newer remote edit",
-  );
-  await page.getByRole("button", { name: "Use cloud versions", exact: true }).click();
-  await page.getByText("Newer remote edit", { exact: true }).waitFor();
-  check("cloud conflict resolution updates the story library", true);
-  await page.goto(base + "/profile");
-  await page.getByRole("heading", { name: "Your profile", exact: true }).waitFor();
-  check(
-    "profile explains that attachment bytes stay on this device",
-    await page
-      .getByText(/Uploaded PDFs and images, unsent drafts and undo history stay on this device/)
-      .isVisible(),
-  );
-  const secondState = await context.storageState({ indexedDB: true });
-  for (const origin of secondState.origins) {
-    const withDatabases = origin as typeof origin & { indexedDB?: Array<{ name: string }> };
-    withDatabases.indexedDB = withDatabases.indexedDB?.filter(
-      (db) => db.name === "firebaseLocalStorageDb",
-    );
+  await reloadTo(text("Cloud imported story"));
+  c("cloud download appears in a browser with no previous story copy", true);
+  const localEdit = { id: "cloud-story", type: "project", title: "Local conflicting edit" };
+  await putIdbNode(page, "throughline.v1.user.fixture-newwriter", localEdit);
+  setCloud("Newer remote edit", 2);
+  await page.goto(`${base}/profile`);
+  await click("Sync now");
+  await hdg("Choose which version to keep").waitFor();
+  const canDlBoth = await h.btn(page, "Download both versions", false).isVisible();
+  const keptRemote = cloud.get("nodes:cloud-story")?.data.title === "Newer remote edit";
+  c("conflict preserves both versions and offers an explicit choice", canDlBoth && keptRemote);
+  await click("Use cloud versions");
+  const remote = text("Newer remote edit");
+  await remote.waitFor();
+  c("cloud conflict resolution updates the story library", true);
+  await h.go(page, `${base}/profile`, hdg("Your profile"));
+  const attachRe = /Uploaded PDFs and images, unsent drafts and undo history stay on this device/;
+  const attachVis = await page.getByText(attachRe).isVisible();
+  c("profile explains that attachment bytes stay on this device", attachVis);
+  const state2 = await ctx.storageState({ indexedDB: true });
+  for (const origin of state2.origins) {
+    const withDb = origin as typeof origin & { indexedDB?: Array<{ name: string }> };
+    withDb.indexedDB = withDb.indexedDB?.filter((db) => db.name === "firebaseLocalStorageDb");
   }
-  const secondDevice = await browser.newContext({ storageState: secondState });
-  await secondDevice.route("**/api/auth/access", (route) =>
-    route.fulfill({ json: { uid: "fixture-newwriter", email: "newwriter@example.com" } }),
-  );
-  await secondDevice.route("**/api/auth/login", (route) =>
-    route.fulfill({ json: { configured: true, registrationEnabled: true, remaining: 2 } }),
-  );
-  await secondDevice.route("**/api/auth/invitations", (route) =>
-    route.fulfill({ json: { owner: false } }),
-  );
-  await secondDevice.route("**/api/sync", (route) =>
-    route.fulfill({
-      json:
-        route.request().method() === "GET"
-          ? { configured: true }
-          : { ok: true, protocol: 2, records: [...cloudRecords.values()], syncedAt: Date.now() },
-    }),
-  );
-  await secondDevice.route("**/api/boneyard-sync", (route) =>
-    route.fulfill({ json: { ok: true, boneyardProtocol: 1, revisions: [] } }),
-  );
-  await secondDevice.route("https://identitytoolkit.googleapis.com/**", (route) =>
-    route.fulfill({
-      json: {
-        users: [
-          {
-            localId: "fixture-newwriter",
-            email: "newwriter@example.com",
-            emailVerified: true,
-            providerUserInfo: [{ providerId: "password", email: "newwriter@example.com" }],
-          },
-        ],
-      },
-    }),
-  );
-  const secondPage = await secondDevice.newPage();
-  await secondPage.goto(base + "/stories");
-  await secondPage.getByText("Newer remote edit", { exact: true }).waitFor();
-  check("independent browser session downloads writing without a local workspace copy", true);
-  await page.goto(base + "/stories");
-  await page.getByRole("button", { name: "Delete project Newer remote edit", exact: true }).click();
-  const deleteDialog = page.getByRole("dialog");
-  await deleteDialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  check(
-    "cancel project deletion keeps the project",
-    await page.getByText("Newer remote edit", { exact: true }).isVisible(),
-  );
-  await page.getByRole("button", { name: "Delete project Newer remote edit", exact: true }).click();
-  const deletionSync = page.waitForResponse(
-    (response) => response.url().endsWith("/api/sync") && response.request().method() === "POST",
-  );
-  await deleteDialog.getByRole("button", { name: "Delete project", exact: true }).click();
-  await deleteDialog.waitFor({ state: "detached" });
-  await deletionSync;
-  check(
-    "project deletion sends a cloud tombstone",
-    cloudRecords.get("nodes:cloud-story")?.data === null,
-  );
-  await page.reload();
-  await page.getByRole("heading", { name: "Your stories", exact: true }).waitFor();
-  check(
-    "deleted project stays absent after reload",
-    (await page.getByText("Newer remote edit", { exact: true }).count()) === 0,
-  );
-  await secondPage.reload();
-  await secondPage.getByRole("heading", { name: "Your stories", exact: true }).waitFor();
-  await secondPage.waitForFunction(async () => {
-    const req = indexedDB.open("throughline.v1.user.fixture-newwriter");
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      req.onsuccess = () => resolve(req.result);
-    });
-    const absent = await new Promise<boolean>((resolve) => {
-      const get = db.transaction("nodes").objectStore("nodes").get("cloud-story");
-      get.onsuccess = () => resolve(!get.result);
-    });
-    db.close();
-    return absent;
+  const dev2 = await browser.newContext({ storageState: state2 });
+  const newUser = userRec("newwriter@example.com", "fixture-newwriter");
+  await onJson(dev2, {
+    "**/api/auth/access": { uid: "fixture-newwriter", email: "newwriter@example.com" },
+    "**/api/auth/login": { configured: true, registrationEnabled: true, remaining: 2 },
+    "**/api/auth/invitations": { owner: false },
+    "**/api/boneyard-sync": { ok: true, boneyardProtocol: 1, revisions: [] },
+    "https://identitytoolkit.googleapis.com/**": { users: [newUser] },
   });
-  check(
-    "cloud deletion removes the story in the second browser session",
-    (await secondPage.getByText("Newer remote edit", { exact: true }).count()) === 0,
-  );
-  await secondDevice.close();
-  await context.close();
+  await dev2.route("**/api/sync", (r) => {
+    const body = r.request().method() === "GET" ? { configured: true } : syncSnap();
+    return json(r, body);
+  });
+  const page2 = await dev2.newPage();
+  await h.go(page2, `${base}/stories`, text("Newer remote edit", page2));
+  c("independent browser session downloads writing without a local workspace copy", true);
+  await page.goto(`${base}/stories`);
+  const delBtn = h.btn(page, "Delete project Newer remote edit");
+  const delDlg = page.getByRole("dialog");
+  await delBtn.click();
+  await click("Cancel", delDlg);
+  c("cancel project deletion keeps the project", await remote.isVisible());
+  await delBtn.click();
+  const isSyncPost = (res: { url: () => string; request: () => { method: () => string } }) =>
+    res.url().endsWith("/api/sync") && res.request().method() === "POST";
+  const delSync = page.waitForResponse(isSyncPost);
+  await click("Delete project", delDlg);
+  await delDlg.waitFor({ state: "detached" });
+  await delSync;
+  c("project deletion sends a cloud tombstone", cloud.get("nodes:cloud-story")?.data === null);
+  await reloadTo(hdg("Your stories"));
+  c("deleted project stays absent after reload", await h.countIs(remote, 0));
+  await reloadTo(hdg("Your stories", page2), page2);
+  await page2.waitForFunction(async () => {
+    const done = <T>(req: IDBRequest<T>) =>
+      new Promise<T>((res) => {
+        req.onsuccess = () => res(req.result);
+      });
+    const db = await done(indexedDB.open("throughline.v1.user.fixture-newwriter"));
+    const rec = await done(db.transaction("nodes").objectStore("nodes").get("cloud-story"));
+    db.close();
+    return !rec;
+  });
+  const removed2 = await h.countIs(text("Newer remote edit", page2), 0);
+  c("cloud deletion removes the story in the second browser session", removed2);
+  await dev2.close();
+  await ctx.close();
   console.log(
-    `${passed}/${passed} login browser assertions passed (Firebase responses mocked; browser storage real).`,
+    `${stats.passed}/${stats.passed} login browser assertions passed (Firebase responses mocked; browser storage real).`,
   );
-} finally {
-  await browser.close();
-}
+});
