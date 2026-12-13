@@ -12,7 +12,6 @@ import "../theme/tokens.css";
 import "../styles.css";
 import "../views/library/library.css";
 import "../shell/shell.css";
-import "../shell/mobile.css";
 import "../views/palette.css";
 import "../views/boneyard/boneyard.css";
 import "../views/research/research.css";
