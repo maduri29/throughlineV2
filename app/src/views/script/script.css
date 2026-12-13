@@ -398,9 +398,16 @@
   }
   .tln-script__draft-count {
     margin-inline-end: 6px;
+    gap: 7px;
+    white-space: nowrap;
     & strong {
       font-variant-numeric: tabular-nums;
       font-size: 14px;
+    }
+    & progress {
+      width: 54px;
+      height: 5px;
+      accent-color: var(--accent);
     }
   }
   .tln-script__metrics {
@@ -476,6 +483,20 @@
     min-height: var(--m-32, auto);
     padding: var(--m-pill-p, 3px 8px);
     border-radius: 12px;
+  }
+  @container story-lens (min-width: 841px) {
+    .tln-script__ep-pills {
+      flex-wrap: wrap;
+      align-content: flex-start;
+      max-height: 58px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+    .tln-script__ep-pill {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
   }
   .tln-script__rail-empty {
     padding: 24px 10px;
@@ -865,12 +886,21 @@
       gap: 4px;
       padding-inline: 7px;
     }
+    .tln-script__header-actions {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
     :is(.tln-slug-banner__slug, .tln-script__header-actions > button) {
       font-size: 11px;
     }
     .tln-script__mobile-nav {
       display: flex;
       padding: 6px 10px;
+    }
+    .tln-script__mobile-tab {
+      min-width: 0;
+      padding-inline: 6px;
+      font-size: 12px;
     }
     .tln-script__mobile-rail-bar {
       display: flex;
@@ -897,6 +927,14 @@
     }
     .tln-script--mobile-edit .tln-script__edit {
       flex: 1 1 100% !important;
+    }
+    .tln-script--mobile-edit .tln-script__ta,
+    .tln-script--mobile-edit .tln-script__ta .cm-editor {
+      min-height: 0;
+    }
+    .tln-script--mobile-edit .tln-script__ta .cm-content {
+      padding: 16px 14px;
+      font-size: max(16px, var(--font-script-size, 15px));
     }
     .tln-script--mobile-preview .tln-script__preview {
       display: block;

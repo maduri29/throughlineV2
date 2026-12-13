@@ -29,7 +29,6 @@ export default function CharactersView({ onOpenNode }: { onOpenNode: (id: string
       <header className="cast-hero lens-masthead">
         <div>
           <h2>Characters</h2>
-          <p>Build the cast. See where each character enters the story.</p>
         </div>
         <div className="lens-masthead__counts">
           <div>

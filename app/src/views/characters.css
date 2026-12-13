@@ -3,6 +3,8 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   color: var(--ink);
   &,
@@ -226,6 +228,7 @@
   overflow: auto;
   padding: 0 14px 14px;
   align-content: start;
+  grid-auto-rows: max-content;
 }
 .characters-roster__item {
   grid-template-columns: 43px minmax(0, 1fr) auto;
@@ -248,6 +251,7 @@
 }
 .characters-roster__copy {
   display: grid;
+  min-height: max-content;
   gap: 3px;
   strong {
     font: 740 14px/1.15 var(--font-display);
@@ -257,7 +261,15 @@
 .characters-roster__intro {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.characters-roster__copy :is(strong, small) {
   white-space: nowrap;
+}
+.characters-roster__intro {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 .characters-roster__meta {
   color: var(--ink-2);
@@ -302,6 +314,7 @@
   overflow-y: auto;
 }
 .character-dossier__inner {
+  width: 100%;
   max-width: 850px;
   margin: 0 auto;
   padding: 0 var(--cast-pad) 32px;
@@ -556,6 +569,8 @@
   .character-dossier {
     display: none;
     flex: 1;
+    min-width: 0;
+    width: 100%;
   }
   .cast-hero p,
   .character-dossier__fold summary small,
@@ -582,7 +597,8 @@
     margin-left: auto;
   }
   .characters-roster__item {
-    min-height: 65px;
+    min-height: 88px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
   }
   .character-dossier__field :is(input, textarea),
   .characters-roster__search input,
@@ -592,7 +608,50 @@
   .character-dossier__context-row {
     grid-template-columns: minmax(0, 1fr);
   }
+  .character-dossier__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .character-dossier__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .character-dossier__actions button {
+    min-height: 40px;
+  }
   :is(.character-dossier__first-last, .cast-link-form, .cast-link-feedback) {
     margin-left: 0;
+  }
+}
+
+@container story-lens (max-width: 430px) {
+  .character-dossier__inner {
+    padding-inline: 12px;
+  }
+  .character-identity {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 9px;
+    padding: 10px;
+  }
+  .character-identity p {
+    font-size: 14px;
+  }
+  .cast-identity__facts {
+    gap: 4px;
+  }
+  .character-identity__scenes {
+    font-size: 10px;
+  }
+  .character-dossier__header {
+    gap: 8px;
+  }
+  .character-dossier__actions button,
+  .character-dossier__cancel,
+  .character-dossier__edit,
+  .cast-dossier-nav button {
+    min-height: 44px;
+  }
+  .character-dossier__section-heading h3,
+  .character-dossier__fold summary strong {
+    overflow-wrap: anywhere;
   }
 }

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import Link from "next/link";
-import { Moon, Search, Sun, UserRound } from "lucide-react";
+import { Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserRound } from "lucide-react";
 import Logo from "../views/Logo";
 import { SECTIONS } from "./navigation";
 
@@ -18,9 +19,18 @@ export function AppHeader({
   toggleTheme: () => void;
   onOpenPalette: () => void;
 }) {
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem("throughline:compact-nav") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleLabel = compact ? "Expand navigation" : "Collapse navigation";
+
   return (
     <>
-      <header className="tln-header">
+      <header className="tln-header" data-compact={compact}>
         <Link
           href="/stories"
           className="tln-brand"
@@ -29,7 +39,26 @@ export function AppHeader({
         >
           <Logo />
         </Link>
-        <nav className="tln-nav" aria-label="Sections">
+        <button
+          type="button"
+          className="tln-nav-toggle"
+          title={toggleLabel}
+          aria-label={toggleLabel}
+          aria-expanded={!compact}
+          aria-controls="studio-sections"
+          onClick={() => {
+            setCompact(!compact);
+            try {
+              localStorage.setItem("throughline:compact-nav", String(!compact));
+            } catch {
+              // The in-memory preference still works without storage.
+            }
+          }}
+        >
+          {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          <span>{compact ? "Expand" : "Collapse"}</span>
+        </button>
+        <nav id="studio-sections" className="tln-nav" aria-label="Sections">
           {SECTIONS.map((sec) => {
             const current =
               section === sec.id
@@ -41,6 +70,8 @@ export function AppHeader({
               <Link
                 key={sec.id}
                 href={sec.href}
+                aria-label={sec.label}
+                title={compact ? sec.label : undefined}
                 aria-current={current}
                 className={`tln-nav__tab${current ? " tln-nav__tab--on" : ""}`}
               >

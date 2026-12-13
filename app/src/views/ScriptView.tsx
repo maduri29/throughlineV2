@@ -278,7 +278,11 @@ export default function ScriptView() {
         <div className="tln-script__header-actions">
           {!focusMode && !reading && (
             <span className="tln-script__draft-count">
-              <strong>{`${drafted}/${seq.length}`}</strong> drafted
+              <progress aria-label="Scenes drafted" value={drafted} max={seq.length || 1} />
+              <strong>
+                {drafted}/{seq.length}
+              </strong>{" "}
+              drafted
             </span>
           )}
           {reading ? (

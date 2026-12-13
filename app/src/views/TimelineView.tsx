@@ -164,7 +164,6 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
       <header className="sequence-board__header lens-masthead">
         <div className="sb-hero-copy">
           <h2>Timeline</h2>
-          <p>Plan the cut. Check when it happens.</p>
         </div>
         <div className="sb-hero-right">
           <div className="lens-masthead__counts">

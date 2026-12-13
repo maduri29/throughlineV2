@@ -24,7 +24,7 @@ export default function MapToolbar(p: Props) {
   const hasSelection = Boolean(ws.selectedNode?.title);
 
   return (
-    <div className="map-toolbar">
+    <div className="map-toolbar" role="group" aria-label="Map toolbar">
       <div className="map-toolbar__row">
         <div className="map-toggle" role="group" aria-label="Map view">
           <button aria-pressed={mode === "canvas"} onClick={() => onMode("canvas")}>

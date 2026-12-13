@@ -97,7 +97,6 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
       <header className="map-hero lens-masthead">
         <div>
           <h2>Map</h2>
-          <p>See what connects. Find what’s missing.</p>
         </div>
         <div className="lens-masthead__counts">
           <div>
