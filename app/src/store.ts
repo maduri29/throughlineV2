@@ -1,11 +1,27 @@
-import { isLocalStudio } from "./data/account";
-// Story Lane state: normalized in-memory maps over IndexedDB (ADR-0001) with a
-// full persisted undo/redo op-log (ADR-0003) and hybrid autosave (ADR-0004).
-// Persistence and graph mutation engine are encapsulated in headless GraphEngine.
 import { create } from "zustand";
+import { isLocalStudio } from "./data/account";
 import { requestDurableStorage, type Durability } from "./data/durability";
-import { executeSync } from "./data/sync";
 import { GraphEngine, type GraphEngineState } from "./data/graphEngine";
+import { executeSync } from "./data/sync";
+
+const FORWARDED = [
+  "addNode",
+  "patchNode",
+  "connect",
+  "editConnection",
+  "deleteEdge",
+  "setOrder",
+  "moveScene",
+  "createProject",
+  "addReference",
+  "patchReference",
+  "deleteReference",
+  "exportProject",
+  "importProject",
+  "undo",
+  "redo",
+  "forceSave",
+] as const;
 
 type State = GraphEngineState & {
   selection: string[];
@@ -14,34 +30,9 @@ type State = GraphEngineState & {
   syncMessage: string | null;
 };
 
-type Actions = Pick<
+type Actions = Omit<
   GraphEngine,
-  | "boot"
-  | "addNode"
-  | "addNodeOfType"
-  | "patchNode"
-  | "deleteNodes"
-  | "connect"
-  | "editConnection"
-  | "deleteEdge"
-  | "setOrder"
-  | "moveScene"
-  | "addScene"
-  | "importFountain"
-  | "switchProject"
-  | "deleteProject"
-  | "renameProject"
-  | "duplicateProject"
-  | "createProject"
-  | "addReference"
-  | "patchReference"
-  | "deleteReference"
-  | "openSample"
-  | "exportProject"
-  | "importProject"
-  | "undo"
-  | "redo"
-  | "forceSave"
+  "getState" | "isMutatingShelf" | "subscribe" | "flush" | "commit" | "reloadScoped"
 > & {
   select: (ids: string[]) => void;
   deleteSelection: () => void;
@@ -49,130 +40,66 @@ type Actions = Pick<
 };
 
 const graphEngine = new GraphEngine();
+const forwarded = Object.fromEntries(
+  FORWARDED.map((k) => [k, (graphEngine[k] as (...args: never[]) => unknown).bind(graphEngine)]),
+) as Pick<GraphEngine, (typeof FORWARDED)[number]>;
 
 export const useGraphStore = create<State & Actions>()((set, get) => {
   graphEngine.subscribe(set);
+  const selectCreated = (id: string) => {
+    if (id) set({ selection: [id] });
+    return id;
+  };
+  const clearAfter = <T>(res: T): T => {
+    set({ selection: [] });
+    return res;
+  };
+  const ifNotSyncing = <T>(fn: () => Promise<T>): Promise<T> =>
+    get().syncStatus === "syncing"
+      ? Promise.reject(new Error("Cloud sync is in progress. Try again in a moment."))
+      : fn();
+
   return {
     ...graphEngine.getState(),
+    ...forwarded,
     durability: null,
     selection: [],
     syncStatus: "idle",
     syncMessage: null,
 
     boot: async () => {
-      void requestDurableStorage().then((d) => set({ durability: d }));
-      await graphEngine.boot();
-      set({ selection: [] });
+      void requestDurableStorage().then((durability) => set({ durability }));
+      clearAfter(await graphEngine.boot());
     },
-
-    select: (ids) => set({ selection: ids }),
-
-    addNode: (partial) => graphEngine.addNode(partial),
-
-    addNodeOfType: (type, title) => {
-      const id = graphEngine.addNodeOfType(type, title);
-      if (id) set({ selection: [id] });
-      return id;
-    },
-
-    patchNode: (id, patch) => graphEngine.patchNode(id, patch),
-
-    deleteSelection: () => {
-      graphEngine.deleteNodes(get().selection);
-      set({ selection: [] });
-    },
-
+    select: (selection) => set({ selection }),
+    addNodeOfType: (type, title) => selectCreated(graphEngine.addNodeOfType(type, title)),
+    addScene: (parentId, opts) => selectCreated(graphEngine.addScene(parentId, opts)),
+    deleteSelection: () => clearAfter(graphEngine.deleteNodes(get().selection)),
     deleteNodes: (ids) => {
       graphEngine.deleteNodes(ids);
-      const remaining = get().selection.filter((id) => !ids.includes(id));
-      set({ selection: remaining });
+      set({ selection: get().selection.filter((id) => !ids.includes(id)) });
     },
-
-    connect: (from, to, type, label) => graphEngine.connect(from, to, type, label),
-
-    editConnection: (id, type, label) => graphEngine.editConnection(id, type, label),
-
-    deleteEdge: (id) => graphEngine.deleteEdge(id),
-
-    setOrder: (containerId, order) => graphEngine.setOrder(containerId, order),
-
-    moveScene: (sceneId, containerId, beforeId) =>
-      graphEngine.moveScene(sceneId, containerId, beforeId),
-
-    addScene: (parentId, opts) => {
-      const id = graphEngine.addScene(parentId, opts);
-      if (id) set({ selection: [id] });
-      return id;
-    },
-
-    importFountain: (text) => {
-      const count = graphEngine.importFountain(text);
-      set({ selection: [] });
-      return count;
-    },
-
-    switchProject: async (id) => {
-      await graphEngine.switchProject(id);
-      set({ selection: [] });
-    },
-
+    importFountain: (text) => clearAfter(graphEngine.importFountain(text)),
+    switchProject: async (id) => clearAfter(await graphEngine.switchProject(id)),
+    openSample: async () => clearAfter(await graphEngine.openSample()),
     deleteProject: async (id) => {
       if (graphEngine.isMutatingShelf() || get().syncStatus === "syncing") {
         throw new Error("Cloud sync is in progress. Try deleting again in a moment.");
       }
-      await graphEngine.deleteProject(id);
-      set({ selection: [] });
+      clearAfter(await graphEngine.deleteProject(id));
       void get().syncNow();
     },
-
-    renameProject: async (id, title) => {
-      if (get().syncStatus === "syncing")
-        throw new Error("Cloud sync is in progress. Try again in a moment.");
-      await graphEngine.renameProject(id, title);
-    },
-
-    duplicateProject: async (id, title) => {
-      if (get().syncStatus === "syncing")
-        throw new Error("Cloud sync is in progress. Try again in a moment.");
-      return graphEngine.duplicateProject(id, title);
-    },
-
-    createProject: (title) => graphEngine.createProject(title),
-
-    addReference: (title, projectId, extra) => graphEngine.addReference(title, projectId, extra),
-
-    patchReference: (id, patch) => graphEngine.patchReference(id, patch),
-
-    deleteReference: (id) => graphEngine.deleteReference(id),
-
-    openSample: async () => {
-      const id = await graphEngine.openSample();
-      set({ selection: [] });
-      return id;
-    },
-
-    exportProject: () => graphEngine.exportProject(),
-
-    importProject: (text) => graphEngine.importProject(text),
-
-    undo: () => graphEngine.undo(),
-
-    redo: () => graphEngine.redo(),
-
-    forceSave: () => graphEngine.forceSave(),
-
+    renameProject: (id, title) => ifNotSyncing(() => graphEngine.renameProject(id, title)),
+    duplicateProject: (id, title) => ifNotSyncing(() => graphEngine.duplicateProject(id, title)),
     syncNow: async () => {
-      if (isLocalStudio()) return;
-      if (graphEngine.isMutatingShelf() || get().syncStatus === "syncing") return;
+      if (isLocalStudio() || graphEngine.isMutatingShelf() || get().syncStatus === "syncing")
+        return;
       set({ syncStatus: "syncing", syncMessage: null });
       const res = await executeSync(() => graphEngine.forceSave());
       if (res.deleted || res.pulledNodes.length > 0 || res.pulledEdges.length > 0) {
         await graphEngine.reloadScoped();
       }
-      set({
-        syncStatus: res.ok ? "synced" : "error",
-        syncMessage: res.message,
-      });
+      set({ syncStatus: res.ok ? "synced" : "error", syncMessage: res.message });
     },
   };
 });

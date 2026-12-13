@@ -1,6 +1,6 @@
-import { createClient, type Client } from "@libsql/client";
+import { createClient, type Client, type InValue, type Transaction } from "@libsql/client";
 import { getTursoClient, isTursoConfigured } from "./turso";
-import { parseAccounts, type Account } from "./account-policy";
+import { ACCOUNT_LIMIT, parseAccounts, type Account } from "./account-policy";
 
 export class AccountRegistrationError extends Error {
   constructor(
@@ -11,6 +11,24 @@ export class AccountRegistrationError extends Error {
   }
 }
 
+const T = "throughline_accounts";
+const q = (ex: Client | Transaction, sql: string, args?: InValue[]) =>
+  ex.execute(args ? { sql, args } : sql);
+
+export async function withWriteTx<T>(client: Client, fn: (tx: Transaction) => Promise<T>) {
+  const tx = await client.transaction("write");
+  try {
+    const result = await fn(tx);
+    await (result instanceof Response && !result.ok ? tx.rollback() : tx.commit());
+    return result;
+  } catch (error) {
+    await tx.rollback();
+    throw error;
+  } finally {
+    tx.close();
+  }
+}
+
 /** A write transaction serializes seat allocation, including concurrent sign-ups. */
 export class AccountRegistry {
   constructor(
@@ -18,43 +36,40 @@ export class AccountRegistry {
     private seeds: Account[] = [],
   ) {}
 
+  private async insert(tx: Transaction, account: Account, fullMessage: string) {
+    const count = Number((await q(tx, `SELECT COUNT(*) AS count FROM ${T}`)).rows[0]?.count);
+    if (count >= ACCOUNT_LIMIT) throw new AccountRegistrationError(fullMessage, 409);
+    await q(tx, `INSERT INTO ${T} (uid, email, username, created_at) VALUES (?, ?, ?, ?)`, [
+      account.uid,
+      account.email.toLowerCase(),
+      account.username ?? null,
+      Date.now(),
+    ]);
+  }
+
   async initialize(): Promise<void> {
-    await this.client.execute(`CREATE TABLE IF NOT EXISTS throughline_accounts (
-      uid TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      username TEXT UNIQUE COLLATE NOCASE, created_at INTEGER NOT NULL
-    )`);
-    const tx = await this.client.transaction("write");
-    try {
+    await q(
+      this.client,
+      `CREATE TABLE IF NOT EXISTS ${T} (uid TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, username TEXT UNIQUE COLLATE NOCASE, created_at INTEGER NOT NULL)`,
+    );
+    await withWriteTx(this.client, async (tx) => {
       for (const account of this.seeds) {
-        const exists = await tx.execute({
-          sql: "SELECT uid FROM throughline_accounts WHERE uid = ?",
-          args: [account.uid],
-        });
-        if (exists.rows.length) continue;
-        const count = await tx.execute("SELECT COUNT(*) AS count FROM throughline_accounts");
-        if (Number(count.rows[0]?.count) >= 5)
-          throw new AccountRegistrationError("This workspace already has five accounts.", 409);
-        await tx.execute({
-          sql: "INSERT INTO throughline_accounts (uid, email, username, created_at) VALUES (?, ?, ?, ?)",
-          args: [account.uid, account.email, account.username ?? null, Date.now()],
-        });
+        const { rows } = await q(tx, `SELECT uid FROM ${T} WHERE uid = ?`, [account.uid]);
+        if (!rows.length)
+          await this.insert(tx, account, "This workspace already has five accounts.");
       }
-      await tx.commit();
-    } catch (error) {
-      await tx.rollback();
-      throw error;
-    } finally {
-      tx.close();
-    }
+    });
   }
 
   async find(login: string): Promise<Account | undefined> {
     await this.initialize();
-    const result = await this.client.execute({
-      sql: "SELECT uid, email, username FROM throughline_accounts WHERE email = ? OR username = ?",
-      args: [login.trim().toLowerCase(), login.trim().toLowerCase()],
-    });
-    const row = result.rows[0];
+    const key = login.trim().toLowerCase();
+    const { rows } = await q(
+      this.client,
+      `SELECT uid, email, username FROM ${T} WHERE email = ? OR username = ?`,
+      [key, key],
+    );
+    const row = rows[0];
     return row
       ? {
           uid: String(row.uid),
@@ -66,67 +81,51 @@ export class AccountRegistry {
 
   async member(uid: string, email: string): Promise<boolean> {
     await this.initialize();
-    const result = await this.client.execute({
-      sql: "SELECT uid FROM throughline_accounts WHERE uid = ? AND email = ?",
-      args: [uid, email.toLowerCase()],
-    });
-    return result.rows.length === 1;
+    const { rows } = await q(this.client, `SELECT uid FROM ${T} WHERE uid = ? AND email = ?`, [
+      uid,
+      email.toLowerCase(),
+    ]);
+    return rows.length === 1;
   }
 
   async count(): Promise<number> {
     await this.initialize();
-    return Number(
-      (await this.client.execute("SELECT COUNT(*) AS count FROM throughline_accounts")).rows[0]
-        ?.count ?? 0,
-    );
+    const { rows } = await q(this.client, `SELECT COUNT(*) AS count FROM ${T}`);
+    return Number(rows[0]?.count ?? 0);
   }
 
   async register(account: Account): Promise<void> {
     await this.initialize();
-    const tx = await this.client.transaction("write");
-    try {
-      const existing = await tx.execute({
-        sql: "SELECT uid FROM throughline_accounts WHERE uid = ? OR email = ? OR username = ?",
-        args: [account.uid, account.email, account.username ?? null],
-      });
-      if (existing.rows.length)
+    await withWriteTx(this.client, async (tx) => {
+      const { rows } = await q(
+        tx,
+        `SELECT uid FROM ${T} WHERE uid = ? OR email = ? OR username = ?`,
+        [account.uid, account.email, account.username ?? null],
+      );
+      if (rows.length)
         throw new AccountRegistrationError(
           "An account with this email or username already exists. Sign in instead.",
           409,
         );
-      const count = await tx.execute("SELECT COUNT(*) AS count FROM throughline_accounts");
-      if (Number(count.rows[0]?.count) >= 5)
-        throw new AccountRegistrationError(
-          "All five account spaces are filled. Contact the workspace owner.",
-          409,
-        );
-      await tx.execute({
-        sql: "INSERT INTO throughline_accounts (uid, email, username, created_at) VALUES (?, ?, ?, ?)",
-        args: [account.uid, account.email.toLowerCase(), account.username ?? null, Date.now()],
-      });
-      await tx.commit();
-    } catch (error) {
-      await tx.rollback();
-      throw error;
-    } finally {
-      tx.close();
-    }
+      await this.insert(
+        tx,
+        account,
+        "All five account spaces are filled. Contact the workspace owner.",
+      );
+    });
   }
 }
 
 let localClient: Client | undefined;
-
-export function registryConfigured(): boolean {
-  return isTursoConfigured() || process.env.NODE_ENV !== "production";
-}
+export const registryConfigured = () =>
+  isTursoConfigured() || process.env.NODE_ENV !== "production";
 
 export function getAccountRegistry(): AccountRegistry | null {
-  let client = getTursoClient();
-  if (!client && process.env.NODE_ENV !== "production") {
-    // Development only. Hosted production requires a durable Turso database.
-    localClient ??= createClient({ url: "file:.throughline-accounts.db" });
-    client = localClient;
-  }
+  const client =
+    getTursoClient() ??
+    (process.env.NODE_ENV !== "production"
+      ? (localClient ??= createClient({ url: "file:.throughline-accounts.db" }))
+      : null);
   return client
     ? new AccountRegistry(client, parseAccounts(process.env.THROUGHLINE_ACCOUNTS))
     : null;

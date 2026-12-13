@@ -1,21 +1,20 @@
 import { getApps, initializeApp } from "firebase/app";
-import { getAuth, browserLocalPersistence, setPersistence } from "firebase/auth";
+import { browserLocalPersistence, getAuth, setPersistence, signOut } from "firebase/auth";
 import { getWorkspaceAccount } from "../data/account";
 
-export function firebaseAuth() {
-  const app =
+export const firebaseAuth = () =>
+  getAuth(
     getApps().find((entry) => entry.name === "throughline") ??
-    initializeApp(
-      {
-        apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-        authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-        appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-      },
-      "throughline",
-    );
-  return getAuth(app);
-}
+      initializeApp(
+        {
+          apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+          authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+          projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+          appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+        },
+        "throughline",
+      ),
+  );
 
 export async function prepareAuth() {
   const auth = firebaseAuth();
@@ -31,10 +30,7 @@ export async function authenticatedFetch(url: string, init?: RequestInit): Promi
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${await user.getIdToken()}`);
   const response = await fetch(url, { ...init, headers, cache: "no-store" });
-  if (response.status === 401 || response.status === 403) {
-    // Hide private content before returning to login, including other open tabs.
-    const { signOut } = await import("firebase/auth");
-    await signOut(auth);
-  }
+  // Hide private content before returning to login, including other open tabs.
+  if (response.status === 401 || response.status === 403) await signOut(auth);
   return response;
 }

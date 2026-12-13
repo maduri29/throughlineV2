@@ -1,9 +1,4 @@
-// CodeMirror 6 extension: live decorations for the Fountain scene-body editor
-// (FountainEditor.tsx). Classification comes from data/fountain.ts's
-// classifySceneLines / findNoteRanges -- the same line rules parseFountain
-// already uses for the preview pane and the .fountain export -- so what a
-// writer sees highlighted while typing never disagrees with what
-// renderPreview/assembleExport will do with that same text.
+// CodeMirror 6 live decorations driven by data/fountain.ts line rules.
 import {
   Decoration,
   EditorView,
@@ -27,38 +22,22 @@ const LINE_CLASS: Partial<Record<LineKind, string>> = {
   boneyard: "tln-cm-boneyard",
 };
 
+const NOTE_MARK = Decoration.mark({ class: "tln-cm-note" });
+
 function buildDecorations(view: EditorView): DecorationSet {
   const text = view.state.doc.toString();
-  const ranges: Array<{ from: number; to: number; value: Decoration }> = [];
-
-  for (const line of classifySceneLines(text)) {
-    const cls = LINE_CLASS[line.kind];
-    if (cls)
-      ranges.push({ from: line.from, to: line.from, value: Decoration.line({ class: cls }) });
-  }
-  for (const note of findNoteRanges(text)) {
-    if (note.to > note.from) {
-      ranges.push({
-        from: note.from,
-        to: note.to,
-        value: Decoration.mark({ class: "tln-cm-note" }),
-      });
-    }
-  }
-
-  // `sort: true` lets CodeMirror order line- and mark-decorations that share a
-  // start position correctly, rather than hand-rolling that ordering here.
-  return Decoration.set(
-    ranges.map((r) => r.value.range(r.from, r.to)),
-    true,
-  );
+  const ranges = [
+    ...classifySceneLines(text).flatMap((line) => {
+      const cls = LINE_CLASS[line.kind];
+      return cls ? [Decoration.line({ class: cls }).range(line.from)] : [];
+    }),
+    ...findNoteRanges(text).flatMap((note) =>
+      note.to > note.from ? [NOTE_MARK.range(note.from, note.to)] : [],
+    ),
+  ];
+  return Decoration.set(ranges, true);
 }
 
-/** Whole-document reclassification on every change. Scene bodies are one
- *  scene's worth of text, not a whole script, so this stays cheap -- and it
- *  sidesteps viewport-clipping bugs that an incremental/streaming classifier
- *  would risk around the blank-line-neighbour rules (e.g. the cue heuristic
- *  needs to see the line above and below, which a partial re-scan could miss). */
 export const fountainSceneHighlighting = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;

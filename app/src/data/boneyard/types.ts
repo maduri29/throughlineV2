@@ -1,4 +1,3 @@
-type IdeaDisposition = "active" | "aside" | "trash";
 export type Idea = {
   id: string;
   title: string;
@@ -6,12 +5,13 @@ export type Idea = {
   original: string;
   tags: string[];
   pinned: boolean;
-  disposition: IdeaDisposition;
+  disposition: "active" | "aside" | "trash";
   createdAt: number | null;
   updatedAt: number;
   snoozedUntil?: number;
   lastShownAt?: number;
 };
+
 export type Thought = {
   id: string;
   ideaId: string;
@@ -20,15 +20,10 @@ export type Thought = {
   updatedAt: number;
   deleted: boolean;
 };
+
 export type Collection = { id: string; title: string; description: string; deleted: boolean };
 export type Membership = { id: string; ideaId: string; collectionId: string; deleted: boolean };
-type IdeaConnection = {
-  id: string;
-  from: string;
-  to: string;
-  note: string;
-  deleted: boolean;
-};
+type IdeaConnection = { id: string; from: string; to: string; note: string; deleted: boolean };
 type Evolution = {
   id: string;
   sourceIds: string[];
@@ -38,6 +33,7 @@ type Evolution = {
   createdAt: number;
   referenceId?: string;
 };
+
 export type EntityMap = {
   idea: Idea;
   thought: Thought;
@@ -47,6 +43,7 @@ export type EntityMap = {
   evolution: Evolution;
 };
 export type Kind = keyof EntityMap;
+
 export type Revision = {
   [K in Kind]: {
     id: string;
@@ -57,7 +54,7 @@ export type Revision = {
     value: EntityMap[K];
   };
 }[Kind];
-type Conflict = { entityId: string; kind: Kind; versions: Revision[] };
+
 export type BoneyardSnapshot = {
   ideas: Idea[];
   thoughts: Thought[];
@@ -65,9 +62,10 @@ export type BoneyardSnapshot = {
   memberships: Membership[];
   connections: IdeaConnection[];
   evolutions: Evolution[];
-  conflicts: Conflict[];
+  conflicts: { entityId: string; kind: Kind; versions: Revision[] }[];
   revisions: Revision[];
 };
+
 export type EvolutionInput = {
   operationId: string;
   sourceIds: string[];
