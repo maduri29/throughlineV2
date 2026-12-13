@@ -1,36 +1,60 @@
 import { ensureTursoSchema, getTursoClient, isTursoConfigured } from "../../../lib/turso";
-import { requireIdentity } from "../../../lib/auth-server";
+import { withWriteTx } from "../../../lib/account-registry";
+import { jsonError, noStore, readSyncBody, requireIdentity } from "../../../lib/auth-server";
 import {
-  type CloudRecord,
   type CloudChange,
+  type CloudRecord,
   recordKey,
   sameContent,
 } from "../../../data/sync-protocol";
 
+const KINDS = ["nodes", "edges"] as const;
+const fail = (error: string, status: number, extra?: Record<string, unknown>) =>
+  jsonError(error, status, { ok: false, ...extra });
+
+const isValidChange = (r: CloudChange) =>
+  Boolean(
+    r &&
+    (r.kind === "nodes" || r.kind === "edges") &&
+    typeof r.id === "string" &&
+    r.id &&
+    Number.isSafeInteger(r.baseVersion) &&
+    r.baseVersion >= 0 &&
+    (r.data === null ||
+      (r.data &&
+        typeof r.data === "object" &&
+        r.data.id === r.id &&
+        typeof r.data.type === "string")),
+  );
+
+const parseChanges = (body: Record<string, unknown>): CloudChange[] | null => {
+  if (body.protocol === 2) return body.changes as CloudChange[];
+  if (
+    (body.pushNodes !== undefined && !Array.isArray(body.pushNodes)) ||
+    (body.pushEdges !== undefined && !Array.isArray(body.pushEdges))
+  )
+    return null;
+  const legacy = (kind: "nodes" | "edges", list: unknown) =>
+    ((list as CloudRecord["data"][] | undefined) ?? []).map((data) => ({
+      kind,
+      id: data?.id as string,
+      data,
+      baseVersion: 0,
+    }));
+  return [...legacy("nodes", body.pushNodes), ...legacy("edges", body.pushEdges)];
+};
+
 export async function GET(req: Request) {
   const identity = await requireIdentity(req);
   if (identity instanceof Response) return identity;
-  if (!isTursoConfigured())
-    return Response.json({
-      configured: false,
-      provider: "Turso",
-      reason: "Cloud storage has not been connected.",
-    });
+  const down = (reason: string, status = 200) =>
+    Response.json({ configured: false, provider: "Turso", reason }, { status });
+  if (!isTursoConfigured()) return down("Cloud storage has not been connected.");
   try {
     await getTursoClient()!.execute("SELECT 1");
-    return Response.json(
-      { configured: true, provider: "Turso", protocol: 2 },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return noStore({ configured: true, provider: "Turso", protocol: 2 });
   } catch {
-    return Response.json(
-      {
-        configured: false,
-        provider: "Turso",
-        reason: "Cloud storage could not be reached. Your local work is safe.",
-      },
-      { status: 503 },
-    );
+    return down("Cloud storage could not be reached. Your local work is safe.", 503);
   }
 }
 
@@ -39,158 +63,90 @@ export async function POST(req: Request) {
   if (identity instanceof Response) return identity;
   const client = getTursoClient();
   if (!client)
-    return Response.json(
-      {
-        ok: false,
-        error: "Cloud storage has not been connected. Your work remains on this device.",
-      },
-      { status: 503 },
-    );
-  let body;
+    return fail("Cloud storage has not been connected. Your work remains on this device.", 503);
+  let body: Record<string, unknown>;
   try {
-    const text = await req.text();
-    if (text.length > 20_000_000)
-      return Response.json(
-        { ok: false, error: "Sync payload exceeds 20 MB. Export a local backup." },
-        { status: 413 },
-      );
-    body = JSON.parse(text);
-    if (!body || typeof body !== "object") throw new Error();
+    const parsed = await readSyncBody(req, { ok: false });
+    if (parsed instanceof Response) return parsed;
+    if (!parsed || typeof parsed !== "object") throw new Error();
+    body = parsed as Record<string, unknown>;
   } catch {
-    return Response.json({ ok: false, error: "Invalid sync request." }, { status: 400 });
+    return fail("Invalid sync request.", 400);
   }
-  if (
-    body.protocol !== 2 &&
-    ((body.pushNodes !== undefined && !Array.isArray(body.pushNodes)) ||
-      (body.pushEdges !== undefined && !Array.isArray(body.pushEdges)))
-  )
-    return Response.json({ ok: false, error: "Invalid sync request." }, { status: 400 });
-  const changes: CloudChange[] =
-    body.protocol === 2
-      ? body.changes
-      : [
-          ...(body.pushNodes ?? []).map((data: CloudRecord["data"]) => ({
-            kind: "nodes",
-            id: data?.id,
-            data,
-            baseVersion: 0,
-          })),
-          ...(body.pushEdges ?? []).map((data: CloudRecord["data"]) => ({
-            kind: "edges",
-            id: data?.id,
-            data,
-            baseVersion: 0,
-          })),
-        ];
+  const changes = parseChanges(body);
+  if (changes === null) return fail("Invalid sync request.", 400);
   if (
     !Array.isArray(changes) ||
-    changes.some(
-      (r) =>
-        !r ||
-        !["nodes", "edges"].includes(r.kind) ||
-        typeof r.id !== "string" ||
-        !r.id ||
-        !Number.isSafeInteger(r.baseVersion) ||
-        r.baseVersion < 0 ||
-        (r.data !== null &&
-          (!r.data ||
-            typeof r.data !== "object" ||
-            r.data.id !== r.id ||
-            typeof r.data.type !== "string")),
-    ) ||
+    !changes.every(isValidChange) ||
     new Set(changes.map(recordKey)).size !== changes.length
   )
-    return Response.json({ ok: false, error: "Invalid sync changes." }, { status: 400 });
+    return fail("Invalid sync changes.", 400);
   try {
     await ensureTursoSchema(client);
-    const tx = await client.transaction("write");
-    try {
-      const records: CloudRecord[] = [];
-      for (const kind of ["nodes", "edges"] as const) {
-        const rows = await tx.execute({
+    return await withWriteTx(client, async (tx) => {
+      const existing = new Map<string, CloudRecord>();
+      for (const kind of KINDS) {
+        const { rows } = await tx.execute({
           sql: `SELECT id, type, data, updated_at FROM account_sync_${kind} WHERE sync_key = ?`,
           args: [identity.syncKey],
         });
-        for (const row of rows.rows)
-          records.push({
+        for (const row of rows) {
+          const rec: CloudRecord = {
             kind,
             id: String(row.id),
             data: row.type === "__deleted" ? null : JSON.parse(String(row.data)),
             version: Number(row.updated_at),
-          });
+          };
+          existing.set(recordKey(rec), rec);
+        }
       }
-      const existing = new Map(records.map((r) => [recordKey(r), r]));
-      const conflicts = changes
-        .filter((change) => {
-          const remote = existing.get(recordKey(change));
-          return (
-            (remote?.version ?? 0) !== change.baseVersion &&
-            !sameContent(remote?.data ?? null, change.data)
-          );
-        })
-        .map((change) => ({
-          ...(existing.get(recordKey(change)) ?? {
-            kind: change.kind,
-            id: change.id,
-            data: null,
-            version: 0,
-          }),
-          local: change.data,
-        }));
-      if (conflicts.length) {
-        await tx.rollback();
-        return Response.json(
-          {
-            ok: false,
-            protocol: 2,
-            error:
-              "Another device changed this work. Both versions are preserved. Resolve the differences in your profile.",
-            conflicts,
-          },
-          { status: 409 },
+      const conflicts = changes.flatMap((c) => {
+        const remote = existing.get(recordKey(c));
+        return (remote?.version ?? 0) !== c.baseVersion &&
+          !sameContent(remote?.data ?? null, c.data)
+          ? [{ ...(remote ?? { kind: c.kind, id: c.id, data: null, version: 0 }), local: c.data }]
+          : [];
+      });
+      if (conflicts.length)
+        return fail(
+          "Another device changed this work. Both versions are preserved. Resolve the differences in your profile.",
+          409,
+          { protocol: 2, conflicts },
         );
-      }
-      for (const change of changes) {
-        const old = existing.get(recordKey(change));
-        if (old && sameContent(old.data, change.data)) continue;
-        const record = {
-          kind: change.kind,
-          id: change.id,
-          data: change.data,
+      for (const c of changes) {
+        const old = existing.get(recordKey(c));
+        if (old && sameContent(old.data, c.data)) continue;
+        const rec: CloudRecord = {
+          kind: c.kind,
+          id: c.id,
+          data: c.data,
           version: (old?.version ?? 0) + 1,
         };
         await tx.execute({
-          sql: `INSERT OR REPLACE INTO account_sync_${change.kind} (id, sync_key, type, data, updated_at) VALUES (?, ?, ?, ?, ?)`,
+          sql: `INSERT OR REPLACE INTO account_sync_${c.kind} (id, sync_key, type, data, updated_at) VALUES (?, ?, ?, ?, ?)`,
           args: [
-            record.id,
+            rec.id,
             identity.syncKey,
-            record.data?.type ?? "__deleted",
-            JSON.stringify(record.data),
-            record.version,
+            rec.data?.type ?? "__deleted",
+            JSON.stringify(rec.data),
+            rec.version,
           ],
         });
-        existing.set(recordKey(record), record);
+        existing.set(recordKey(rec), rec);
       }
-      await tx.commit();
       const merged = [...existing.values()];
+      const pull = (k: "nodes" | "edges") =>
+        merged.filter((r) => r.kind === k && r.data !== null).map((r) => r.data);
       return Response.json({
         ok: true,
         protocol: 2,
         syncedAt: Date.now(),
         records: merged,
-        pulledNodes: merged.filter((r) => r.kind === "nodes" && r.data !== null).map((r) => r.data),
-        pulledEdges: merged.filter((r) => r.kind === "edges" && r.data !== null).map((r) => r.data),
+        pulledNodes: pull("nodes"),
+        pulledEdges: pull("edges"),
       });
-    } catch (error) {
-      await tx.rollback();
-      throw error;
-    } finally {
-      tx.close();
-    }
+    });
   } catch {
-    return Response.json(
-      { ok: false, error: "Cloud sync could not complete. Your local work is safe. Try again." },
-      { status: 503 },
-    );
+    return fail("Cloud sync could not complete. Your local work is safe. Try again.", 503);
   }
 }

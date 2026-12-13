@@ -1,16 +1,13 @@
 let localStudio = false;
+let accountId: string | null = null;
 
-export function openLocalStudio() {
+export function openLocalStudio(): void {
   if (process.env.NODE_ENV !== "development" || accountId)
     throw new Error("Local studio unavailable.");
   localStudio = true;
 }
 
-export function isLocalStudio() {
-  return localStudio;
-}
-
-let accountId: string | null = null;
+export const isLocalStudio = (): boolean => localStudio;
 
 /** Set once, before importing the editor. Account changes require a full reload. */
 export function setWorkspaceAccount(uid: string): void {
@@ -19,16 +16,11 @@ export function setWorkspaceAccount(uid: string): void {
   accountId = uid;
 }
 
-export function getWorkspaceAccount(): string | null {
-  return accountId;
-}
+export const getWorkspaceAccount = (): string | null => accountId;
 
 export function accountStorageKey(key: string): string {
   if (localStudio) return `${key}.studio`;
   return accountId ? `${key}.user.${accountId}` : key;
 }
 
-export function workspaceDatabaseName(): string {
-  if (localStudio) return "throughline.v1.studio";
-  return accountId ? `throughline.v1.user.${accountId}` : "throughline.v1";
-}
+export const workspaceDatabaseName = (): string => accountStorageKey("throughline.v1");

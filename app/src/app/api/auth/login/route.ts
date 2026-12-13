@@ -1,49 +1,34 @@
-import { loginConfigured } from "../../../../lib/auth-server";
+import { inviteCode, jsonError, loginConfigured, noStore } from "../../../../lib/auth-server";
+import { ACCOUNT_LIMIT } from "../../../../lib/account-policy";
 import { getAccountRegistry } from "../../../../lib/account-registry";
 
 export async function GET() {
   const registry = getAccountRegistry();
-  const registrationEnabled = Boolean(
-    loginConfigured() &&
-    process.env.THROUGHLINE_INVITE_CODE &&
-    process.env.THROUGHLINE_INVITE_CODE.length >= 12 &&
-    registry,
-  );
+  const configured = loginConfigured();
   try {
-    const remaining = registry ? Math.max(0, 5 - (await registry.count())) : 0;
-    return Response.json(
-      { configured: loginConfigured(), registrationEnabled, remaining },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    const remaining = registry ? Math.max(0, ACCOUNT_LIMIT - (await registry.count())) : 0;
+    return noStore({
+      configured,
+      registrationEnabled: Boolean(configured && inviteCode() && registry),
+      remaining,
+    });
   } catch {
-    return Response.json({ error: "Could not check account setup." }, { status: 503 });
+    return jsonError("Could not check account setup.", 503);
   }
 }
 
 export async function POST(request: Request) {
-  if (!loginConfigured())
-    return Response.json({ error: "Login setup is incomplete." }, { status: 503 });
+  if (!loginConfigured()) return jsonError("Login setup is incomplete.", 503);
   try {
     const body: unknown = await request.json();
-    if (
-      !body ||
-      typeof body !== "object" ||
-      !("login" in body) ||
-      typeof body.login !== "string" ||
-      body.login.length > 254
-    )
-      return Response.json({ error: "Enter your username or email." }, { status: 400 });
-    const account = await getAccountRegistry()?.find(body.login);
+    const login = body && typeof body === "object" && "login" in body ? body.login : null;
+    if (typeof login !== "string" || login.length > 254)
+      return jsonError("Enter your username or email.", 400);
+    const account = await getAccountRegistry()?.find(login);
     if (!account)
-      return Response.json(
-        { error: "Check your sign-in details or contact the workspace owner." },
-        { status: 403 },
-      );
-    return Response.json({ email: account.email }, { headers: { "Cache-Control": "no-store" } });
+      return jsonError("Check your sign-in details or contact the workspace owner.", 403);
+    return noStore({ email: account.email });
   } catch {
-    return Response.json(
-      { error: "Could not look up your account. Please try again." },
-      { status: 503 },
-    );
+    return jsonError("Could not look up your account. Please try again.", 503);
   }
 }

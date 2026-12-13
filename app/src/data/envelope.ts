@@ -1,16 +1,4 @@
-// Portable project envelope (ADR-0001): `{schemaVersion, project, nodes[], edges[]}`.
-//
-// This is the ONLY lossless way data leaves the browser. `.fountain` export
-// carries the screenplay but not the graph -- characters, typed edges, story
-// time and themes are exactly what makes this not a word processor, and none of
-// them survive that format. Without this file the user's structural work exists
-// in precisely one place: an IndexedDB the browser is entitled to evict.
-//
-// Import validates rather than trusts. A hand-edited or half-written file that
-// merges silently would corrupt the graph in ways undo cannot reach, so every
-// record is checked and anything unrecognised is rejected with a reason.
 import { kebab } from "./fountain";
-import { Effect } from "effect";
 import {
   EDGE_TYPES,
   NODE_TYPES,
@@ -25,8 +13,11 @@ import {
   type Tod,
 } from "../types";
 
-/** Bumped only for shape changes that need a migration. */
 const ENVELOPE_VERSION = 1;
+const NODE_STRING_FIELDS =
+  "synopsis turningPoint parentId fountain intExt author contact role backstory age traits motivation conflict appearance posterImage relationships url sparkType".split(
+    " ",
+  );
 
 type Envelope = {
   schemaVersion: number;
@@ -35,270 +26,152 @@ type Envelope = {
   nodes: GraphNode[];
   edges: GraphEdge[];
 };
-
 type ImportResult = { ok: true; envelope: Envelope } | { ok: false; error: string };
 
-/* --------------------------------- export --------------------------------- */
-
-/**
- * Everything reachable from the project, by the same rule the app itself uses
- * to decide what belongs to a project — so an export contains exactly what the
- * workspace shows, no more.
- */
-export function buildEnvelope(
+export const buildEnvelope = (
   project: GraphNode,
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
-): Envelope {
-  return {
-    schemaVersion: ENVELOPE_VERSION,
-    exportedAt: new Date().toISOString(),
-    project,
-    nodes: Object.values(nodes).filter((n) => n.id !== project.id),
-    edges: Object.values(edges),
-  };
+): Envelope => ({
+  schemaVersion: ENVELOPE_VERSION,
+  exportedAt: new Date().toISOString(),
+  project,
+  nodes: Object.values(nodes).filter((n) => n.id !== project.id),
+  edges: Object.values(edges),
+});
+
+export const envelopeToJson = (env: Envelope): string => `${JSON.stringify(env, null, 2)}\n`;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === "string" && (list as readonly string[]).includes(v);
+function fail(msg: string): never {
+  throw new Error(msg);
 }
 
-export function envelopeToJson(env: Envelope): string {
-  return `${JSON.stringify(env, null, 2)}\n`;
-}
-
-/* --------------------------------- import --------------------------------- */
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
+const readNamed = <T>(
+  raw: unknown,
+  build: (r: Record<string, unknown>, id: string, name: string) => T,
+): T[] | undefined => {
+  if (!Array.isArray(raw)) return undefined;
+  const items = raw.flatMap((x) =>
+    isRecord(x) && typeof x.id === "string" && typeof x.name === "string"
+      ? [build(x, x.id, x.name)]
+      : [],
+  );
+  return items.length ? items : undefined;
+};
 
 function readStoryTime(v: unknown): StoryTime | undefined {
   if (!isRecord(v)) return undefined;
-  const day = v["storyDay"];
-  const tod = v["tod"];
-  const era = v["eraLabel"];
   return {
-    storyDay: typeof day === "number" ? day : null,
-    tod: typeof tod === "string" && (TODS as readonly string[]).includes(tod) ? (tod as Tod) : null,
-    eraLabel: typeof era === "string" ? era : null,
+    storyDay: typeof v.storyDay === "number" ? v.storyDay : null,
+    tod: isOneOf(TODS, v.tod) ? (v.tod as Tod) : null,
+    eraLabel: typeof v.eraLabel === "string" ? v.eraLabel : null,
   };
 }
 
-function readNode(v: unknown, where: string): GraphNode | string {
-  if (!isRecord(v)) return `${where}: not an object`;
-  const id = v["id"];
-  const type = v["type"];
-  const title = v["title"];
-  if (typeof id !== "string" || id === "") return `${where}: missing id`;
-  if (typeof type !== "string" || !(NODE_TYPES as readonly string[]).includes(type)) {
-    return `${where}: unknown node type ${String(type)}`;
-  }
-  if (typeof title !== "string") return `${where}: missing title`;
+function readNode(v: unknown, where: string): GraphNode {
+  if (!isRecord(v)) fail(`${where}: not an object`);
+  const { id, type, title } = v;
+  if (typeof id !== "string" || !id) fail(`${where}: missing id`);
+  if (!isOneOf(NODE_TYPES, type)) fail(`${where}: unknown node type ${String(type)}`);
+  if (typeof title !== "string") fail(`${where}: missing title`);
 
   const node: GraphNode = { id, type: type as NodeType, title };
-  const str = (k: string): void => {
-    const raw = v[k];
-    if (typeof raw === "string") Object.assign(node, { [k]: raw });
-  };
-  for (const k of [
-    "synopsis",
-    "turningPoint",
-    "parentId",
-    "fountain",
-    "intExt",
-    "author",
-    "contact",
-    "role",
-    "backstory",
-    "age",
-    "traits",
-    "motivation",
-    "conflict",
-    "appearance",
-    "posterImage",
-    "relationships",
-    "url",
-    "sparkType",
-  ]) {
-    str(k);
-  }
-  if (typeof v["needsWork"] === "boolean") node.needsWork = v["needsWork"];
-  const order = v["order"];
-  if (Array.isArray(order) && order.every((x) => typeof x === "string")) node.order = order;
-  const pos = v["pos"];
-  if (isRecord(pos) && typeof pos["x"] === "number" && typeof pos["y"] === "number") {
-    node.pos = { x: pos["x"], y: pos["y"] };
-  }
-  const st = readStoryTime(v["storyTime"]);
+  for (const k of NODE_STRING_FIELDS)
+    if (typeof v[k] === "string") Object.assign(node, { [k]: v[k] });
+  if (typeof v.needsWork === "boolean") node.needsWork = v.needsWork;
+  if (Array.isArray(v.order) && v.order.every((x) => typeof x === "string")) node.order = v.order;
+  if (isRecord(v.pos) && typeof v.pos.x === "number" && typeof v.pos.y === "number")
+    node.pos = { x: v.pos.x, y: v.pos.y };
+  const st = readStoryTime(v.storyTime);
   if (st) node.storyTime = st;
 
-  // Attachment METADATA only — the bytes live in the IndexedDB `files` store and
-  // deliberately do not travel (data/files.ts). Importing keeps the record so the
-  // reader can see a file was collected, and the UI marks it as elsewhere.
-  const rawBeats = v["beats"];
-  if (Array.isArray(rawBeats)) {
-    const kept: Beat[] = [];
-    for (const b of rawBeats) {
-      if (!isRecord(b)) continue;
-      const { id, name, done, note, sceneId } = b;
-      if (typeof id !== "string" || typeof name !== "string") continue;
-      kept.push({
-        id,
-        name,
-        done: done === true,
-        ...(typeof note === "string" && note ? { note } : {}),
-        ...(typeof sceneId === "string" && sceneId ? { sceneId } : {}),
-      });
-    }
-    if (kept.length > 0) node.beats = kept;
-  }
+  const beats = readNamed(v.beats, (b, bid, name): Beat => ({
+    id: bid,
+    name,
+    done: b.done === true,
+    ...(typeof b.note === "string" && b.note ? { note: b.note } : {}),
+    ...(typeof b.sceneId === "string" && b.sceneId ? { sceneId: b.sceneId } : {}),
+  }));
+  if (beats) node.beats = beats;
 
-  const atts = v["attachments"];
-  if (Array.isArray(atts)) {
-    const kept: Attachment[] = [];
-    for (const a of atts) {
-      if (!isRecord(a)) continue;
-      const { id, name, mime, size } = a;
-      if (typeof id !== "string" || typeof name !== "string") continue;
-      kept.push({
-        id,
-        name,
-        mime: typeof mime === "string" ? mime : "",
-        size: typeof size === "number" ? size : 0,
-      });
-    }
-    if (kept.length > 0) node.attachments = kept;
-  }
-  const sources = v["ideaSources"];
-  if (sources !== undefined) {
+  const attachments = readNamed(v.attachments, (a, aid, name): Attachment => ({
+    id: aid,
+    name,
+    mime: typeof a.mime === "string" ? a.mime : "",
+    size: typeof a.size === "number" ? a.size : 0,
+  }));
+  if (attachments) node.attachments = attachments;
+
+  if (v.ideaSources !== undefined) {
     if (
-      !Array.isArray(sources) ||
-      sources.some(
-        (source) =>
-          !isRecord(source) ||
-          typeof source.id !== "string" ||
-          typeof source.title !== "string" ||
-          typeof source.body !== "string",
+      !Array.isArray(v.ideaSources) ||
+      v.ideaSources.some(
+        (s) =>
+          !isRecord(s) ||
+          typeof s.id !== "string" ||
+          typeof s.title !== "string" ||
+          typeof s.body !== "string",
       )
     )
-      return `${where}: invalid idea sources`;
-    node.ideaSources = sources.map((source) => ({
-      id: source.id,
-      title: source.title,
-      body: source.body,
-    }));
+      fail(`${where}: invalid idea sources`);
+    node.ideaSources = v.ideaSources.map((s) => ({ id: s.id, title: s.title, body: s.body }));
   }
   return node;
 }
 
-function readEdge(v: unknown, where: string): GraphEdge | string {
-  if (!isRecord(v)) return `${where}: not an object`;
-  const { id, type, from, to } = v as Record<string, unknown>;
-  if (typeof id !== "string" || id === "") return `${where}: missing id`;
-  if (typeof type !== "string" || !(EDGE_TYPES as readonly string[]).includes(type)) {
-    return `${where}: unknown edge type ${String(type)}`;
-  }
-  if (typeof from !== "string" || typeof to !== "string") return `${where}: missing endpoint`;
-  const edge: GraphEdge = { id, type: type as EdgeType, from, to };
-  if (typeof v["label"] === "string") edge.label = v["label"] as string;
-  return edge;
+function readEdge(v: unknown, where: string): GraphEdge {
+  if (!isRecord(v)) fail(`${where}: not an object`);
+  const { id, type, from, to, label } = v;
+  if (typeof id !== "string" || !id) fail(`${where}: missing id`);
+  if (!isOneOf(EDGE_TYPES, type)) fail(`${where}: unknown edge type ${String(type)}`);
+  if (typeof from !== "string" || typeof to !== "string") fail(`${where}: missing endpoint`);
+  return { id, type: type as EdgeType, from, to, ...(typeof label === "string" ? { label } : {}) };
 }
 
-class EnvelopeError extends Error {
-  readonly _tag = "EnvelopeError";
-}
-
-/**
- * Parse and validate envelope with Effect.
- * Returns an Effect that fails with EnvelopeError or succeeds with validated Envelope.
- */
-function parseEnvelopeEffect(text: string): Effect.Effect<Envelope, EnvelopeError> {
-  return Effect.gen(function* () {
-    const raw = yield* Effect.try({
-      try: () => JSON.parse(text),
-      catch: () => new EnvelopeError("Not valid JSON."),
-    });
-
-    if (!isRecord(raw)) {
-      return yield* Effect.fail(new EnvelopeError("Top level is not an object."));
-    }
-
-    const version = raw["schemaVersion"];
-    if (typeof version !== "number") {
-      return yield* Effect.fail(new EnvelopeError("Missing schemaVersion."));
-    }
-    if (version > ENVELOPE_VERSION) {
-      return yield* Effect.fail(
-        new EnvelopeError(
-          `File is schemaVersion ${version}; this build understands up to ${ENVELOPE_VERSION}.`,
-        ),
-      );
-    }
-
-    const projectRaw = readNode(raw["project"], "project");
-    if (typeof projectRaw === "string") {
-      return yield* Effect.fail(new EnvelopeError(projectRaw));
-    }
-    if (projectRaw.type !== "project") {
-      return yield* Effect.fail(new EnvelopeError("project is not a project node."));
-    }
-
-    const nodesRaw = raw["nodes"];
-    const edgesRaw = raw["edges"];
-    if (!Array.isArray(nodesRaw)) {
-      return yield* Effect.fail(new EnvelopeError("nodes is not an array."));
-    }
-    if (!Array.isArray(edgesRaw)) {
-      return yield* Effect.fail(new EnvelopeError("edges is not an array."));
-    }
-
-    const nodes = yield* Effect.all(
-      nodesRaw.map((n, i) => {
-        const parsed = readNode(n, `nodes[${i}]`);
-        return typeof parsed === "string"
-          ? Effect.fail(new EnvelopeError(parsed))
-          : Effect.succeed(parsed);
-      }),
-      { concurrency: "unbounded" },
-    );
-
-    const known = new Set<string>([projectRaw.id, ...nodes.map((n) => n.id)]);
-    const rawEdges = yield* Effect.all(
-      edgesRaw.map((e, i) => {
-        const parsed = readEdge(e, `edges[${i}]`);
-        return typeof parsed === "string"
-          ? Effect.fail(new EnvelopeError(parsed))
-          : Effect.succeed(parsed);
-      }),
-      { concurrency: "unbounded" },
-    );
-    const edges = rawEdges.filter((parsed) => known.has(parsed.from) && known.has(parsed.to));
-
-    const exportedAt = raw["exportedAt"];
-    const envelope: Envelope = {
-      schemaVersion: version,
-      exportedAt: typeof exportedAt === "string" ? exportedAt : new Date().toISOString(),
-      project: projectRaw,
-      nodes,
-      edges,
-    };
-
-    return envelope;
-  });
-}
-
-/**
- * Parse and validate. Edges pointing at nodes the file does not contain are
- * dropped, not imported: a dangling edge renders as a connection to nowhere and
- * would be harder to find later than it is to discard now.
- */
+/** Parse and validate; dangling edges are dropped instead of imported. */
 export function parseEnvelope(text: string): ImportResult {
-  return Effect.runSync(
-    parseEnvelopeEffect(text).pipe(
-      Effect.map((envelope): ImportResult => ({ ok: true, envelope })),
-      Effect.catchAll((err) => Effect.succeed<ImportResult>({ ok: false, error: err.message })),
-    ),
-  );
-}
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "Not valid JSON." };
+  }
+  try {
+    if (!isRecord(raw)) fail("Top level is not an object.");
+    if (typeof raw.schemaVersion !== "number") fail("Missing schemaVersion.");
+    if (raw.schemaVersion > ENVELOPE_VERSION)
+      fail(
+        `File is schemaVersion ${raw.schemaVersion}; this build understands up to ${ENVELOPE_VERSION}.`,
+      );
+    const project = readNode(raw.project, "project");
+    if (project.type !== "project") fail("project is not a project node.");
+    if (!Array.isArray(raw.nodes)) fail("nodes is not an array.");
+    if (!Array.isArray(raw.edges)) fail("edges is not an array.");
 
-/* -------------------------------- download -------------------------------- */
+    const nodes = raw.nodes.map((n, i) => readNode(n, `nodes[${i}]`));
+    const known = new Set([project.id, ...nodes.map((n) => n.id)]);
+    const edges = raw.edges
+      .map((e, i) => readEdge(e, `edges[${i}]`))
+      .filter((e) => known.has(e.from) && known.has(e.to));
+
+    return {
+      ok: true,
+      envelope: {
+        schemaVersion: raw.schemaVersion,
+        exportedAt: typeof raw.exportedAt === "string" ? raw.exportedAt : new Date().toISOString(),
+        project,
+        nodes,
+        edges,
+      },
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 export function downloadEnvelope(env: Envelope): void {
   const url = URL.createObjectURL(

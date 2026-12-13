@@ -6,10 +6,6 @@ import type { CloudConflict, CloudRecord } from "./sync-protocol";
 const BASELINE_KEY = "cloud-baseline-v2";
 const CONFLICT_KEY = "cloud-conflicts-v2";
 
-/**
- * Storage seam (Feathers/Ousterhout) decoupling cloud-sync reconciliation
- * from browser IndexedDB primitives.
- */
 export interface SyncStorageAdapter {
   getBaseline(): Promise<CloudRecord[]>;
   setBaseline(records: CloudRecord[]): Promise<void>;
@@ -27,73 +23,31 @@ export interface SyncStorageAdapter {
   mergeBoneyardRevisions(revisions: Revision[]): Promise<void>;
 }
 
-class IdbSyncStorageAdapter implements SyncStorageAdapter {
-  async getBaseline(): Promise<CloudRecord[]> {
-    return (await metaGet<CloudRecord[]>(BASELINE_KEY)) ?? [];
-  }
-
-  async setBaseline(records: CloudRecord[]): Promise<void> {
-    await metaSet(BASELINE_KEY, records);
-  }
-
-  async getConflicts(): Promise<CloudConflict[]> {
-    return (await metaGet<CloudConflict[]>(CONFLICT_KEY)) ?? [];
-  }
-
-  async setConflicts(conflicts: CloudConflict[]): Promise<void> {
-    await metaSet(CONFLICT_KEY, conflicts);
-  }
-
-  async saveBackup(key: string, data: unknown): Promise<void> {
-    await metaSet(key, data);
-  }
-
-  async getNodes(): Promise<GraphNode[]> {
-    return dbGetAll<GraphNode>("nodes");
-  }
-
-  async getEdges(): Promise<GraphEdge[]> {
-    return dbGetAll<GraphEdge>("edges");
-  }
-
-  async getNodeOrEdge(kind: "nodes" | "edges", id: string): Promise<GraphNode | GraphEdge | null> {
-    const res = await dbGet<GraphNode | GraphEdge>(kind, id);
-    return res ?? null;
-  }
-
-  async putNodes(nodes: GraphNode[]): Promise<void> {
-    if (nodes.length > 0) await dbPut("nodes", nodes);
-  }
-
-  async putEdges(edges: GraphEdge[]): Promise<void> {
-    if (edges.length > 0) await dbPut("edges", edges);
-  }
-
-  async deleteNodes(ids: string[]): Promise<void> {
-    if (ids.length > 0) await dbDelete("nodes", ids);
-  }
-
-  async deleteEdges(ids: string[]): Promise<void> {
-    if (ids.length > 0) await dbDelete("edges", ids);
-  }
-
-  async getBoneyardRevisions(): Promise<Revision[]> {
-    return dbGetAll<Revision>("boneyard");
-  }
-
-  async mergeBoneyardRevisions(revisions: Revision[]): Promise<void> {
-    const { mergeRevisions } = await import("./boneyard/repository");
-    await mergeRevisions(revisions);
-  }
-}
+const idbSyncStorage: SyncStorageAdapter = {
+  getBaseline: async () => (await metaGet<CloudRecord[]>(BASELINE_KEY)) ?? [],
+  setBaseline: (records) => metaSet(BASELINE_KEY, records),
+  getConflicts: async () => (await metaGet<CloudConflict[]>(CONFLICT_KEY)) ?? [],
+  setConflicts: (conflicts) => metaSet(CONFLICT_KEY, conflicts),
+  saveBackup: (key, data) => metaSet(key, data),
+  getNodes: () => dbGetAll<GraphNode>("nodes"),
+  getEdges: () => dbGetAll<GraphEdge>("edges"),
+  getNodeOrEdge: async (kind, id) => (await dbGet<GraphNode | GraphEdge>(kind, id)) ?? null,
+  putNodes: (nodes) => dbPut("nodes", nodes),
+  putEdges: (edges) => dbPut("edges", edges),
+  deleteNodes: (ids) => dbDelete("nodes", ids),
+  deleteEdges: (ids) => dbDelete("edges", ids),
+  getBoneyardRevisions: () => dbGetAll<Revision>("boneyard"),
+  mergeBoneyardRevisions: async (revisions) =>
+    (await import("./boneyard/repository")).mergeRevisions(revisions),
+};
 
 export class MemorySyncStorageAdapter implements SyncStorageAdapter {
-  private nodes = new Map<string, GraphNode>();
-  private edges = new Map<string, GraphEdge>();
-  private baseline: CloudRecord[] = [];
-  private conflicts: CloudConflict[] = [];
+  private nodes: Map<string, GraphNode>;
+  private edges: Map<string, GraphEdge>;
+  private baseline: CloudRecord[];
+  private conflicts: CloudConflict[];
   private backups = new Map<string, unknown>();
-  private revisions: Revision[] = [];
+  private revisions: Revision[];
 
   constructor(initial?: {
     nodes?: GraphNode[];
@@ -102,83 +56,28 @@ export class MemorySyncStorageAdapter implements SyncStorageAdapter {
     conflicts?: CloudConflict[];
     revisions?: Revision[];
   }) {
-    if (initial?.nodes) {
-      for (const n of initial.nodes) this.nodes.set(n.id, n);
-    }
-    if (initial?.edges) {
-      for (const e of initial.edges) this.edges.set(e.id, e);
-    }
-    if (initial?.baseline) {
-      this.baseline = [...initial.baseline];
-    }
-    if (initial?.conflicts) {
-      this.conflicts = [...initial.conflicts];
-    }
-    if (initial?.revisions) {
-      this.revisions = [...initial.revisions];
-    }
+    this.nodes = new Map((initial?.nodes ?? []).map((n) => [n.id, n]));
+    this.edges = new Map((initial?.edges ?? []).map((e) => [e.id, e]));
+    this.baseline = [...(initial?.baseline ?? [])];
+    this.conflicts = [...(initial?.conflicts ?? [])];
+    this.revisions = [...(initial?.revisions ?? [])];
   }
 
-  async getBaseline(): Promise<CloudRecord[]> {
-    return [...this.baseline];
-  }
-
-  async setBaseline(records: CloudRecord[]): Promise<void> {
-    this.baseline = [...records];
-  }
-
-  async getConflicts(): Promise<CloudConflict[]> {
-    return [...this.conflicts];
-  }
-
-  async setConflicts(conflicts: CloudConflict[]): Promise<void> {
-    this.conflicts = [...conflicts];
-  }
-
-  async saveBackup(key: string, data: unknown): Promise<void> {
-    this.backups.set(key, data);
-  }
-
-  async getNodes(): Promise<GraphNode[]> {
-    return [...this.nodes.values()];
-  }
-
-  async getEdges(): Promise<GraphEdge[]> {
-    return [...this.edges.values()];
-  }
-
-  async getNodeOrEdge(kind: "nodes" | "edges", id: string): Promise<GraphNode | GraphEdge | null> {
-    if (kind === "nodes") return this.nodes.get(id) ?? null;
-    return this.edges.get(id) ?? null;
-  }
-
-  async putNodes(nodes: GraphNode[]): Promise<void> {
-    for (const n of nodes) this.nodes.set(n.id, n);
-  }
-
-  async putEdges(edges: GraphEdge[]): Promise<void> {
-    for (const e of edges) this.edges.set(e.id, e);
-  }
-
-  async deleteNodes(ids: string[]): Promise<void> {
-    for (const id of ids) this.nodes.delete(id);
-  }
-
-  async deleteEdges(ids: string[]): Promise<void> {
-    for (const id of ids) this.edges.delete(id);
-  }
-
-  async getBoneyardRevisions(): Promise<Revision[]> {
-    return [...this.revisions];
-  }
-
-  async mergeBoneyardRevisions(revisions: Revision[]): Promise<void> {
-    this.revisions.push(...revisions);
-  }
+  getBaseline = async () => [...this.baseline];
+  setBaseline = async (records: CloudRecord[]) => void (this.baseline = [...records]);
+  getConflicts = async () => [...this.conflicts];
+  setConflicts = async (conflicts: CloudConflict[]) => void (this.conflicts = [...conflicts]);
+  saveBackup = async (key: string, data: unknown) => void this.backups.set(key, data);
+  getNodes = async () => [...this.nodes.values()];
+  getEdges = async () => [...this.edges.values()];
+  getNodeOrEdge = async (kind: "nodes" | "edges", id: string) =>
+    (kind === "nodes" ? this.nodes.get(id) : this.edges.get(id)) ?? null;
+  putNodes = async (nodes: GraphNode[]) => void nodes.forEach((n) => this.nodes.set(n.id, n));
+  putEdges = async (edges: GraphEdge[]) => void edges.forEach((e) => this.edges.set(e.id, e));
+  deleteNodes = async (ids: string[]) => void ids.forEach((id) => this.nodes.delete(id));
+  deleteEdges = async (ids: string[]) => void ids.forEach((id) => this.edges.delete(id));
+  getBoneyardRevisions = async () => [...this.revisions];
+  mergeBoneyardRevisions = async (revisions: Revision[]) => void this.revisions.push(...revisions);
 }
 
-let activeSyncStorage: SyncStorageAdapter = new IdbSyncStorageAdapter();
-
-export function getSyncStorage(): SyncStorageAdapter {
-  return activeSyncStorage;
-}
+export const getSyncStorage = (): SyncStorageAdapter => idbSyncStorage;

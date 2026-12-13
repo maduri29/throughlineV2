@@ -1,4 +1,13 @@
-import type { BoneyardSnapshot, Revision } from "./types";
+import type { BoneyardSnapshot, Kind, Revision } from "./types";
+
+const BUCKETS: Record<Kind, keyof Omit<BoneyardSnapshot, "conflicts" | "revisions">> = {
+  idea: "ideas",
+  thought: "thoughts",
+  collection: "collections",
+  membership: "memberships",
+  connection: "connections",
+  evolution: "evolutions",
+};
 
 export function revisionHeads(revisions: Revision[], entityId: string): Revision[] {
   const versions = revisions.filter((r) => r.entityId === entityId);
@@ -21,40 +30,21 @@ export function materialize(revisions: Revision[]): BoneyardSnapshot {
   };
   const groups = new Map<string, Revision[]>();
   for (const r of revisions) {
-    const group = groups.get(r.entityId) ?? [];
-    group.push(r);
-    groups.set(r.entityId, group);
+    const group = groups.get(r.entityId);
+    if (group) group.push(r);
+    else groups.set(r.entityId, [r]);
   }
   for (const [entityId, versions] of groups) {
     const heads = revisionHeads(versions, entityId);
     const latest = heads.at(-1);
     if (!latest) continue;
     if (heads.length > 1) result.conflicts.push({ entityId, kind: latest.kind, versions: heads });
-    switch (latest.kind) {
-      case "idea":
-        result.ideas.push(latest.value);
-        break;
-      case "thought":
-        result.thoughts.push(latest.value);
-        break;
-      case "collection":
-        result.collections.push(latest.value);
-        break;
-      case "membership":
-        result.memberships.push(latest.value);
-        break;
-      case "connection":
-        result.connections.push(latest.value);
-        break;
-      case "evolution":
-        result.evolutions.push(latest.value);
-        break;
-    }
+    (result[BUCKETS[latest.kind]] as unknown[]).push(latest.value);
   }
   const activity = new Map(result.ideas.map((idea) => [idea.id, idea.updatedAt]));
-  for (const thought of result.thoughts)
-    if (!thought.deleted)
-      activity.set(thought.ideaId, Math.max(activity.get(thought.ideaId) ?? 0, thought.updatedAt));
+  for (const t of result.thoughts) {
+    if (!t.deleted) activity.set(t.ideaId, Math.max(activity.get(t.ideaId) ?? 0, t.updatedAt));
+  }
   result.ideas.sort(
     (a, b) =>
       Number(b.pinned) - Number(a.pinned) || (activity.get(b.id) ?? 0) - (activity.get(a.id) ?? 0),

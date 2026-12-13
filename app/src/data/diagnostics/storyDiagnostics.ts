@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import type { GraphEdge, GraphNode } from "../../types";
 
 export type DiagnosticSeverity = "error" | "warning" | "info";
@@ -21,7 +20,7 @@ type StoryHealthRating =
   | "Structural Issues Found";
 
 type StoryHealthReport = {
-  score: number; // 0 - 100
+  score: number;
   rating: StoryHealthRating;
   issues: DiagnosticIssue[];
   metrics: {
@@ -35,433 +34,235 @@ type StoryHealthReport = {
   analyzedAt: string;
 };
 
-/* --------------------------------- Rules --------------------------------- */
+const MAJOR_ROLES = new Set(["protagonist", "antagonist", "mentor", "deuteragonist"]);
+const PENALTY: Record<DiagnosticSeverity, number> = { error: 25, warning: 8, info: 2 };
 
-/**
- * Detects circular precedes connections (narrative causality loops) and self-loops.
- */
-function detectFlowCycles(
+const RULES = {
+  SELF_LOOP: ["error", "flow", "Self-referential Connection"],
+  FLOW_CYCLE: ["error", "flow", "Narrative Causal Loop Detected"],
+  SCENE_ORPHAN: ["warning", "structure", "Floating Scene (No Connections)"],
+  SCENE_EMPTY: ["info", "structure", "Empty Scene Outline"],
+  CHARACTER_UNUSED: ["info", "characters", "Character With No Scene Appearances"],
+  CHARACTER_CRAFT_GAP: ["info", "characters", "Major Character Needs Motivation / Conflict"],
+  LOCATION_UNUSED: ["info", "structure", "Location With No Scenes"],
+  THEME_UNUSED: ["info", "structure", "Theme Not Embodied"],
+  CHRONOLOGY_INVERSION: ["warning", "timeline", "Chronological Sequence Conflict"],
+  SCENE_UNSCHEDULED: ["info", "timeline", "Unscheduled Story Time"],
+  BEAT_UNFULFILLED: ["info", "structure", ""],
+} as const satisfies Record<string, readonly [DiagnosticSeverity, DiagnosticCategory, string]>;
+
+type RuleCode = keyof typeof RULES;
+
+function addIssue(
+  list: DiagnosticIssue[],
+  code: RuleCode,
+  id: string,
+  message: string,
+  nodeIds: string[],
+  title?: string,
+): void {
+  const [severity, category, defaultTitle] = RULES[code];
+  list.push({ id, severity, category, code, title: title ?? defaultTitle, message, nodeIds });
+}
+
+const inc = (map: Map<string, number>, key: string): void => {
+  map.set(key, (map.get(key) ?? 0) + 1);
+};
+
+function findPrecedesCycles(
   nodes: Record<string, GraphNode>,
-  edges: Record<string, GraphEdge>,
-): Effect.Effect<DiagnosticIssue[]> {
-  return Effect.sync(() => {
-    const issues: DiagnosticIssue[] = [];
+  adj: Map<string, string[]>,
+): DiagnosticIssue[] {
+  const issues: DiagnosticIssue[] = [];
+  const visited = new Set<string>();
+  const recStack = new Set<string>();
+  const reported = new Set<string>();
+  const path: string[] = [];
 
-    // Check for self loops and build directed graph of sequence flow
-    const adj = new Map<string, string[]>();
-    for (const id in edges) {
-      const e = edges[id];
-      if (!e) continue;
-      if (e.from === e.to) {
-        const node = nodes[e.from];
-        issues.push({
-          id: `self-loop-${e.id}`,
-          severity: "error",
-          category: "flow",
-          code: "SELF_LOOP",
-          title: "Self-referential Connection",
-          message: `"${node?.title ?? e.from}" connects directly to itself with "${e.type}".`,
-          nodeIds: [e.from],
-        });
-      } else if (e.type === "precedes") {
-        let list = adj.get(e.from);
-        if (!list) {
-          list = [];
-          adj.set(e.from, list);
-        }
-        list.push(e.to);
-      }
-    }
-
-    const visited = new Set<string>();
-    const recStack = new Set<string>();
-    const path: string[] = [];
-    const reportedCycles = new Set<string>();
-
-    function dfs(nodeId: string): void {
-      visited.add(nodeId);
-      recStack.add(nodeId);
-      path.push(nodeId);
-
-      const neighbors = adj.get(nodeId) ?? [];
-      for (const next of neighbors) {
-        if (!visited.has(next)) {
-          dfs(next);
-        } else if (recStack.has(next)) {
-          // Cycle found
-          const cycleStartIdx = path.indexOf(next);
-          const cycle = path.slice(cycleStartIdx);
-          const cycleKey = [...cycle].sort().join("->");
-          if (!reportedCycles.has(cycleKey)) {
-            reportedCycles.add(cycleKey);
-            const cycleTitles = cycle.map((id) => nodes[id]?.title ?? id).join(" ➔ ");
-            issues.push({
-              id: `cycle-${cycleKey}`,
-              severity: "error",
-              category: "flow",
-              code: "FLOW_CYCLE",
-              title: "Narrative Causal Loop Detected",
-              message: `Scenes form a closed sequence loop: ${cycleTitles} ➔ ${nodes[next]?.title ?? next}`,
-              nodeIds: cycle,
-            });
-          }
+  const dfs = (nodeId: string): void => {
+    visited.add(nodeId);
+    recStack.add(nodeId);
+    path.push(nodeId);
+    for (const next of adj.get(nodeId) ?? []) {
+      if (!visited.has(next)) {
+        dfs(next);
+      } else if (recStack.has(next)) {
+        const cycle = path.slice(path.indexOf(next));
+        const key = [...cycle].sort().join("->");
+        if (!reported.has(key)) {
+          reported.add(key);
+          const titles = cycle.map((id) => nodes[id]?.title ?? id).join(" ➔ ");
+          const msg = `Scenes form a closed sequence loop: ${titles} ➔ ${nodes[next]?.title ?? next}`;
+          addIssue(issues, "FLOW_CYCLE", `cycle-${key}`, msg, cycle);
         }
       }
-
-      recStack.delete(nodeId);
-      path.pop();
     }
+    recStack.delete(nodeId);
+    path.pop();
+  };
 
-    for (const nodeId of adj.keys()) {
-      if (!visited.has(nodeId)) {
-        dfs(nodeId);
-      }
-    }
-
-    return issues;
-  });
+  for (const nodeId of adj.keys()) if (!visited.has(nodeId)) dfs(nodeId);
+  return issues;
 }
 
-/**
- * Detects orphan scenes, inactive characters, unused locations, and floating themes.
- */
-function detectOrphans(
-  nodes: Record<string, GraphNode>,
-  edges: Record<string, GraphEdge>,
-): Effect.Effect<{
-  issues: DiagnosticIssue[];
-  totalScenes: number;
-  connectedScenes: number;
-  totalCharacters: number;
-  activeCharacters: number;
-}> {
-  return Effect.sync(() => {
-    const issues: DiagnosticIssue[] = [];
-
-    let totalScenes = 0;
-    let connectedScenes = 0;
-    let totalCharacters = 0;
-    let activeCharacters = 0;
-
-    // Build degree maps
-    const nodeDegree = new Map<string, number>();
-    const characterAppearances = new Map<string, number>();
-    const sceneCharacters = new Map<string, number>();
-    const locationScenes = new Map<string, number>();
-    const themeEmbodiments = new Map<string, number>();
-
-    for (const id in edges) {
-      const e = edges[id];
-      if (!e) continue;
-      nodeDegree.set(e.from, (nodeDegree.get(e.from) ?? 0) + 1);
-      nodeDegree.set(e.to, (nodeDegree.get(e.to) ?? 0) + 1);
-
-      if (e.type === "appears_in") {
-        characterAppearances.set(e.from, (characterAppearances.get(e.from) ?? 0) + 1);
-        sceneCharacters.set(e.to, (sceneCharacters.get(e.to) ?? 0) + 1);
-      } else if (e.type === "takes_place_at") {
-        locationScenes.set(e.to, (locationScenes.get(e.to) ?? 0) + 1);
-      } else if (e.type === "embodies") {
-        themeEmbodiments.set(e.to, (themeEmbodiments.get(e.to) ?? 0) + 1);
-      }
-    }
-
-    for (const id in nodes) {
-      const node = nodes[id];
-      if (!node) continue;
-      if (node.type === "scene") {
-        totalScenes++;
-        const degree = nodeDegree.get(node.id) ?? 0;
-        const hasParent = Boolean(node.parentId);
-        if (degree > 0 || hasParent) {
-          connectedScenes++;
-        } else {
-          issues.push({
-            id: `orphan-scene-${node.id}`,
-            severity: "warning",
-            category: "structure",
-            code: "SCENE_ORPHAN",
-            title: "Floating Scene (No Connections)",
-            message: `"${node.title}" has no container and no connections to characters, locations, or sequence.`,
-            nodeIds: [node.id],
-          });
-        }
-      } else if (node.type === "character") {
-        totalCharacters++;
-        const appearances = characterAppearances.get(node.id) ?? 0;
-        if (appearances > 0) {
-          activeCharacters++;
-        } else {
-          issues.push({
-            id: `unused-char-${node.id}`,
-            severity: "info",
-            category: "characters",
-            code: "CHARACTER_UNUSED",
-            title: "Character With No Scene Appearances",
-            message: `"${node.title}" has not been linked to appear in any scene yet.`,
-            nodeIds: [node.id],
-          });
-        }
-        const isMajor = ["protagonist", "antagonist", "mentor", "deuteragonist"].includes(
-          (node.role ?? "").trim().toLowerCase(),
-        );
-        if (isMajor && !node.motivation?.trim() && !node.conflict?.trim()) {
-          issues.push({
-            id: `char-craft-${node.id}`,
-            severity: "info",
-            category: "characters",
-            code: "CHARACTER_CRAFT_GAP",
-            title: "Major Character Needs Motivation / Conflict",
-            message: `"${node.title}" is designated as ${node.role}, but has neither motivation nor core conflict outlined in their dossier.`,
-            nodeIds: [node.id],
-          });
-        }
-      } else if (node.type === "location") {
-        const scenesHere = locationScenes.get(node.id) ?? 0;
-        if (scenesHere === 0) {
-          issues.push({
-            id: `unused-loc-${node.id}`,
-            severity: "info",
-            category: "structure",
-            code: "LOCATION_UNUSED",
-            title: "Location With No Scenes",
-            message: `Location "${node.title}" has no scenes set to take place at it.`,
-            nodeIds: [node.id],
-          });
-        }
-      } else if (node.type === "theme") {
-        const embodiments = themeEmbodiments.get(node.id) ?? 0;
-        if (embodiments === 0) {
-          issues.push({
-            id: `unused-theme-${node.id}`,
-            severity: "info",
-            category: "structure",
-            code: "THEME_UNUSED",
-            title: "Theme Not Embodied",
-            message: `Theme "${node.title}" is not linked to any embodying scene or character.`,
-            nodeIds: [node.id],
-          });
-        }
-      }
-    }
-
-    return {
-      issues,
-      totalScenes,
-      connectedScenes,
-      totalCharacters,
-      activeCharacters,
-    };
-  });
-}
-
-/**
- * Detects chronology anomalies: sequence moves backwards in storyDay without a flashback relation.
- */
-function detectTimelineAnomalies(
-  nodes: Record<string, GraphNode>,
-  edges: Record<string, GraphEdge>,
-): Effect.Effect<DiagnosticIssue[]> {
-  return Effect.sync(() => {
-    const issues: DiagnosticIssue[] = [];
-
-    // Set of flashback connections & precedes edges
-    const flashbacks = new Set<string>();
-    const precedesEdges: GraphEdge[] = [];
-    for (const id in edges) {
-      const e = edges[id];
-      if (!e) continue;
-      if (e.type === "flashback_of") {
-        flashbacks.add(`${e.from}->${e.to}`);
-        flashbacks.add(`${e.to}->${e.from}`);
-      } else if (e.type === "precedes") {
-        precedesEdges.push(e);
-      }
-    }
-
-    for (const e of precedesEdges) {
-      const fromNode = nodes[e.from];
-      const toNode = nodes[e.to];
-      if (
-        fromNode?.type === "scene" &&
-        toNode?.type === "scene" &&
-        fromNode.storyTime?.storyDay != null &&
-        toNode.storyTime?.storyDay != null
-      ) {
-        const fromDay = fromNode.storyTime.storyDay;
-        const toDay = toNode.storyTime.storyDay;
-        if (fromDay > toDay && !flashbacks.has(`${fromNode.id}->${toNode.id}`)) {
-          issues.push({
-            id: `chronology-conflict-${e.id}`,
-            severity: "warning",
-            category: "timeline",
-            code: "CHRONOLOGY_INVERSION",
-            title: "Chronological Sequence Conflict",
-            message: `"${fromNode.title}" (Day ${fromDay}) precedes "${toNode.title}" (Day ${toDay}), traveling backwards in story time without a flashback edge.`,
-            nodeIds: [fromNode.id, toNode.id],
-          });
-        }
-      }
-    }
-
-    // Flag scenes that lack story-time scheduling when others are scheduled
-    let anyDated = false;
-    const sceneList: GraphNode[] = [];
-    for (const id in nodes) {
-      const n = nodes[id];
-      if (n && n.type === "scene") {
-        sceneList.push(n);
-        if (n.storyTime?.storyDay != null) anyDated = true;
-      }
-    }
-    if (anyDated) {
-      for (const scene of sceneList) {
-        if (scene.storyTime?.storyDay == null && scene.storyTime?.tod == null) {
-          issues.push({
-            id: `unscheduled-${scene.id}`,
-            severity: "info",
-            category: "timeline",
-            code: "SCENE_UNSCHEDULED",
-            title: "Unscheduled Story Time",
-            message: `"${scene.title}" has no story day or time-of-day scheduled.`,
-            nodeIds: [scene.id],
-          });
-        }
-      }
-    }
-
-    return issues;
-  });
-}
-
-/**
- * Detects unfulfilled beat sheets and empty scenes.
- */
-function detectStructureAndBeats(nodes: Record<string, GraphNode>): Effect.Effect<{
-  issues: DiagnosticIssue[];
-  totalBeats: number;
-  fulfilledBeats: number;
-}> {
-  return Effect.sync(() => {
-    const issues: DiagnosticIssue[] = [];
-    let totalBeats = 0;
-    let fulfilledBeats = 0;
-
-    for (const node of Object.values(nodes)) {
-      // Check empty scenes
-      if (node.type === "scene") {
-        const hasSynopsis = Boolean(node.synopsis?.trim());
-        const hasFountain = Boolean(node.fountain?.trim());
-        if (!hasSynopsis && !hasFountain) {
-          issues.push({
-            id: `empty-scene-${node.id}`,
-            severity: "info",
-            category: "structure",
-            code: "SCENE_EMPTY",
-            title: "Empty Scene Outline",
-            message: `"${node.title}" has no synopsis outline or screenplay text yet.`,
-            nodeIds: [node.id],
-          });
-        }
-      }
-
-      // Check beats in reference nodes
-      if (node.type === "reference" && Array.isArray(node.beats)) {
-        for (const beat of node.beats) {
-          totalBeats++;
-          const fulfilled = beat.done || Boolean(beat.sceneId && nodes[beat.sceneId]);
-          if (fulfilled) {
-            fulfilledBeats++;
-          } else {
-            issues.push({
-              id: `unfulfilled-beat-${node.id}-${beat.id}`,
-              severity: "info",
-              category: "structure",
-              code: "BEAT_UNFULFILLED",
-              title: `Unlinked Beat: ${beat.name}`,
-              message: `Beat "${beat.name}" in reference sheet "${node.title}" has not been linked to a scene or completed.`,
-              nodeIds: [node.id],
-            });
-          }
-        }
-      }
-    }
-
-    return { issues, totalBeats, fulfilledBeats };
-  });
-}
-
-/* --------------------------------- Engine --------------------------------- */
-
-/**
- * Composable Effect program that analyzes story health and structural integrity.
- */
-function analyzeStoryHealthEffect(
-  nodes: Record<string, GraphNode>,
-  edges: Record<string, GraphEdge>,
-): Effect.Effect<StoryHealthReport> {
-  return Effect.gen(function* () {
-    const [cycleIssues, orphanData, timelineIssues, structureData] = yield* Effect.all(
-      [
-        detectFlowCycles(nodes, edges),
-        detectOrphans(nodes, edges),
-        detectTimelineAnomalies(nodes, edges),
-        detectStructureAndBeats(nodes),
-      ],
-      { concurrency: "unbounded" },
-    );
-
-    const issues = [
-      ...cycleIssues,
-      ...orphanData.issues,
-      ...timelineIssues,
-      ...structureData.issues,
-    ];
-
-    // Calculate score
-    let penalty = 0;
-    for (const issue of issues) {
-      if (issue.severity === "error") penalty += 25;
-      else if (issue.severity === "warning") penalty += 8;
-      else if (issue.severity === "info") penalty += 2;
-    }
-
-    const score = Math.max(0, Math.min(100, 100 - penalty));
-
-    let rating: StoryHealthRating;
-    if (score >= 95) {
-      rating = "Flawless Narrative Architecture";
-    } else if (score >= 80) {
-      rating = "Strong Story Structure";
-    } else if (score >= 60) {
-      rating = "Needs Revision";
-    } else {
-      rating = "Structural Issues Found";
-    }
-
-    return {
-      score,
-      rating,
-      issues,
-      metrics: {
-        totalScenes: orphanData.totalScenes,
-        connectedScenes: orphanData.connectedScenes,
-        totalCharacters: orphanData.totalCharacters,
-        activeCharacters: orphanData.activeCharacters,
-        totalBeats: structureData.totalBeats,
-        fulfilledBeats: structureData.fulfilledBeats,
-      },
-      analyzedAt: new Date().toISOString(),
-    };
-  });
-}
-
-/**
- * Synchronous runner for React components and synchronous stores.
- */
 export function analyzeStoryHealth(
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
 ): StoryHealthReport {
-  return Effect.runSync(analyzeStoryHealthEffect(nodes, edges));
+  const flowIssues: DiagnosticIssue[] = [];
+  const orphanIssues: DiagnosticIssue[] = [];
+  const timelineIssues: DiagnosticIssue[] = [];
+  const structureIssues: DiagnosticIssue[] = [];
+
+  const adj = new Map<string, string[]>();
+  const precedesEdges: GraphEdge[] = [];
+  const flashbacks = new Set<string>();
+  const nodeDegree = new Map<string, number>();
+  const charApps = new Map<string, number>();
+  const locScenes = new Map<string, number>();
+  const themeEmbs = new Map<string, number>();
+
+  for (const e of Object.values(edges)) {
+    inc(nodeDegree, e.from);
+    inc(nodeDegree, e.to);
+    if (e.from === e.to) {
+      const msg = `"${nodes[e.from]?.title ?? e.from}" connects directly to itself with "${e.type}".`;
+      addIssue(flowIssues, "SELF_LOOP", `self-loop-${e.id}`, msg, [e.from]);
+    } else if (e.type === "precedes") {
+      const list = adj.get(e.from) ?? [];
+      if (!adj.has(e.from)) adj.set(e.from, list);
+      list.push(e.to);
+    }
+    if (e.type === "precedes") precedesEdges.push(e);
+    else if (e.type === "flashback_of") {
+      flashbacks.add(`${e.from}->${e.to}`);
+      flashbacks.add(`${e.to}->${e.from}`);
+    } else if (e.type === "appears_in") inc(charApps, e.from);
+    else if (e.type === "takes_place_at") inc(locScenes, e.to);
+    else if (e.type === "embodies") inc(themeEmbs, e.to);
+  }
+
+  flowIssues.push(...findPrecedesCycles(nodes, adj));
+
+  let totalScenes = 0;
+  let connectedScenes = 0;
+  let totalCharacters = 0;
+  let activeCharacters = 0;
+  let totalBeats = 0;
+  let fulfilledBeats = 0;
+  let anyDated = false;
+  const scenes: GraphNode[] = [];
+
+  for (const n of Object.values(nodes)) {
+    if (n.type === "scene") {
+      totalScenes++;
+      scenes.push(n);
+      if (n.storyTime?.storyDay != null) anyDated = true;
+      if ((nodeDegree.get(n.id) ?? 0) > 0 || n.parentId) connectedScenes++;
+      else {
+        const msg = `"${n.title}" has no container and no connections to characters, locations, or sequence.`;
+        addIssue(orphanIssues, "SCENE_ORPHAN", `orphan-scene-${n.id}`, msg, [n.id]);
+      }
+      if (!n.synopsis?.trim() && !n.fountain?.trim()) {
+        const msg = `"${n.title}" has no synopsis outline or screenplay text yet.`;
+        addIssue(structureIssues, "SCENE_EMPTY", `empty-scene-${n.id}`, msg, [n.id]);
+      }
+    } else if (n.type === "character") {
+      totalCharacters++;
+      if ((charApps.get(n.id) ?? 0) > 0) activeCharacters++;
+      else {
+        const msg = `"${n.title}" has not been linked to appear in any scene yet.`;
+        addIssue(orphanIssues, "CHARACTER_UNUSED", `unused-char-${n.id}`, msg, [n.id]);
+      }
+      if (
+        MAJOR_ROLES.has((n.role ?? "").trim().toLowerCase()) &&
+        !n.motivation?.trim() &&
+        !n.conflict?.trim()
+      ) {
+        const msg = `"${n.title}" is designated as ${n.role}, but has neither motivation nor core conflict outlined in their dossier.`;
+        addIssue(orphanIssues, "CHARACTER_CRAFT_GAP", `char-craft-${n.id}`, msg, [n.id]);
+      }
+    } else if (n.type === "location" && (locScenes.get(n.id) ?? 0) === 0) {
+      const msg = `Location "${n.title}" has no scenes set to take place at it.`;
+      addIssue(orphanIssues, "LOCATION_UNUSED", `unused-loc-${n.id}`, msg, [n.id]);
+    } else if (n.type === "theme" && (themeEmbs.get(n.id) ?? 0) === 0) {
+      const msg = `Theme "${n.title}" is not linked to any embodying scene or character.`;
+      addIssue(orphanIssues, "THEME_UNUSED", `unused-theme-${n.id}`, msg, [n.id]);
+    } else if (n.type === "reference" && Array.isArray(n.beats)) {
+      for (const b of n.beats) {
+        totalBeats++;
+        if (b.done || (b.sceneId && nodes[b.sceneId])) fulfilledBeats++;
+        else {
+          const msg = `Beat "${b.name}" in reference sheet "${n.title}" has not been linked to a scene or completed.`;
+          addIssue(
+            structureIssues,
+            "BEAT_UNFULFILLED",
+            `unfulfilled-beat-${n.id}-${b.id}`,
+            msg,
+            [n.id],
+            `Unlinked Beat: ${b.name}`,
+          );
+        }
+      }
+    }
+  }
+
+  for (const e of precedesEdges) {
+    const from = nodes[e.from];
+    const to = nodes[e.to];
+    const fromDay = from?.type === "scene" ? from.storyTime?.storyDay : null;
+    const toDay = to?.type === "scene" ? to.storyTime?.storyDay : null;
+    if (
+      from &&
+      to &&
+      fromDay != null &&
+      toDay != null &&
+      fromDay > toDay &&
+      !flashbacks.has(`${from.id}->${to.id}`)
+    ) {
+      const msg = `"${from.title}" (Day ${fromDay}) precedes "${to.title}" (Day ${toDay}), traveling backwards in story time without a flashback edge.`;
+      addIssue(timelineIssues, "CHRONOLOGY_INVERSION", `chronology-conflict-${e.id}`, msg, [
+        from.id,
+        to.id,
+      ]);
+    }
+  }
+
+  if (anyDated) {
+    for (const s of scenes) {
+      if (s.storyTime?.storyDay == null && s.storyTime?.tod == null) {
+        const msg = `"${s.title}" has no story day or time-of-day scheduled.`;
+        addIssue(timelineIssues, "SCENE_UNSCHEDULED", `unscheduled-${s.id}`, msg, [s.id]);
+      }
+    }
+  }
+
+  const issues = [...flowIssues, ...orphanIssues, ...timelineIssues, ...structureIssues];
+  const score = Math.max(
+    0,
+    Math.min(100, 100 - issues.reduce((sum, item) => sum + PENALTY[item.severity], 0)),
+  );
+  const rating: StoryHealthRating =
+    score >= 95
+      ? "Flawless Narrative Architecture"
+      : score >= 80
+        ? "Strong Story Structure"
+        : score >= 60
+          ? "Needs Revision"
+          : "Structural Issues Found";
+
+  return {
+    score,
+    rating,
+    issues,
+    metrics: {
+      totalScenes,
+      connectedScenes,
+      totalCharacters,
+      activeCharacters,
+      totalBeats,
+      fulfilledBeats,
+    },
+    analyzedAt: new Date().toISOString(),
+  };
 }

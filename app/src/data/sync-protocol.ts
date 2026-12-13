@@ -8,18 +8,22 @@ export type CloudRecord = {
 };
 export type CloudChange = Omit<CloudRecord, "version"> & { baseVersion: number };
 export type CloudConflict = CloudRecord & { local: GraphNode | GraphEdge | null };
-export const recordKey = (record: Pick<CloudRecord, "kind" | "id">) =>
+
+export const recordKey = (record: Pick<CloudRecord, "kind" | "id">): string =>
   `${record.kind}:${record.id}`;
+
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object")
+  if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, item]) => [key, canonical(item)]),
+        .map(([k, v]) => [k, canonical(v)]),
     );
+  }
   return value;
 }
+
 export const sameContent = (a: unknown, b: unknown): boolean =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
@@ -29,25 +33,22 @@ export function changedRecords(
   baseline: CloudRecord[],
 ): CloudChange[] {
   const prior = new Map(baseline.map((r) => [recordKey(r), r]));
-  const current: CloudRecord[] = [
-    ...nodes.map((data) => ({ kind: "nodes" as const, id: data.id, data, version: 0 })),
-    ...edges.map((data) => ({ kind: "edges" as const, id: data.id, data, version: 0 })),
-  ];
   const changes: CloudChange[] = [];
-  for (const record of current) {
-    const key = recordKey(record);
-    const base = prior.get(key);
-    if (!base || !sameContent(base.data, record.data))
-      changes.push({
-        kind: record.kind,
-        id: record.id,
-        data: record.data,
-        baseVersion: base?.version ?? 0,
-      });
-    prior.delete(key);
+  const check = (kind: "nodes" | "edges", items: (GraphNode | GraphEdge)[]) => {
+    for (const data of items) {
+      const key = `${kind}:${data.id}`;
+      const base = prior.get(key);
+      if (!base || !sameContent(base.data, data)) {
+        changes.push({ kind, id: data.id, data, baseVersion: base?.version ?? 0 });
+      }
+      prior.delete(key);
+    }
+  };
+  check("nodes", nodes);
+  check("edges", edges);
+  for (const r of prior.values()) {
+    if (r.data !== null)
+      changes.push({ kind: r.kind, id: r.id, data: null, baseVersion: r.version });
   }
-  for (const record of prior.values())
-    if (record.data !== null)
-      changes.push({ kind: record.kind, id: record.id, data: null, baseVersion: record.version });
   return changes;
 }

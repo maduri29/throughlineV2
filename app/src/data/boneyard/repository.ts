@@ -1,4 +1,4 @@
-import { dbGetAll, dbTransaction } from "../idb";
+import { dbGetAll, dbTransaction, type StoreName } from "../idb";
 import { uuidv7 } from "../uuid";
 import { useGraphStore } from "../../store";
 import type { GraphEdge, GraphNode } from "../../types";
@@ -7,71 +7,90 @@ import { parseRevisions, validateHistory } from "./validation";
 import type { EntityMap, EvolutionInput, Idea, Kind, Revision } from "./types";
 
 export const CHANGE_EVENT = "throughline:boneyard-changed";
-function notify() {
+const notify = () => {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(CHANGE_EVENT));
-}
-export function ideaLabel(idea: Idea): string {
-  return (
-    idea.title.trim() ||
-    idea.body
-      .split(/\r?\n/)
-      .find((line) => line.trim())
-      ?.trim()
-      .slice(0, 100) ||
-    "Untitled idea"
-  );
-}
+};
+
+export const ideaLabel = (idea: Idea): string =>
+  idea.title.trim() ||
+  idea.body
+    .split(/\r?\n/)
+    .find((l) => l.trim())
+    ?.trim()
+    .slice(0, 100) ||
+  "Untitled idea";
+
 function seedNode(idea: Idea): GraphNode {
-  const legacySynopsis = idea.body.startsWith(`${idea.title}\n\n`)
+  const legacy = idea.body.startsWith(`${idea.title}\n\n`)
     ? idea.body.slice(idea.title.length + 2)
     : undefined;
+  const synopsis = idea.updatedAt === 0 ? legacy || undefined : idea.body;
   return {
     id: idea.id,
     type: "seed",
     title: ideaLabel(idea),
-    ...(idea.updatedAt === 0
-      ? legacySynopsis
-        ? { synopsis: legacySynopsis }
-        : {}
-      : { synopsis: idea.body }),
+    ...(synopsis !== undefined ? { synopsis } : {}),
   };
 }
-function revision<K extends Kind>(kind: K, value: EntityMap[K], parents: string[] = []): Revision {
-  return { id: uuidv7(), entityId: value.id, kind, parents, at: Date.now(), value } as Revision;
-}
+
+const makeRev = <K extends Kind>(
+  kind: K,
+  value: EntityMap[K],
+  parents: string[] = [],
+  id = uuidv7(),
+  at = Date.now(),
+): Revision => ({ id, entityId: value.id, kind, parents, at, value }) as Revision;
+
+const onReq = <T>(req: IDBRequest<T>, tx: IDBTransaction, fn: (result: T) => void) => {
+  req.onsuccess = () => {
+    try {
+      fn(req.result);
+    } catch {
+      tx.abort();
+    }
+  };
+};
+
+const withBoneyard = (
+  stores: StoreName[],
+  fn: (tx: IDBTransaction, existing: Revision[]) => void,
+) =>
+  dbTransaction(stores, (tx) =>
+    onReq(tx.objectStore("boneyard").getAll(), tx, (res) => fn(tx, parseRevisions(res))),
+  );
 
 /** An append-only revision store preserves concurrent branches instead of replacing text. */
 export async function mergeRevisions(input: Revision[]): Promise<void> {
   const incoming = parseRevisions(input);
   let projected: Idea[] = [];
-  await dbTransaction(["boneyard", "nodes"], (tx) => {
+  await withBoneyard(["boneyard", "nodes"], (tx, existing) => {
+    const all = new Map(existing.map((r) => [r.id, r]));
+    for (const r of incoming) {
+      const prior = all.get(r.id);
+      if (prior && JSON.stringify(prior) !== JSON.stringify(r))
+        throw new Error("A revision ID was reused with different content.");
+      all.set(r.id, r);
+    }
+    const combined = [...all.values()];
+    validateHistory(combined);
     const store = tx.objectStore("boneyard");
-    const read = store.getAll();
-    read.onsuccess = () => {
-      try {
-        const existing = parseRevisions(read.result);
-        const all = new Map(existing.map((r) => [r.id, r]));
-        for (const r of incoming) {
-          const prior = all.get(r.id);
-          if (prior && JSON.stringify(prior) !== JSON.stringify(r))
-            throw new Error("A revision ID was reused with different content.");
-          all.set(r.id, r);
-        }
-        const combined = [...all.values()];
-        validateHistory(combined);
-        const existingIds = new Set(existing.map((r) => r.id));
-        for (const r of incoming) if (!existingIds.has(r.id)) store.add(r);
-        projected = materialize(combined).ideas;
-        for (const idea of projected) tx.objectStore("nodes").put(seedNode(idea));
-      } catch {
-        tx.abort();
-      }
-    };
+    const existingIds = new Set(existing.map((r) => r.id));
+    for (const r of incoming) if (!existingIds.has(r.id)) store.add(r);
+    projected = materialize(combined).ideas;
+    for (const idea of projected) tx.objectStore("nodes").put(seedNode(idea));
   });
   useGraphStore.setState({
-    seeds: projected.filter((idea) => idea.disposition !== "trash").map(seedNode),
+    seeds: projected.filter((i) => i.disposition !== "trash").map(seedNode),
   });
   notify();
+}
+
+async function sha256Hex(value: unknown): Promise<string> {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export async function loadBoneyard() {
@@ -80,9 +99,15 @@ export async function loadBoneyard() {
     dbGetAll<GraphNode>("nodes"),
     dbGetAll<GraphEdge>("edges"),
   ]);
-  const known = new Set(records.filter((r) => r.kind === "idea").map((r) => r.entityId));
+  const knownOf = (kind: Kind) =>
+    new Set(records.filter((r) => r.kind === kind).map((r) => r.entityId));
+  const knownIdeas = knownOf("idea");
+  const knownEvolutions = knownOf("evolution");
+  const projects = new Map(nodes.filter((n) => n.type === "project").map((n) => [n.id, n]));
   const migration: Revision[] = [];
-  for (const seed of nodes.filter((n) => n.type === "seed" && !n.parentId && !known.has(n.id))) {
+
+  for (const seed of nodes) {
+    if (seed.type !== "seed" || seed.parentId || knownIdeas.has(seed.id)) continue;
     const body = seed.synopsis ? `${seed.title}\n\n${seed.synopsis}` : seed.title;
     const value: Idea = {
       id: seed.id,
@@ -95,28 +120,13 @@ export async function loadBoneyard() {
       createdAt: null,
       updatedAt: 0,
     };
-    const hash = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(JSON.stringify(value)),
-    );
-    const digest = Array.from(new Uint8Array(hash))
-      .map((v) => v.toString(16).padStart(2, "0"))
-      .join("");
-    migration.push({
-      id: `legacy:${seed.id}:${digest}`,
-      entityId: seed.id,
-      kind: "idea",
-      parents: [],
-      at: 0,
-      value,
-    });
+    migration.push(makeRev("idea", value, [], `legacy:${seed.id}:${await sha256Hex(value)}`, 0));
   }
-  const knownEvolutions = new Set(
-    records.filter((r) => r.kind === "evolution").map((r) => r.entityId),
-  );
-  for (const edge of edges.filter((e) => e.type === "grew_into")) {
+
+  for (const edge of edges) {
+    if (edge.type !== "grew_into") continue;
     const entityId = `legacy-evolution:${edge.id}`;
-    const project = nodes.find((n) => n.id === edge.to && n.type === "project");
+    const project = projects.get(edge.to);
     if (
       !project ||
       knownEvolutions.has(entityId) ||
@@ -128,104 +138,91 @@ export async function loadBoneyard() {
       )
     )
       continue;
-    migration.push({
-      id: entityId,
-      entityId,
-      kind: "evolution",
-      parents: [],
-      at: 0,
-      value: {
-        id: entityId,
-        sourceIds: [edge.from],
-        destinationId: project.id,
-        destinationTitle: project.title,
-        summary: "",
-        createdAt: 0,
-      },
-    });
+    migration.push(
+      makeRev(
+        "evolution",
+        {
+          id: entityId,
+          sourceIds: [edge.from],
+          destinationId: project.id,
+          destinationTitle: project.title,
+          summary: "",
+          createdAt: 0,
+        },
+        [],
+        entityId,
+        0,
+      ),
+    );
   }
+
   if (migration.length) await mergeRevisions(migration);
   return materialize(migration.length ? await dbGetAll<Revision>("boneyard") : records);
 }
 
-export async function saveEntity<K extends Kind>(kind: K, value: EntityMap[K], parents: string[]) {
-  await mergeRevisions([revision(kind, value, parents)]);
-}
+export const saveEntity = <K extends Kind>(kind: K, value: EntityMap[K], parents: string[]) =>
+  mergeRevisions([makeRev(kind, value, parents)]);
 
 export async function evolveIdeas(input: EvolutionInput): Promise<string> {
   let destinationId = "";
-  await dbTransaction(["boneyard", "nodes", "edges"], (tx) => {
-    const read = tx.objectStore("boneyard").getAll();
-    read.onsuccess = () => {
-      try {
-        const snapshot = materialize(parseRevisions(read.result));
-        const prior = snapshot.evolutions.find((e) => e.id === input.operationId);
-        if (prior) {
-          destinationId = prior.destinationId;
-          return;
-        }
-        const sourceIds = [...new Set(input.sourceIds)];
-        if (
-          !sourceIds.length ||
-          sourceIds.some(
-            (id) => !snapshot.ideas.some((i) => i.id === id && i.disposition !== "trash"),
-          )
-        )
-          throw new Error("Choose available source ideas.");
-        if (!input.title.trim()) throw new Error("Give the destination a title.");
-        destinationId = input.destinationId ?? uuidv7();
-        const write = () => {
-          const referenceId = input.destinationId ? uuidv7() : undefined;
-          const destination: GraphNode = referenceId
-            ? {
-                id: referenceId,
-                type: "reference",
-                parentId: destinationId,
-                title: input.title.trim(),
-                synopsis: input.summary,
-              }
-            : {
-                id: destinationId,
-                type: "project",
-                title: input.title.trim(),
-                synopsis: input.summary,
-              };
-          destination.ideaSources = sourceIds.map((id) => {
-            const source = snapshot.ideas.find((i) => i.id === id)!;
-            return { id, title: ideaLabel(source), body: source.body };
-          });
-          tx.objectStore("nodes").put(destination);
-          for (const sourceId of sourceIds)
-            tx.objectStore("edges").put({
-              id: uuidv7(),
-              type: "grew_into",
-              from: sourceId,
-              to: destinationId,
-            } satisfies GraphEdge);
-          tx.objectStore("boneyard").add(
-            revision("evolution", {
-              id: input.operationId,
-              sourceIds,
-              destinationId,
-              destinationTitle: input.title.trim(),
-              summary: input.summary,
-              createdAt: Date.now(),
-              ...(referenceId ? { referenceId } : {}),
-            }),
-          );
-        };
-        if (input.destinationId) {
-          const target = tx.objectStore("nodes").get(input.destinationId);
-          target.onsuccess = () => {
-            if (target.result?.type === "project") write();
-            else tx.abort();
-          };
-        } else write();
-      } catch {
-        tx.abort();
-      }
+  await withBoneyard(["boneyard", "nodes", "edges"], (tx, existing) => {
+    const snapshot = materialize(existing);
+    const prior = snapshot.evolutions.find((e) => e.id === input.operationId);
+    if (prior) {
+      destinationId = prior.destinationId;
+      return;
+    }
+    const sourceIds = [...new Set(input.sourceIds)];
+    const active = new Map(
+      snapshot.ideas.filter((i) => i.disposition !== "trash").map((i) => [i.id, i]),
+    );
+    if (!sourceIds.length || sourceIds.some((id) => !active.has(id)))
+      throw new Error("Choose available source ideas.");
+    const title = input.title.trim();
+    if (!title) throw new Error("Give the destination a title.");
+    destinationId = input.destinationId ?? uuidv7();
+
+    const write = () => {
+      const referenceId = input.destinationId ? uuidv7() : undefined;
+      tx.objectStore("nodes").put({
+        id: referenceId ?? destinationId,
+        type: referenceId ? "reference" : "project",
+        ...(referenceId ? { parentId: destinationId } : {}),
+        title,
+        synopsis: input.summary,
+        ideaSources: sourceIds.map((id) => ({
+          id,
+          title: ideaLabel(active.get(id)!),
+          body: active.get(id)!.body,
+        })),
+      } satisfies GraphNode);
+      for (const from of sourceIds)
+        tx.objectStore("edges").put({
+          id: uuidv7(),
+          type: "grew_into",
+          from,
+          to: destinationId,
+        } satisfies GraphEdge);
+      tx.objectStore("boneyard").add(
+        makeRev("evolution", {
+          id: input.operationId,
+          sourceIds,
+          destinationId,
+          destinationTitle: title,
+          summary: input.summary,
+          createdAt: Date.now(),
+          ...(referenceId ? { referenceId } : {}),
+        }),
+      );
     };
+
+    if (input.destinationId)
+      onReq(tx.objectStore("nodes").get(input.destinationId), tx, (t) =>
+        t?.type === "project" ? write() : tx.abort(),
+      );
+    else write();
   });
+
   const nodes = await dbGetAll<GraphNode>("nodes");
   useGraphStore.setState({
     projects: nodes.filter((n) => n.type === "project"),
@@ -236,31 +233,26 @@ export async function evolveIdeas(input: EvolutionInput): Promise<string> {
 }
 
 export async function exportBoneyard(): Promise<string> {
-  await loadBoneyard();
+  const { revisions } = await loadBoneyard();
   return JSON.stringify(
-    {
-      format: "throughline-boneyard",
-      version: 1,
-      exportedAt: Date.now(),
-      revisions: await dbGetAll<Revision>("boneyard"),
-    },
+    { format: "throughline-boneyard", version: 1, exportedAt: Date.now(), revisions },
     null,
     2,
   );
 }
+
 export async function importBoneyard(text: string): Promise<void> {
   if (text.length > 20_000_000) throw new Error("This backup is too large (20 MB maximum).");
-  const data: unknown = JSON.parse(text);
+  const data = JSON.parse(text) as Record<string, unknown> | null;
   if (
     !data ||
     typeof data !== "object" ||
-    !("format" in data) ||
     data.format !== "throughline-boneyard" ||
-    !("version" in data) ||
     data.version !== 1 ||
     !("revisions" in data)
   )
     throw new Error("Choose a Story Lane Boneyard backup. Story backups belong in Stories.");
   await mergeRevisions(parseRevisions(data.revisions));
 }
+
 export { revisionHeads };

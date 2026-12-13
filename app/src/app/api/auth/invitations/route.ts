@@ -1,5 +1,5 @@
-import { requireIdentity } from "../../../../lib/auth-server";
-import { parseAccounts } from "../../../../lib/account-policy";
+import { inviteCode, jsonError, noStore, requireIdentity } from "../../../../lib/auth-server";
+import { ACCOUNT_LIMIT, parseAccounts } from "../../../../lib/account-policy";
 import { getAccountRegistry } from "../../../../lib/account-registry";
 
 export async function GET(request: Request) {
@@ -7,24 +7,19 @@ export async function GET(request: Request) {
   if (identity instanceof Response) return identity;
   const owner = parseAccounts(process.env.THROUGHLINE_ACCOUNTS)[0];
   if (!owner || owner.uid !== identity.uid || owner.email !== identity.email)
-    return Response.json({ owner: false }, { headers: { "Cache-Control": "no-store" } });
+    return noStore({ owner: false });
   try {
     const registry = getAccountRegistry();
-    if (!registry)
-      return Response.json({ error: "Account storage is unavailable." }, { status: 503 });
+    if (!registry) return jsonError("Account storage is unavailable.", 503);
     const used = await registry.count();
-    const code = process.env.THROUGHLINE_INVITE_CODE;
-    return Response.json(
-      {
-        owner: true,
-        code: code && code.length >= 12 ? code : null,
-        used,
-        limit: 5,
-        remaining: Math.max(0, 5 - used),
-      },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return noStore({
+      owner: true,
+      code: inviteCode(),
+      used,
+      limit: ACCOUNT_LIMIT,
+      remaining: Math.max(0, ACCOUNT_LIMIT - used),
+    });
   } catch {
-    return Response.json({ error: "Could not load invitations. Try again." }, { status: 503 });
+    return jsonError("Could not load invitations. Try again.", 503);
   }
 }
