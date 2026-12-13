@@ -1,116 +1,87 @@
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Clapperboard, Pencil, UsersRound } from "lucide-react";
-import { CHAR_ROLE_SUGGESTIONS, type GraphNode } from "../../types";
-import type { CharacterDetail } from "../../data/characters";
+import { CHAR_ROLE_SUGGESTIONS } from "../../types";
 import { CharacterPoster } from "./CharacterPoster";
+import type { CharacterDraft, CharacterField, CharacterWorkspace } from "./useCharacterWorkspace";
 
-export type CharacterField =
-  | "title"
-  | "age"
-  | "role"
-  | "synopsis"
-  | "traits"
-  | "motivation"
-  | "conflict"
-  | "appearance"
-  | "posterImage"
-  | "backstory"
-  | "relationships";
+export type { CharacterDraft, CharacterField };
 
-export type CharacterDraft = {
-  id: string;
-  isNew?: boolean;
-  values: Record<CharacterField, string>;
-} | null;
-type SceneOption = { id: string; title: string; sequence: string; number: number };
+type FieldDef = [CharacterField, string, string, number?, string?];
+const FIELDS: FieldDef[] = [
+  ["title", "Name", "Character name"],
+  ["age", "Age", "e.g. late 30s, unknown"],
+  ["role", "Story role", "Protagonist, foil…", 0, "character-role-suggestions"],
+  ["synopsis", "Short summary", "Who are they in this story?", 2, "wide"],
+  ["traits", "Traits & voice", "How do they think, speak, or behave?", 2, "02"],
+  ["motivation", "Motivation", "What do they want?", 2, "02"],
+  ["conflict", "Inner conflict or flaw", "What gets in their way?", 2, "02"],
+  ["appearance", "Appearance & style", "Distinctive details, movement, clothing…", 3, "03"],
+  ["backstory", "Backstory", "The history that matters to this story…", 4, "04"],
+  ["relationships", "Relationship notes", "Tensions, loyalties, secrets…", 3, "05"],
+];
+const GROUPS = [
+  ["02", "Personality & motives", "What drives them"],
+  ["03", "Appearance & style", "How they present"],
+  ["04", "Backstory", "What shaped them"],
+  ["05", "Relationship notes", "Private notes on connections"],
+] as const;
 
-interface CharacterDossierProps {
-  character: GraphNode | undefined;
-  draft: CharacterDraft;
-  context: CharacterDetail | undefined;
-  nodes: Record<string, GraphNode>;
-  availableScenes: SceneOption[];
-  onLinkScene: (id: string) => boolean;
+type Props = {
+  ws: CharacterWorkspace;
   onBack: () => void;
-  imageBusy: boolean;
-  imageError: string;
-  onEdit: () => void;
-  onCancel: () => void;
-  onSave: () => void;
-  onCreate: () => void;
   onChoose: (id: string) => void;
   onOpenNode: (id: string) => void;
-  onChangeField: (key: CharacterField, value: string) => void;
-  onUploadPoster: (file?: File) => void;
-  onDelete?: () => void;
-}
+};
 
-export function CharacterDossier({
-  character,
-  draft,
-  context,
-  nodes,
-  availableScenes,
-  onLinkScene,
-  onBack,
-  imageBusy,
-  imageError,
-  onEdit,
-  onCancel,
-  onSave,
-  onCreate,
-  onChoose,
-  onOpenNode,
-  onChangeField,
-  onUploadPoster,
-  onDelete,
-}: CharacterDossierProps) {
+export function CharacterDossier({ ws, onBack, onChoose, onOpenNode }: Props) {
   const [section, setSection] = useState<"profile" | "story">("profile");
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [scenePick, setScenePick] = useState("");
-  const [linkFeedback, setLinkFeedback] = useState("");
+  const [link, setLink] = useState({ open: false, pick: "", feedback: "" });
+  const { character: ch, draft, context: ctx, nodes, availableScenes } = ws;
 
-  if (!character) {
+  if (!ch)
     return (
       <main className="character-dossier" aria-label="Character dossier">
         <div className="character-dossier__start">
           <UsersRound size={32} aria-hidden="true" />
           <h2>Meet your cast</h2>
           <p>Add a character to start building their story.</p>
-          <button onClick={onCreate}>+ New character</button>
+          <button onClick={ws.create}>+ New character</button>
         </div>
       </main>
     );
-  }
 
-  const isEditing = draft?.id === character.id;
+  const isEditing = draft?.id === ch.id;
+  const val = (k: CharacterField) => (isEditing ? draft.values[k] : (ch[k] ?? ""));
+  const sceneCount = ctx?.sceneIds.length ?? 0;
+  const relCount = ctx?.relations.length ?? 0;
+  const groupFields = (num: string) => FIELDS.filter((f) => f[4] === num);
 
-  const value = (key: CharacterField) => (isEditing ? draft.values[key] : (character[key] ?? ""));
-
-  const field = (
-    label: string,
-    key: CharacterField,
-    placeholder: string,
-    rows = 0,
-    list?: string,
-  ) => {
-    const props = {
+  const renderField = ([key, label, placeholder, rows = 0, extra]: FieldDef) => {
+    const fp = {
       "aria-label": label,
-      value: value(key),
+      value: val(key),
       placeholder,
       onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-        onChangeField(key, e.target.value),
+        ws.changeField(key, e.target.value),
     };
-    return (
-      <label className="character-dossier__field">
+    const list = extra === "character-role-suggestions" ? extra : undefined;
+    const el = (
+      <label className="character-dossier__field" key={key}>
         <span>{label}</span>
-        {rows ? <textarea {...props} rows={rows} /> : <input {...props} list={list} />}
+        {rows ? <textarea {...fp} rows={rows} /> : <input {...fp} list={list} />}
       </label>
+    );
+    return extra === "wide" ? (
+      <div className="character-dossier__wide" key={key}>
+        {el}
+      </div>
+    ) : (
+      el
     );
   };
 
-  const renderLinks = (ids: string[], empty: string) => {
-    return ids.length ? (
+  const renderLinks = (ids: string[] | undefined, empty: string) =>
+    ids?.length ? (
       ids.map((id) => (
         <button key={id} className="character-dossier__link" onClick={() => onOpenNode(id)}>
           {nodes[id]?.title ?? id}
@@ -119,11 +90,174 @@ export function CharacterDossier({
     ) : (
       <span className="character-dossier__muted">{empty}</span>
     );
+
+  const row = (heading: ReactNode, body: ReactNode) => (
+    <div className="character-dossier__context-row">
+      <strong>{heading}</strong>
+      <div>{body}</div>
+    </div>
+  );
+
+  const onDelete = () =>
+    window.confirm(`Delete character "${ch.title || "Untitled"}"? This cannot be undone.`) &&
+    ws.remove();
+
+  const onLinkSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!link.pick) return;
+    const title = availableScenes.find((s) => s.id === link.pick)?.title;
+    if (ws.linkScene(link.pick))
+      setLink({
+        open: false,
+        pick: "",
+        feedback: title ? `Linked ${title}.` : "Appearance linked.",
+      });
   };
+
+  const onPoster = (e: ChangeEvent<HTMLInputElement>) => {
+    void ws.uploadPoster(e.target.files?.[0]);
+    e.target.value = "";
+  };
+
+  const profileBody = (
+    <>
+      <p
+        className={`character-dossier__summary${ch.synopsis ? "" : " character-dossier__summary--empty"}`}
+      >
+        {ch.synopsis || "Add an introduction to bring this character into focus."}
+      </p>
+      {FIELDS.slice(4).some(([k]) => ch[k]?.trim()) && (
+        <section className="character-dossier__read" aria-label="Character details">
+          {GROUPS.map(([num, title]) => {
+            const items = groupFields(num).filter(([k]) => ch[k]?.trim());
+            return items.length ? (
+              <div className="character-dossier__read-group" key={title}>
+                <h3>{title}</h3>
+                {items.map(([k, label]) => (
+                  <div className="character-dossier__read-item" key={k}>
+                    <strong>{k === "appearance" ? "Appearance" : label}</strong>
+                    <p>{ch[k]}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null;
+          })}
+        </section>
+      )}
+    </>
+  );
+
+  const storyBody = (
+    <section className="character-dossier__context" aria-label="Story context">
+      <div className="character-dossier__section-heading">
+        <Clapperboard size={18} aria-hidden="true" />
+        <h3>In the story</h3>
+      </div>
+      {row(
+        <>
+          Scenes <em>{sceneCount}</em>
+        </>,
+        <>
+          {renderLinks(ctx?.sceneIds, "No scenes linked yet")}
+          {availableScenes.length > 0 && (
+            <button
+              type="button"
+              className="character-dossier__link cast-link-add"
+              aria-expanded={link.open}
+              onClick={() => setLink({ open: !link.open, pick: "", feedback: "" })}
+            >
+              + Link appearance
+            </button>
+          )}
+        </>,
+      )}
+      {link.open && availableScenes.length > 0 && (
+        <form className="cast-link-form" onSubmit={onLinkSubmit}>
+          <label htmlFor="cast-appearance-scene">Scene appearance</label>
+          <select
+            id="cast-appearance-scene"
+            value={link.pick}
+            onChange={(e) => setLink((l) => ({ ...l, pick: e.target.value }))}
+          >
+            <option value="">Choose a scene</option>
+            {availableScenes.map((s) => (
+              <option key={s.id} value={s.id}>
+                {`${s.number}. ${s.title}${s.sequence ? " · " + s.sequence : ""}`}
+              </option>
+            ))}
+          </select>
+          <button className="character-dossier__edit" type="submit" disabled={!link.pick}>
+            Link scene
+          </button>
+        </form>
+      )}
+      {link.feedback && (
+        <p className="cast-link-feedback" role="status">
+          {link.feedback}
+        </p>
+      )}
+      {ctx?.firstSceneId && (
+        <p className="character-dossier__first-last">
+          First: {nodes[ctx.firstSceneId]?.title}
+          {ctx.lastSceneId && ctx.lastSceneId !== ctx.firstSceneId
+            ? ` · Last: ${nodes[ctx.lastSceneId]?.title}`
+            : ""}
+        </p>
+      )}
+      {row(
+        "Relations",
+        ctx?.relations.length ? (
+          ctx.relations.map((r) => (
+            <button
+              key={r.otherId}
+              className="character-dossier__link"
+              onClick={() => onChoose(r.otherId)}
+            >
+              {nodes[r.otherId]?.title ?? r.otherId}
+              {r.label ? <em> · {r.label}</em> : null}
+            </button>
+          ))
+        ) : (
+          <span className="character-dossier__muted">No relations linked yet</span>
+        ),
+      )}
+      {row("Themes", renderLinks(ctx?.themeIds, "None linked"))}
+      {row("Locations", renderLinks(ctx?.locationIds, "None linked"))}
+    </section>
+  );
+
+  const editBody = (
+    <>
+      <section className="character-dossier__section" aria-label="Essentials">
+        <div className="character-dossier__section-heading">
+          <span>01</span>
+          <h3>Essentials</h3>
+        </div>
+        <div className="character-dossier__grid">{FIELDS.slice(0, 4).map(renderField)}</div>
+      </section>
+      {GROUPS.map(([num, title, subtitle]) => {
+        const fs = groupFields(num);
+        return (
+          <details
+            key={num}
+            className="character-dossier__fold"
+            open={fs.some(([k]) => Boolean(ch[k]))}
+          >
+            <summary>
+              <span>{num}</span>
+              <strong>{title}</strong>
+              <small>{subtitle}</small>
+            </summary>
+            <div className="character-dossier__fold-body">{fs.map(renderField)}</div>
+          </details>
+        );
+      })}
+    </>
+  );
 
   return (
     <main className="character-dossier" aria-label="Character dossier">
-      <div className="character-dossier__inner" key={character.id}>
+      <div className="character-dossier__inner" key={ch.id}>
         <header className="character-dossier__header">
           {!isEditing && (
             <button type="button" className="cast-back character-dossier__cancel" onClick={onBack}>
@@ -132,43 +266,33 @@ export function CharacterDossier({
           )}
           <div className="cast-profile-title">
             <span className="character-dossier__eyebrow">Character dossier</span>
-            <h2>{character.title || "Untitled character"}</h2>
+            <h2>{ch.title || "Untitled character"}</h2>
           </div>
           <div className="character-dossier__actions">
             {isEditing ? (
               <>
-                <button type="button" className="character-dossier__cancel" onClick={onCancel}>
+                <button type="button" className="character-dossier__cancel" onClick={ws.cancel}>
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="character-dossier__edit"
-                  disabled={imageBusy || !draft.values.title.trim()}
-                  onClick={onSave}
+                  disabled={ws.image.busy || !draft.values.title.trim()}
+                  onClick={ws.save}
                 >
                   Save changes
                 </button>
               </>
             ) : (
               <>
-                {onDelete && (
-                  <button
-                    type="button"
-                    className="character-dossier__cancel character-dossier__cancel--danger"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete character "${character.title || "Untitled"}"? This cannot be undone.`,
-                        )
-                      ) {
-                        onDelete();
-                      }
-                    }}
-                  >
-                    Delete
-                  </button>
-                )}
-                <button type="button" className="character-dossier__edit" onClick={onEdit}>
+                <button
+                  type="button"
+                  className="character-dossier__cancel character-dossier__cancel--danger"
+                  onClick={onDelete}
+                >
+                  Delete
+                </button>
+                <button type="button" className="character-dossier__edit" onClick={() => ws.edit()}>
                   <Pencil size={13} aria-hidden="true" /> Edit profile
                 </button>
               </>
@@ -177,44 +301,37 @@ export function CharacterDossier({
         </header>
 
         <div className="character-identity">
-          <CharacterPoster id={character.id} title={character.title} src={value("posterImage")} />
+          <CharacterPoster id={ch.id} title={ch.title} src={val("posterImage")} />
           <div>
             <span className="character-dossier__eyebrow">At a glance</span>
-            <p>
-              {[character.role, character.age].filter(Boolean).join(" · ") || "Character profile"}
-            </p>
+            <p>{[ch.role, ch.age].filter(Boolean).join(" · ") || "Character profile"}</p>
             <div className="cast-identity__facts">
               <span className="character-identity__scenes">
-                <strong>{context?.sceneIds.length ?? 0}</strong> linked{" "}
-                {context?.sceneIds.length === 1 ? "scene" : "scenes"}
+                <strong>{sceneCount}</strong> linked {sceneCount === 1 ? "scene" : "scenes"}
               </span>
               <span className="character-identity__scenes">
-                <strong>{context?.relations.length ?? 0}</strong> character{" "}
-                {context?.relations.length === 1 ? "link" : "links"}
+                <strong>{relCount}</strong> character {relCount === 1 ? "link" : "links"}
               </span>
             </div>
             {isEditing && (
               <div className="character-poster__controls">
                 <label className="character-poster__upload">
-                  {imageBusy ? "Preparing image…" : "Upload poster"}
+                  {ws.image.busy ? "Preparing image…" : "Upload poster"}
                   <input
                     aria-label="Upload character poster"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
-                    disabled={imageBusy}
-                    onChange={(event) => {
-                      onUploadPoster(event.target.files?.[0]);
-                      event.target.value = "";
-                    }}
+                    disabled={ws.image.busy}
+                    onChange={onPoster}
                   />
                 </label>
-                {value("posterImage") && (
-                  <button type="button" onClick={() => onChangeField("posterImage", "")}>
+                {val("posterImage") && (
+                  <button type="button" onClick={() => ws.changeField("posterImage", "")}>
                     Remove image
                   </button>
                 )}
                 <small>JPG, PNG or WebP · cropped to portrait</small>
-                {imageError && <span role="alert">{imageError}</span>}
+                {ws.image.error && <span role="alert">{ws.image.error}</span>}
               </div>
             )}
           </div>
@@ -239,238 +356,7 @@ export function CharacterDossier({
           </div>
         )}
 
-        {!isEditing ? (
-          section === "profile" && (
-            <>
-              {character.synopsis ? (
-                <p className="character-dossier__summary">{character.synopsis}</p>
-              ) : (
-                <p className="character-dossier__summary character-dossier__summary--empty">
-                  Add an introduction to bring this character into focus.
-                </p>
-              )}
-              {(
-                [
-                  "traits",
-                  "motivation",
-                  "conflict",
-                  "appearance",
-                  "backstory",
-                  "relationships",
-                ] as CharacterField[]
-              ).some((key) => Boolean(character[key]?.trim())) ? (
-                <section className="character-dossier__read" aria-label="Character details">
-                  {(
-                    [
-                      ["Personality & motives", ["traits", "motivation", "conflict"]],
-                      ["Appearance & style", ["appearance"]],
-                      ["Backstory", ["backstory"]],
-                      ["Relationship notes", ["relationships"]],
-                    ] as [string, CharacterField[]][]
-                  ).map(
-                    ([heading, keys]) =>
-                      keys.some((key) => character[key]?.trim()) && (
-                        <div className="character-dossier__read-group" key={heading}>
-                          <h3>{heading}</h3>
-                          {keys
-                            .filter((key) => character[key]?.trim())
-                            .map((key) => (
-                              <div className="character-dossier__read-item" key={key}>
-                                <strong>
-                                  {
-                                    (
-                                      {
-                                        traits: "Traits & voice",
-                                        motivation: "Motivation",
-                                        conflict: "Inner conflict or flaw",
-                                        appearance: "Appearance",
-                                        backstory: "Backstory",
-                                        relationships: "Relationship notes",
-                                      } as Partial<Record<CharacterField, string>>
-                                    )[key]
-                                  }
-                                </strong>
-                                <p>{character[key]}</p>
-                              </div>
-                            ))}
-                        </div>
-                      ),
-                  )}
-                </section>
-              ) : null}
-            </>
-          )
-        ) : (
-          <>
-            <section className="character-dossier__section" aria-label="Essentials">
-              <div className="character-dossier__section-heading">
-                <span>01</span>
-                <h3>Essentials</h3>
-              </div>
-              <div className="character-dossier__grid">
-                {field("Name", "title", "Character name")}
-                {field("Age", "age", "e.g. late 30s, unknown")}
-                {field("Story role", "role", "Protagonist, foil…", 0, "character-role-suggestions")}
-                <div className="character-dossier__wide">
-                  {field("Short summary", "synopsis", "Who are they in this story?", 2)}
-                </div>
-              </div>
-            </section>
-            <details
-              className="character-dossier__fold"
-              open={Boolean(character.traits || character.motivation || character.conflict)}
-            >
-              <summary>
-                <span>02</span>
-                <strong>Personality & motives</strong>
-                <small>What drives them</small>
-              </summary>
-              <div className="character-dossier__fold-body">
-                {field("Traits & voice", "traits", "How do they think, speak, or behave?", 2)}
-                {field("Motivation", "motivation", "What do they want?", 2)}
-                {field("Inner conflict or flaw", "conflict", "What gets in their way?", 2)}
-              </div>
-            </details>
-            <details className="character-dossier__fold" open={Boolean(character.appearance)}>
-              <summary>
-                <span>03</span>
-                <strong>Appearance & style</strong>
-                <small>How they present</small>
-              </summary>
-              <div className="character-dossier__fold-body">
-                {field(
-                  "Appearance & style",
-                  "appearance",
-                  "Distinctive details, movement, clothing…",
-                  3,
-                )}
-              </div>
-            </details>
-            <details className="character-dossier__fold" open={Boolean(character.backstory)}>
-              <summary>
-                <span>04</span>
-                <strong>Backstory</strong>
-                <small>What shaped them</small>
-              </summary>
-              <div className="character-dossier__fold-body">
-                {field("Backstory", "backstory", "The history that matters to this story…", 4)}
-              </div>
-            </details>
-            <details className="character-dossier__fold" open={Boolean(character.relationships)}>
-              <summary>
-                <span>05</span>
-                <strong>Relationship notes</strong>
-                <small>Private notes on connections</small>
-              </summary>
-              <div className="character-dossier__fold-body">
-                {field("Relationship notes", "relationships", "Tensions, loyalties, secrets…", 3)}
-              </div>
-            </details>
-          </>
-        )}
-
-        {!isEditing && section === "story" && (
-          <section className="character-dossier__context" aria-label="Story context">
-            <div className="character-dossier__section-heading">
-              <Clapperboard size={18} aria-hidden="true" />
-              <h3>In the story</h3>
-            </div>
-            <div className="character-dossier__context-row">
-              <strong>
-                Scenes <em>{context?.sceneIds.length ?? 0}</em>
-              </strong>
-              <div>
-                {renderLinks(context?.sceneIds ?? [], "No scenes linked yet")}
-                {availableScenes.length > 0 && (
-                  <button
-                    type="button"
-                    className="character-dossier__link cast-link-add"
-                    aria-expanded={linkOpen}
-                    onClick={() => {
-                      setLinkOpen(!linkOpen);
-                      setScenePick("");
-                      setLinkFeedback("");
-                    }}
-                  >
-                    + Link appearance
-                  </button>
-                )}
-              </div>
-            </div>
-            {linkOpen && availableScenes.length > 0 && (
-              <form
-                className="cast-link-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (!scenePick) return;
-                  const title = availableScenes.find((scene) => scene.id === scenePick)?.title;
-                  if (onLinkScene(scenePick)) {
-                    setLinkFeedback(title ? `Linked ${title}.` : "Appearance linked.");
-                    setScenePick("");
-                    setLinkOpen(false);
-                  }
-                }}
-              >
-                <label htmlFor="cast-appearance-scene">Scene appearance</label>
-                <select
-                  id="cast-appearance-scene"
-                  value={scenePick}
-                  onChange={(event) => setScenePick(event.target.value)}
-                >
-                  <option value="">Choose a scene</option>
-                  {availableScenes.map((scene) => (
-                    <option key={scene.id} value={scene.id}>
-                      {`${scene.number}. ${scene.title}${scene.sequence ? " · " + scene.sequence : ""}`}
-                    </option>
-                  ))}
-                </select>
-                <button className="character-dossier__edit" type="submit" disabled={!scenePick}>
-                  Link scene
-                </button>
-              </form>
-            )}
-            {linkFeedback && (
-              <p className="cast-link-feedback" role="status">
-                {linkFeedback}
-              </p>
-            )}
-            {context?.firstSceneId && (
-              <p className="character-dossier__first-last">
-                First: {nodes[context.firstSceneId]?.title}
-                {context.lastSceneId && context.lastSceneId !== context.firstSceneId
-                  ? ` · Last: ${nodes[context.lastSceneId]?.title}`
-                  : ""}
-              </p>
-            )}
-            <div className="character-dossier__context-row">
-              <strong>Relations</strong>
-              <div>
-                {context?.relations.length ? (
-                  context.relations.map((r) => (
-                    <button
-                      key={r.otherId}
-                      className="character-dossier__link"
-                      onClick={() => onChoose(r.otherId)}
-                    >
-                      {nodes[r.otherId]?.title ?? r.otherId}
-                      {r.label ? <em> · {r.label}</em> : null}
-                    </button>
-                  ))
-                ) : (
-                  <span className="character-dossier__muted">No relations linked yet</span>
-                )}
-              </div>
-            </div>
-            <div className="character-dossier__context-row">
-              <strong>Themes</strong>
-              <div>{renderLinks(context?.themeIds ?? [], "None linked")}</div>
-            </div>
-            <div className="character-dossier__context-row">
-              <strong>Locations</strong>
-              <div>{renderLinks(context?.locationIds ?? [], "None linked")}</div>
-            </div>
-          </section>
-        )}
+        {isEditing ? editBody : section === "profile" ? profileBody : storyBody}
 
         <datalist id="character-role-suggestions">
           {CHAR_ROLE_SUGGESTIONS.map((role) => (

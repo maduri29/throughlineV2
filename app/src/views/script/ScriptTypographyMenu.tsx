@@ -1,17 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Type } from "lucide-react";
 import {
   FONT_SIZES,
   LINE_HEIGHTS,
   SCRIPT_FONTS,
   getFontOption,
-  type ScriptFontId,
-  type ScriptFontSize,
-  type ScriptLineHeight,
   type ScriptTypographyState,
 } from "./scriptTypography";
+import { bem, btn, useOutsideClose } from "./scriptWorkspace";
 import "./script-typography.css";
 
+const LH_VALUES = LINE_HEIGHTS.map((x) => x.value);
 type Props = {
   typography: ScriptTypographyState;
   onChange: (next: ScriptTypographyState) => void;
@@ -27,47 +26,95 @@ export default function ScriptTypographyMenu({
 }: Props) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
+  const close = () => setOpen(false);
+  useOutsideClose(open, containerRef, close);
   const currentFont = getFontOption(typography.fontId);
+  const patch = (next: Partial<ScriptTypographyState>) => onChange({ ...typography, ...next });
+  const pillRow = <K extends "fontSize" | "lineHeight">(
+    label: string,
+    values: readonly ScriptTypographyState[K][],
+    unit: string,
+    key: K,
+  ) => (
+    <div className="tln-script-typo__section">
+      <span className="tln-script-typo__label">{label}</span>
+      <div className="tln-script-typo__row">
+        {values.map((v) => (
+          <button
+            key={v}
+            {...btn(bem("tln-script-typo__pill", typography[key] === v), () => patch({ [key]: v }))}
+          >
+            {v}
+            {unit}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
-  const selectFont = (fontId: ScriptFontId) => {
-    onChange({ ...typography, fontId });
-  };
+  const popover = open && (
+    <>
+      <div className="tln-script-typo__scrim" aria-hidden="true" onClick={close} />
+      <div className="tln-script-typo__popover" role="dialog" aria-label="Script Typography">
+        <div className="tln-script-typo__handle" aria-hidden="true" />
+        <div className="tln-script-typo__header">
+          <div>
+            <div className="tln-script-typo__title">Telugu & Script Typography</div>
+            <div className="tln-script-typo__sub">తెలుగు ఫాంట్ & అక్షర అమరికలు</div>
+          </div>
+          <button {...btn("tln-script-typo__close", close)} aria-label="Close typography menu">
+            ×
+          </button>
+        </div>
+        <div className="tln-script-typo__section">
+          <span className="tln-script-typo__label">Screenplay Font (తెలుగు ఫాంట్లు)</span>
+          <div className="tln-script-typo__fonts">
+            {SCRIPT_FONTS.map((f) => (
+              <button
+                key={f.id}
+                {...btn(bem("tln-script-typo__font-item", f.id === typography.fontId), () =>
+                  patch({ fontId: f.id }),
+                )}
+              >
+                <div className="tln-script-typo__font-name">
+                  <span>{f.name}</span>
+                  <span className="tln-script-typo__font-native">{f.nativeName}</span>
+                </div>
+                <div className="tln-script-typo__font-sample" style={{ fontFamily: f.cssFamily }}>
+                  {f.sampleText}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+        {pillRow("Size (అక్షర పరిమాణం)", FONT_SIZES, "px", "fontSize")}
+        {pillRow("Line Height (వరుసల ఎడం)", LH_VALUES, "x", "lineHeight")}
+        <div className="tln-script-typo__tip">
+          <strong>Telugu Screenplay Tip:</strong> Character names in Telugu Fountain format use{" "}
+          <code>@</code> (e.g. <code>@రమేష్</code> or <code>@రమేష్ (నవ్వుతూ)</code>) so they align as
+          dialogue cues.
+          {onInsertCueSnippet && (
+            <button
+              {...btn("tln-btn", () => {
+                onInsertCueSnippet();
+                close();
+              })}
+              style={{ marginTop: "6px", width: "100%", justifyContent: "center" }}
+            >
+              + Insert Telugu Character Cue (@)
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
 
-  const selectSize = (fontSize: ScriptFontSize) => {
-    onChange({ ...typography, fontSize });
-  };
-
-  const selectLineHeight = (lineHeight: ScriptLineHeight) => {
-    onChange({ ...typography, lineHeight });
-  };
-
+  const tip = `Screenplay Typography: ${currentFont.name} (${typography.fontSize}pt) · Telugu font support`;
   return (
     <div className="tln-script-typo" ref={containerRef}>
       <button
-        type="button"
-        className={`tln-script-typo__btn${compact ? " tln-script-typo__btn--compact" : ""}`}
-        title={`Screenplay Typography: ${currentFont.name} (${typography.fontSize}pt) · Telugu font support`}
+        {...btn(bem("tln-script-typo__btn", compact, "--compact"), () => setOpen((p) => !p), tip)}
         aria-label="Screenplay typography and Telugu fonts"
-        onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
       >
         <Type size={15} aria-hidden="true" />
@@ -79,118 +126,7 @@ export default function ScriptTypographyMenu({
           </>
         )}
       </button>
-
-      {open && (
-        <>
-          <div
-            className="tln-script-typo__scrim"
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-          />
-          <div className="tln-script-typo__popover" role="dialog" aria-label="Script Typography">
-            <div className="tln-script-typo__handle" aria-hidden="true" />
-            <div className="tln-script-typo__header">
-              <div>
-                <div className="tln-script-typo__title">Telugu & Script Typography</div>
-                <div className="tln-script-typo__sub">తెలుగు ఫాంట్ & అక్షర అమరికలు</div>
-              </div>
-              <button
-                type="button"
-                className="tln-script-typo__close"
-                aria-label="Close typography menu"
-                onClick={() => setOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="tln-script-typo__section">
-              <span className="tln-script-typo__label">Screenplay Font (తెలుగు ఫాంట్లు)</span>
-              <div className="tln-script-typo__fonts">
-                {SCRIPT_FONTS.map((font) => {
-                  const isActive = font.id === typography.fontId;
-                  return (
-                    <button
-                      key={font.id}
-                      type="button"
-                      className={`tln-script-typo__font-item${
-                        isActive ? " tln-script-typo__font-item--active" : ""
-                      }`}
-                      onClick={() => selectFont(font.id)}
-                    >
-                      <div className="tln-script-typo__font-name">
-                        <span>{font.name}</span>
-                        <span className="tln-script-typo__font-native">{font.nativeName}</span>
-                      </div>
-                      <div
-                        className="tln-script-typo__font-sample"
-                        style={{ fontFamily: font.cssFamily }}
-                      >
-                        {font.sampleText}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="tln-script-typo__section">
-              <span className="tln-script-typo__label">Size (అక్షర పరిమాణం)</span>
-              <div className="tln-script-typo__row">
-                {FONT_SIZES.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    className={`tln-script-typo__pill${
-                      typography.fontSize === size ? " tln-script-typo__pill--active" : ""
-                    }`}
-                    onClick={() => selectSize(size)}
-                  >
-                    {size}px
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="tln-script-typo__section">
-              <span className="tln-script-typo__label">Line Height (వరుసల ఎడం)</span>
-              <div className="tln-script-typo__row">
-                {LINE_HEIGHTS.map((lh) => (
-                  <button
-                    key={lh.value}
-                    type="button"
-                    className={`tln-script-typo__pill${
-                      typography.lineHeight === lh.value ? " tln-script-typo__pill--active" : ""
-                    }`}
-                    onClick={() => selectLineHeight(lh.value)}
-                  >
-                    {lh.value}x
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="tln-script-typo__tip">
-              <strong>Telugu Screenplay Tip:</strong> Character names in Telugu Fountain format use{" "}
-              <code>@</code> (e.g. <code>@రమేష్</code> or <code>@రమేష్ (నవ్వుతూ)</code>) so they align as
-              dialogue cues.
-              {onInsertCueSnippet && (
-                <button
-                  type="button"
-                  className="tln-btn"
-                  style={{ marginTop: "6px", width: "100%", justifyContent: "center" }}
-                  onClick={() => {
-                    onInsertCueSnippet();
-                    setOpen(false);
-                  }}
-                >
-                  + Insert Telugu Character Cue (@)
-                </button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+      {popover}
     </div>
   );
 }

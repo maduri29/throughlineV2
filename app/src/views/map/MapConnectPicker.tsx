@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { connectionTypeLabel } from "../../data/connections";
 import type { EdgeType } from "../../types";
-import type { PendingConnect } from "./mapLayout";
+import type { MapWorkspace } from "./useMapWorkspace";
 
-type Props = {
-  pending: PendingConnect;
-  allowedTypes: EdgeType[];
-  onPick: (type: EdgeType, label: string) => boolean;
-  onCancel: () => void;
-};
-
-export default function MapConnectPicker({ pending, allowedTypes, onPick, onCancel }: Props) {
+export default function MapConnectPicker({ ws, onDone }: { ws: MapWorkspace; onDone: () => void }) {
+  const pending = ws.pending!;
+  const allowedTypes = ws.pendingTypes;
   const box = useRef<HTMLDialogElement>(null);
   const [pick, setPick] = useState<EdgeType | null>(null);
   const [label, setLabel] = useState("");
@@ -18,21 +13,25 @@ export default function MapConnectPicker({ pending, allowedTypes, onPick, onCanc
   const type = pick && allowedTypes.includes(pick) ? pick : allowedTypes[0];
 
   useEffect(() => {
-    const dialog = box.current;
-    if (!dialog) return;
-    dialog.showModal();
-    const { offsetWidth, offsetHeight } = dialog;
-    dialog.style.left =
-      Math.max(8, Math.min(pending.x, window.innerWidth - offsetWidth - 8)) + "px";
-    dialog.style.top =
-      Math.max(8, Math.min(pending.y, window.innerHeight - offsetHeight - 8)) + "px";
-    (dialog.querySelector("select") ?? dialog.querySelector("button"))?.focus();
-    return () => dialog.close();
+    const d = box.current;
+    if (!d) return;
+    d.showModal();
+    d.style.left = `${Math.max(8, Math.min(pending.x, window.innerWidth - d.offsetWidth - 8))}px`;
+    d.style.top = `${Math.max(8, Math.min(pending.y, window.innerHeight - d.offsetHeight - 8))}px`;
+    (d.querySelector("select") ?? d.querySelector("button"))?.focus();
+    return () => d.close();
   }, [pending]);
 
-  const cancel = () => {
+  const cancel = () => (box.current?.close(), ws.setPending(null), onDone());
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!type) return;
     box.current?.close();
-    onCancel();
+    if (ws.pickType(type, label)) onDone();
+    else {
+      box.current?.showModal();
+      setError(true);
+    }
   };
 
   return (
@@ -40,49 +39,28 @@ export default function MapConnectPicker({ pending, allowedTypes, onPick, onCanc
       ref={box}
       className="tln-picker"
       aria-label="Connect story elements"
-      onCancel={(event) => {
-        event.preventDefault();
-        cancel();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) cancel();
-      }}
+      onCancel={(e) => (e.preventDefault(), cancel())}
+      onClick={(e) => e.target === e.currentTarget && cancel()}
     >
-      <form
-        className="tln-conn-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!type) return;
-          const dialog = box.current;
-          // Close before Map restores canvas focus. Reopen if validation fails.
-          dialog?.close();
-          if (!onPick(type, label)) {
-            dialog?.showModal();
-            setError(true);
-          }
-        }}
-      >
+      <form className="tln-conn-form" onSubmit={onSubmit}>
         {type ? (
           <>
             <label>
               Connection type
               <select
                 value={type}
-                onChange={(event) => {
-                  setPick(event.target.value as EdgeType);
-                  setError(false);
-                }}
+                onChange={(e) => (setPick(e.target.value as EdgeType), setError(false))}
               >
-                {allowedTypes.map((option) => (
-                  <option key={option} value={option}>
-                    {connectionTypeLabel(option)}
+                {allowedTypes.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {connectionTypeLabel(opt)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
               Relationship label (optional)
-              <input value={label} onChange={(event) => setLabel(event.target.value)} />
+              <input value={label} onChange={(e) => setLabel(e.target.value)} />
             </label>
           </>
         ) : (

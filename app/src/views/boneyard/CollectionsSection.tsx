@@ -1,70 +1,93 @@
 import { useState, type FormEvent } from "react";
 import type { Collection } from "../../data/boneyard/types";
-import { CollectionEditor } from "./CollectionEditor";
+import { RunBtn } from "./Draft";
 import type { BoneyardController } from "./useBoneyard";
 
-interface CollectionsSectionProps {
+function CollectionEditor({
+  c,
+  by,
+  onRemoved,
+}: {
+  c: Collection;
   by: BoneyardController;
-  activeCollections: Collection[];
-  deletedCollections: Collection[];
-  selectedCollectionId: string;
-  onCollectionRemoved: (id: string) => void;
+  onRemoved: () => void;
+}) {
+  const [title, setTitle] = useState(c.title);
+  const [description, setDescription] = useState(c.description);
+  return (
+    <details className="by-collection-editor">
+      <summary>{c.title}</summary>
+      <label>
+        Name
+        <input value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label>
+        Description
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <div className="by-actions">
+        <RunBtn
+          by={by}
+          disabled={!title.trim()}
+          run={() => by.editCollection(c.id, { title, description })}
+        >
+          Save collection
+        </RunBtn>
+        <RunBtn by={by} run={() => by.editCollection(c.id, { deleted: true })} after={onRemoved}>
+          Remove collection, keep ideas
+        </RunBtn>
+      </div>
+    </details>
+  );
 }
 
 export function CollectionsSection({
   by,
-  activeCollections,
-  deletedCollections,
-  selectedCollectionId,
-  onCollectionRemoved,
-}: CollectionsSectionProps) {
-  const [collectionTitle, setCollectionTitle] = useState("");
-
-  const handleCreate = (e: FormEvent) => {
+  active,
+  selectedId,
+  onRemoved,
+}: {
+  by: BoneyardController;
+  active: Collection[];
+  selectedId: string;
+  onRemoved: (id: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const deleted = by.snapshot.collections.filter((c) => c.deleted);
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void by
-      .run(() => by.createCollection(collectionTitle))
-      .then((ok) => {
-        if (ok) setCollectionTitle("");
-      });
+    void by.run(() => by.createCollection(title)).then((ok) => ok && setTitle(""));
   };
-
   return (
     <details className="by-collections">
       <summary>
-        Collections <span>{activeCollections.length}</span>
+        Collections <span>{active.length}</span>
       </summary>
-      <form className="by-actions" onSubmit={handleCreate}>
+      <form className="by-actions" onSubmit={onSubmit}>
         <input
           aria-label="New collection name"
           placeholder="A loose collection…"
-          value={collectionTitle}
-          onChange={(e) => setCollectionTitle(e.target.value)}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
         />
-        <button className="tln-btn" disabled={!collectionTitle.trim() || by.pending}>
+        <button className="tln-btn" disabled={!title.trim() || by.pending}>
           Create collection
         </button>
       </form>
-      {activeCollections.map((c) => (
+      {active.map((c) => (
         <CollectionEditor
           key={c.id}
-          collection={c}
+          c={c}
           by={by}
-          onRemoved={() => {
-            if (selectedCollectionId === c.id) onCollectionRemoved(c.id);
-          }}
+          onRemoved={() => selectedId === c.id && onRemoved(c.id)}
         />
       ))}
-      {deletedCollections.map((c) => (
+      {deleted.map((c) => (
         <p key={c.id}>
           {c.title}{" "}
-          <button
-            className="tln-btn"
-            disabled={by.pending}
-            onClick={() => void by.run(() => by.editCollection(c.id, { deleted: false }))}
-          >
+          <RunBtn by={by} run={() => by.editCollection(c.id, { deleted: false })}>
             Restore collection
-          </button>
+          </RunBtn>
         </p>
       ))}
     </details>

@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGraphStore } from "../../store";
 import { uuidv7 } from "../../data/uuid";
 import { ideaLabel } from "../../data/boneyard/repository";
+import { RunBtn } from "./Draft";
 import type { BoneyardController } from "./useBoneyard";
 
 export function EvolutionPreview({
@@ -26,14 +27,12 @@ export function EvolutionPreview({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+
   return (
     <dialog
       ref={dialog}
       className="by-evolve"
-      onCancel={(event) => {
-        if (by.pending) event.preventDefault();
-        else onClose();
-      }}
+      onCancel={(e) => (by.pending ? e.preventDefault() : onClose())}
     >
       <h2>
         {result ? "The idea has somewhere new to go." : "Evolve without leaving the idea behind"}
@@ -105,25 +104,24 @@ export function EvolutionPreview({
             </p>
           )}
           <div className="by-actions">
-            <button
-              className="tln-btn tln-btn--accent"
-              disabled={by.pending || !title.trim()}
-              onClick={() =>
-                void by.run(async () => {
-                  setResult(
-                    await by.evolve({
-                      operationId,
-                      sourceIds,
-                      title,
-                      summary,
-                      ...(destination ? { destinationId: destination } : {}),
-                    }),
-                  );
-                })
+            <RunBtn
+              by={by}
+              accent
+              disabled={!title.trim()}
+              run={async () =>
+                setResult(
+                  await by.evolve({
+                    operationId,
+                    sourceIds,
+                    title,
+                    summary,
+                    ...(destination ? { destinationId: destination } : {}),
+                  }),
+                )
               }
             >
               {by.pending ? "Creating…" : "Confirm evolution"}
-            </button>
+            </RunBtn>
             <button className="tln-btn" disabled={by.pending} onClick={onClose}>
               Cancel
             </button>

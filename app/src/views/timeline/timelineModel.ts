@@ -3,38 +3,34 @@ import type { GraphEdge, GraphNode } from "../../types";
 
 export type DraftFilter = "all" | "outline" | "drafted" | "review";
 
-export function draftStatus(scene: GraphNode): Exclude<DraftFilter, "all"> {
-  return scene.needsWork ? "review" : scene.fountain?.trim() ? "drafted" : "outline";
-}
+export const draftStatus = (scene: GraphNode): Exclude<DraftFilter, "all"> =>
+  scene.needsWork ? "review" : scene.fountain?.trim() ? "drafted" : "outline";
 
-export function matchesDraft(scene: GraphNode, status: DraftFilter) {
-  if (status === "all") return true;
-  if (status === "review") return Boolean(scene.needsWork);
-  const hasDraft = Boolean(scene.fountain?.trim());
-  return status === "drafted" ? hasDraft : !hasDraft;
-}
+export const matchesDraft = (scene: GraphNode, status: DraftFilter) =>
+  status === "all"
+    ? true
+    : status === "review"
+      ? Boolean(scene.needsWork)
+      : Boolean(scene.fountain?.trim()) === (status === "drafted");
 
 export function timelineLocations(
   nodes: Record<string, GraphNode>,
   edges: Record<string, GraphEdge>,
 ) {
   const result = new Map<string, string>();
-  for (const edge of Object.values(edges)) {
-    if (edge.type === "takes_place_at" && !result.has(edge.from)) {
-      result.set(edge.from, nodes[edge.to]?.title ?? "");
-    }
-  }
+  for (const e of Object.values(edges))
+    if (e.type === "takes_place_at" && !result.has(e.from))
+      result.set(e.from, nodes[e.to]?.title ?? "");
   return result;
 }
 
-/** Within a story day use screenplay order; relative cues like “later” are not clock times. */
 export function chronologyBuckets(items: SequenceItem[]) {
   const buckets = new Map<number | null, SequenceItem[]>();
   for (const item of items) {
-    const value = item.scene.storyTime?.storyDay;
-    const day = typeof value === "number" && Number.isFinite(value) ? value : null;
-    const bucket = buckets.get(day);
-    if (bucket) bucket.push(item);
+    const v = item.scene.storyTime?.storyDay;
+    const day = typeof v === "number" && Number.isFinite(v) ? v : null;
+    const list = buckets.get(day);
+    if (list) list.push(item);
     else buckets.set(day, [item]);
   }
   return [...buckets.entries()].sort(([a], [b]) =>
@@ -42,10 +38,7 @@ export function chronologyBuckets(items: SequenceItem[]) {
   );
 }
 
-export function storyDayLabel(day: number | null | undefined) {
-  return day == null ? "Unscheduled" : `Day ${String(day).replace(/^-/, "−")}`;
-}
+export const storyDayLabel = (day: number | null | undefined) =>
+  day == null ? "Unscheduled" : `Day ${String(day).replace(/^-/, "−")}`;
 
-export function sceneCountLabel(count: number) {
-  return `${count} ${count === 1 ? "scene" : "scenes"}`;
-}
+export const sceneCountLabel = (count: number) => `${count} ${count === 1 ? "scene" : "scenes"}`;

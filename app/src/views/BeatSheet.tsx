@@ -1,9 +1,3 @@
-// A beat sheet: structured rows, with a text view behind a toggle.
-//
-// Structured is the source of truth. The text view exists because a sheet is
-// sometimes faster to restructure as prose, and it round-trips through
-// data/beats.ts, whose tests exist precisely because two representations of one
-// thing is the usual way to lose data quietly.
 import { useState } from "react";
 import { beatProgress, mergeBeats, parseBeats, serializeBeats } from "../data/beats";
 import type { Beat, GraphNode } from "../types";
@@ -14,16 +8,21 @@ export default function BeatSheet({
   onChange,
 }: {
   beats: Beat[];
-  /** Scenes of the story this sheet belongs to; empty when it is shared. */
   scenes: GraphNode[];
   onChange: (next: Beat[]) => void;
 }) {
   const [raw, setRaw] = useState<string | null>(null);
   const { done, total } = beatProgress(beats);
-
-  const set = (id: string, patch: Partial<Beat>): void => {
+  const set = (id: string, patch: Partial<Beat>) =>
     onChange(beats.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const toggleRaw = () => {
+    if (raw === null) setRaw(serializeBeats(beats));
+    else {
+      onChange(mergeBeats(beats, parseBeats(raw), () => crypto.randomUUID()));
+      setRaw(null);
+    }
   };
+  const noScenes = scenes.length === 0;
 
   return (
     <div className="tln-beats rs-beats">
@@ -31,28 +30,16 @@ export default function BeatSheet({
         <span className="tln-beats__progress rs-beats__track">
           <span
             className="tln-beats__fill rs-beats__fill"
-            style={{ transform: `scaleX(${total === 0 ? 0 : done / total})` }}
+            style={{ transform: `scaleX(${total ? done / total : 0})` }}
           />
         </span>
         <span className="tln-beats__count rs-beats__pill">
           {done} of {total}
         </span>
-        <button
-          className="tln-btn"
-          onClick={() => {
-            // Leaving the text view folds it back in; entering it renders from
-            // the structured rows, so the two can never drift apart.
-            if (raw === null) setRaw(serializeBeats(beats));
-            else {
-              onChange(mergeBeats(beats, parseBeats(raw), () => crypto.randomUUID()));
-              setRaw(null);
-            }
-          }}
-        >
+        <button className="tln-btn" onClick={toggleRaw}>
           {raw === null ? "Edit as text" : "Done editing"}
         </button>
       </div>
-
       {raw !== null ? (
         <>
           <textarea
@@ -98,22 +85,19 @@ export default function BeatSheet({
                   aria-label={`Note for ${b.name}`}
                 />
               </div>
-              {/* Links to a scene that already exists; nothing is created here.
-                  A sheet that invents scenes puts structure in the story before
-                  anything is written. */}
               <select
                 className="tln-beat__scene rs-beat-row__scene"
                 value={b.sceneId ?? ""}
                 onChange={(e) => set(b.id, { sceneId: e.target.value || undefined })}
                 aria-label={`Scene for ${b.name}`}
-                disabled={scenes.length === 0}
+                disabled={noScenes}
                 title={
-                  scenes.length === 0
+                  noScenes
                     ? "Attach this sheet to a story to link its scenes"
                     : "The scene that fulfils this beat"
                 }
               >
-                <option value="">{scenes.length === 0 ? "—" : "Not covered"}</option>
+                <option value="">{noScenes ? "—" : "Not covered"}</option>
                 {scenes.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.title}
@@ -138,10 +122,7 @@ export default function BeatSheet({
             >
               Add a beat
             </button>
-            {/* Said out loud, not left as a disabled dropdown. A shared sheet
-                has no scenes to offer, and a control that is dead with no
-                explanation reads as a broken feature. */}
-            {scenes.length === 0 && (
+            {noScenes && (
               <span className="tln-ref__hint">
                 Set this sheet to a story above and each beat can point at the scene that covers it.
               </span>

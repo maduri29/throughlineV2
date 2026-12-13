@@ -18,46 +18,49 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    void (async () => {
       try {
         const [nodes, edges] = await Promise.all([
           dbGetAll<GraphNode>("nodes"),
           dbGetAll<GraphEdge>("edges"),
         ]);
+        if (cancelled) return;
+        const nextStats = await Effect.runPromise(summarizeStoriesEffect(projects, nodes, edges));
         if (!cancelled) {
-          const nextStats = await Effect.runPromise(summarizeStoriesEffect(projects, nodes, edges));
-          if (!cancelled) {
-            setStats(nextStats);
-            setStatsError(null);
-          }
+          setStats(nextStats);
+          setStatsError(null);
         }
       } catch {
         if (!cancelled)
           setStatsError("Story counts are unavailable. You can still open your stories.");
       }
-    }
-    void load();
+    })();
     return () => {
       cancelled = true;
     };
   }, [projects]);
 
-  async function run(label: string, operation: () => Promise<void>): Promise<boolean> {
-    if (busy.current) return false;
+  async function run<T>(label: string, op: () => Promise<T>): Promise<T | null> {
+    if (busy.current) return null;
     busy.current = true;
     setPending(true);
     setError(null);
     try {
-      await operation();
-      return true;
+      return await op();
     } catch (cause) {
       setError(`${label}: ${cause instanceof Error ? cause.message : String(cause)}`);
-      return false;
+      return null;
     } finally {
       busy.current = false;
       setPending(false);
     }
   }
+
+  const runOk = async (label: string, op: () => Promise<void>) =>
+    (await run(label, async () => {
+      await op();
+      return true;
+    })) === true;
 
   return {
     projects,
@@ -69,33 +72,27 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
     pending,
     clearError: () => setError(null),
     rename: (id: string, title: string) =>
-      run("Could not rename story", () => useGraphStore.getState().renameProject(id, title)),
-    duplicate: async (id: string, title: string): Promise<StoryCopyResult | null> => {
-      let result: StoryCopyResult | null = null;
-      await run("Could not duplicate story", async () => {
-        result = await useGraphStore.getState().duplicateProject(id, title);
-      });
-      return result;
-    },
+      runOk("Could not rename story", () => useGraphStore.getState().renameProject(id, title)),
+    duplicate: (id: string, title: string): Promise<StoryCopyResult | null> =>
+      run("Could not duplicate story", () => useGraphStore.getState().duplicateProject(id, title)),
     remove: (id: string) =>
-      run("Could not delete project", () => useGraphStore.getState().deleteProject(id)),
+      runOk("Could not delete project", () => useGraphStore.getState().deleteProject(id)),
     create: (title: string) =>
-      run("Could not create story", async () => {
-        const id = await useGraphStore.getState().createProject(title.trim());
-        onOpen(id);
-      }),
+      runOk("Could not create story", async () =>
+        onOpen(await useGraphStore.getState().createProject(title.trim())),
+      ),
     open: (id: string) =>
-      run("Could not open story", async () => {
+      runOk("Could not open story", async () => {
         await useGraphStore.getState().switchProject(id);
         onOpen(id);
       }),
     sample: () =>
-      run("Could not open sample", async () => {
+      runOk("Could not open sample", async () => {
         const id = await useGraphStore.getState().openSample();
         if (id) onOpen(id);
       }),
     importBackup: (file: File) =>
-      run("Could not import backup", async () => {
+      runOk("Could not import backup", async () => {
         const issue = await useGraphStore.getState().importProject(await file.text());
         if (issue) throw new Error(issue);
       }),

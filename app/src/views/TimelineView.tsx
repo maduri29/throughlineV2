@@ -1,110 +1,159 @@
 import { CalendarDays, ListOrdered, Plus, Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useGraphStore } from "../store";
-import type { SequenceItem } from "../data/fountain";
 import { SequenceGroupLane } from "./timeline/SequenceGroupLane";
 import { SequenceSceneCard } from "./timeline/SequenceSceneCard";
 import { SequenceSceneEditor } from "./timeline/SequenceSceneEditor";
 import {
   chronologyBuckets,
-  storyDayLabel,
   sceneCountLabel,
+  storyDayLabel,
   type DraftFilter,
 } from "./timeline/timelineModel";
 import { useSequenceDragAndDrop } from "./timeline/useSequenceDragAndDrop";
 import { useSequenceWorkspace } from "./timeline/useSequenceWorkspace";
 import "./sequence-board.css";
 
-type TimelineMode = "screenplay" | "chronology";
-
 export default function TimelineView({ onScript }: { onScript: () => void }) {
   const ws = useSequenceWorkspace();
-  const [mode, setMode] = useState<TimelineMode>("screenplay");
+  const [mode, setMode] = useState<"screenplay" | "chronology">("screenplay");
+  const [newSeq, setNewSeq] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const state = useGraphStore.getState();
-  const filtered = Boolean(ws.lowerQuery || ws.status !== "all" || ws.filter !== "all");
+
+  const { filters, matching, grouped } = ws;
+  const filtered = Boolean(ws.lowerQuery || filters.status !== "all" || filters.group !== "all");
   const canDrag = mode === "screenplay" && !filtered;
   const dnd = useSequenceDragAndDrop(canDrag, boardRef);
-  const days = useMemo(() => chronologyBuckets(ws.matching), [ws.matching]);
-  const { matching, groupFor } = ws;
-  const groups = useMemo(() => {
-    const grouped = new Map<string, SequenceItem[]>();
-    for (const item of matching) {
-      const id = groupFor(item.container);
-      const current = grouped.get(id);
-      if (current) current.push(item);
-      else grouped.set(id, [item]);
-    }
-    return grouped;
-  }, [matching, groupFor]);
+  const days = useMemo(() => chronologyBuckets(matching), [matching]);
 
-  if (!ws.project) return null;
   const project = ws.project;
+  if (!project) return null;
+
   const scheduled = ws.sequence.filter(({ scene }) => scene.storyTime?.storyDay != null).length;
+  const hasSearchOrStatus = Boolean(ws.lowerQuery || filters.status !== "all");
+  const shownGroups = ws.visibleGroups.filter(
+    (g) =>
+      (filters.group === "all" || filters.group === g.id) &&
+      (!hasSearchOrStatus || grouped.has(g.id)),
+  );
   const stops =
     mode === "screenplay"
-      ? ws.visibleGroups
-          .filter(
-            (group) =>
-              (ws.filter === "all" || ws.filter === group.id) &&
-              (!(ws.lowerQuery || ws.status !== "all") || groups.has(group.id)),
-          )
-          .map((group) => ({
-            id: group.id,
-            title:
-              group.id === project.id
-                ? ws.groups.length === 1
-                  ? "Your scenes"
-                  : "Ungrouped"
-                : group.title,
-            count: groups.get(group.id)?.length ?? 0,
-          }))
+      ? shownGroups.map((g) => ({
+          id: g.id,
+          title:
+            g.id === project.id ? (ws.groups.length === 1 ? "Your scenes" : "Ungrouped") : g.title,
+          count: grouped.get(g.id)?.length ?? 0,
+        }))
       : days.map(([day, items]) => ({
           id: String(day),
           title: storyDayLabel(day),
           count: items.length,
         }));
+
   const jumpTo = (id: string) => {
-    const selector = mode === "screenplay" ? "[data-sequence-id]" : "[data-story-day]";
-    const destination = [...(listRef.current?.querySelectorAll<HTMLElement>(selector) ?? [])].find(
-      (el) => (el.dataset.sequenceId ?? el.dataset.storyDay) === id,
+    const sel = mode === "screenplay" ? "[data-sequence-id]" : "[data-story-day]";
+    const el = [...(listRef.current?.querySelectorAll<HTMLElement>(sel) ?? [])].find(
+      (n) => (n.dataset.sequenceId ?? n.dataset.storyDay) === id,
     );
-    destination?.focus({ preventScroll: true });
-    destination?.scrollIntoView({ block: "start" });
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "start" });
   };
-  const switchMode = (next: TimelineMode) => {
-    setMode(next);
-    listRef.current?.scrollTo(0, 0);
-  };
-  const focusEditor = (title = false) => {
-    requestAnimationFrame(() => {
+  const openEditor = (title: boolean) => {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    requestAnimationFrame(() =>
       boardRef.current
         ?.querySelector<HTMLElement>(title ? "#tln-inspector-title" : ".sb-close")
-        ?.focus({ preventScroll: true });
-    });
+        ?.focus({ preventScroll: true }),
+    );
   };
-  const selectScene = (id: string) => {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    state.select([id]);
-    focusEditor();
-  };
-  const addScene = (groupId: string) => {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (ws.add(groupId)) focusEditor(true);
-  };
+  const selectScene = (id: string) => (useGraphStore.getState().select([id]), openEditor(false));
+  const addScene = (groupId: string) => ws.add(groupId) && openEditor(true);
   const closeEditor = () => {
-    state.select([]);
+    useGraphStore.getState().select([]);
     requestAnimationFrame(() => {
-      const trigger = returnFocus.current;
-      if (trigger?.isConnected && trigger.getClientRects().length)
-        trigger.focus({ preventScroll: true });
+      const t = returnFocus.current;
+      if (t?.isConnected && t.getClientRects().length) t.focus({ preventScroll: true });
       else boardRef.current?.querySelector<HTMLElement>(".sb-mode [aria-pressed='true']")?.focus();
     });
   };
+  const switchMode = (next: "screenplay" | "chronology") => (
+    setMode(next),
+    listRef.current?.scrollTo(0, 0)
+  );
+  const targetGroupId =
+    filters.group !== "all"
+      ? filters.group
+      : ws.selected
+        ? ws.selectedGroup
+        : (ws.visibleGroups.find((g) => g.id !== project.id)?.id ?? project.id);
+
+  const boardBody =
+    filtered && !matching.length ? (
+      <div className="sb-empty">
+        <h3>No matching scenes</h3>
+        <p>Try a different search or reset the filters.</p>
+        <button className="sb-quiet" onClick={ws.resetFilters}>
+          Show all scenes
+        </button>
+      </div>
+    ) : mode === "screenplay" ? (
+      <div className="sequence-board__groups">
+        {shownGroups.map((group) => (
+          <SequenceGroupLane
+            key={group.id}
+            ws={ws}
+            dnd={dnd}
+            group={group}
+            canDrag={canDrag}
+            filtered={filtered}
+            onSelectScene={selectScene}
+            onAddScene={() => addScene(group.id)}
+          />
+        ))}
+      </div>
+    ) : days.length ? (
+      <div className="sb-chronology">
+        {days.map(([day, items]) => (
+          <section
+            key={String(day)}
+            className="sb-day"
+            aria-label={storyDayLabel(day)}
+            data-story-day={String(day)}
+            tabIndex={-1}
+          >
+            <header>
+              <h3>{storyDayLabel(day)}</h3>
+              <span>{sceneCountLabel(items.length)}</span>
+            </header>
+            <ol>
+              {items.map(({ scene, container }) => (
+                <SequenceSceneCard
+                  key={scene.id}
+                  scene={scene}
+                  number={ws.sceneNumbers.get(scene.id) ?? 0}
+                  isSelected={ws.selected?.id === scene.id}
+                  onSelect={() => selectScene(scene.id)}
+                  metadata={[
+                    scene.storyTime?.tod,
+                    scene.storyTime?.eraLabel,
+                    ws.locations.get(scene.id),
+                    container?.type === "episode" ? container.title : null,
+                  ]}
+                />
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+    ) : (
+      <div className="sb-empty">
+        <h3>No scenes to schedule yet</h3>
+        <p>Add a scene, then give it a story day in the editor.</p>
+      </div>
+    );
 
   return (
     <section
@@ -132,18 +181,7 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
               <span>Scheduled</span>
             </div>
           </div>
-          <button
-            className="sb-primary"
-            onClick={() =>
-              addScene(
-                ws.filter !== "all"
-                  ? ws.filter
-                  : ws.selected
-                    ? ws.selectedGroup
-                    : (ws.visibleGroups.find((g) => g.id !== project.id)?.id ?? project.id),
-              )
-            }
-          >
+          <button className="sb-primary" onClick={() => addScene(targetGroupId)}>
             <Plus size={16} aria-hidden="true" /> Add scene
           </button>
         </div>
@@ -164,11 +202,11 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
             <input
               aria-label="Find a scene"
               placeholder="Find a scene…"
-              value={ws.query}
-              onChange={(event) => ws.setQuery(event.target.value)}
+              value={filters.query}
+              onChange={(e) => ws.patchFilter({ query: e.target.value })}
             />
-            {ws.query && (
-              <button aria-label="Clear scene search" onClick={() => ws.setQuery("")}>
+            {filters.query && (
+              <button aria-label="Clear scene search" onClick={() => ws.patchFilter({ query: "" })}>
                 <X size={15} />
               </button>
             )}
@@ -176,23 +214,23 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
           <select
             className="sb-filter-select"
             aria-label="Filter by sequence"
-            value={ws.filter}
-            onChange={(event) => ws.setFilter(event.target.value)}
+            value={filters.group}
+            onChange={(e) => ws.patchFilter({ group: e.target.value })}
           >
             <option value="all">All sequences</option>
             {ws.visibleGroups
-              .filter((group) => group.id !== project.id || ws.groups.length > 1)
-              .map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.id === project.id ? "Ungrouped" : group.title}
+              .filter((g) => g.id !== project.id || ws.groups.length > 1)
+              .map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.id === project.id ? "Ungrouped" : g.title}
                 </option>
               ))}
           </select>
           <select
             className="sb-filter-select"
             aria-label="Filter by draft status"
-            value={ws.status}
-            onChange={(event) => ws.setStatus(event.target.value as DraftFilter)}
+            value={filters.status}
+            onChange={(e) => ws.patchFilter({ status: e.target.value as DraftFilter })}
           >
             <option value="all">Any status</option>
             <option value="outline">Needs a draft</option>
@@ -202,8 +240,8 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
           {mode === "screenplay" && (
             <button
               className="sb-quiet sb-new-trigger"
-              onClick={() => ws.setAddingGroup(!ws.addingGroup)}
-              aria-expanded={ws.addingGroup}
+              onClick={() => setNewSeq(newSeq === null ? "" : null)}
+              aria-expanded={newSeq !== null}
             >
               + New sequence
             </button>
@@ -211,27 +249,30 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
         </div>
       </div>
 
-      {mode === "screenplay" && ws.addingGroup && (
+      {mode === "screenplay" && newSeq !== null && (
         <form
           className="sequence-board__new"
-          onSubmit={(event) => {
-            event.preventDefault();
-            ws.createGroup();
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newSeq.trim()) return;
+            useGraphStore.getState().addNodeOfType("episode", newSeq.trim());
+            setNewSeq(null);
+            ws.resetFilters();
           }}
         >
           <input
             autoFocus
             aria-label="New sequence name"
             placeholder="Name the sequence"
-            value={ws.groupName}
-            onChange={(event) => ws.setGroupName(event.target.value)}
+            value={newSeq}
+            onChange={(e) => setNewSeq(e.target.value)}
             required
             maxLength={100}
           />
-          <button className="sb-primary" disabled={!ws.groupName.trim()}>
+          <button className="sb-primary" disabled={!newSeq.trim()}>
             Add sequence
           </button>
-          <button type="button" className="sb-quiet" onClick={() => ws.setAddingGroup(false)}>
+          <button type="button" className="sb-quiet" onClick={() => setNewSeq(null)}>
             Cancel
           </button>
         </form>
@@ -252,132 +293,20 @@ export default function TimelineView({ onScript }: { onScript: () => void }) {
             </div>
             <span className="sb-result-count" role="status">
               {filtered
-                ? `${ws.matching.length} of ${sceneCountLabel(ws.sequence.length)}`
-                : sceneCountLabel(ws.matching.length)}
+                ? `${matching.length} of ${sceneCountLabel(ws.sequence.length)}`
+                : sceneCountLabel(matching.length)}
             </span>
           </div>
-
-          {filtered && !ws.matching.length ? (
-            <div className="sb-empty">
-              <h3>No matching scenes</h3>
-              <p>Try a different search or reset the filters.</p>
-              <button className="sb-quiet" onClick={ws.resetFilters}>
-                Show all scenes
-              </button>
-            </div>
-          ) : mode === "screenplay" ? (
-            <div className="sequence-board__groups">
-              {ws.visibleGroups
-                .filter((g) => ws.filter === "all" || ws.filter === g.id)
-                .map((group) => {
-                  const items = groups.get(group.id) ?? [];
-                  if ((ws.lowerQuery || ws.status !== "all") && !items.length) return null;
-                  const isShut = ws.collapsed.includes(group.id) && !filtered;
-                  const index = ws.groups.indexOf(group);
-                  return (
-                    <SequenceGroupLane
-                      key={group.id}
-                      group={group}
-                      groupIndex={index}
-                      isShut={isShut}
-                      isUngrouped={group.id === project.id}
-                      isSingleGroup={ws.groups.length === 1}
-                      canMoveEarlier={index > 1}
-                      canMoveLater={index < ws.groups.length - 1}
-                      items={items}
-                      total={ws.sequenceCounts.get(group.id) ?? 0}
-                      numbers={ws.sceneNumbers}
-                      locations={ws.locations}
-                      selectedId={ws.selected?.id}
-                      draggingId={dnd.dragging}
-                      dropTargetId={dnd.target?.beforeId}
-                      isDropLane={dnd.target?.containerId === group.id && !dnd.target.beforeId}
-                      canDrag={canDrag}
-                      onToggleCollapse={() => {
-                        if (filtered) return;
-                        ws.setCollapsed((v) =>
-                          isShut ? v.filter((id) => id !== group.id) : [...v, group.id],
-                        );
-                      }}
-                      collapseDisabled={filtered}
-                      onMoveGroup={(dir) => ws.moveGroup(group.id, dir)}
-                      onRenameGroup={(title) => state.patchNode(group.id, { title })}
-                      onSelectScene={selectScene}
-                      onStartDrag={dnd.start}
-                      onAddScene={() => addScene(group.id)}
-                      onDeleteGroup={(id) => {
-                        state.deleteNodes([id]);
-                        ws.setFilter("all");
-                      }}
-                    />
-                  );
-                })}
-            </div>
-          ) : days.length ? (
-            <div className="sb-chronology">
-              {days.map(([day, items]) => (
-                <section
-                  key={String(day)}
-                  className="sb-day"
-                  aria-label={storyDayLabel(day)}
-                  data-story-day={String(day)}
-                  tabIndex={-1}
-                >
-                  <header>
-                    <h3>{storyDayLabel(day)}</h3>
-                    <span>{sceneCountLabel(items.length)}</span>
-                  </header>
-                  <ol>
-                    {items.map(({ scene, container }) => (
-                      <SequenceSceneCard
-                        key={scene.id}
-                        scene={scene}
-                        number={ws.sceneNumbers.get(scene.id) ?? 0}
-                        isSelected={ws.selected?.id === scene.id}
-                        onSelect={() => selectScene(scene.id)}
-                        metadata={[
-                          scene.storyTime?.tod,
-                          scene.storyTime?.eraLabel,
-                          ws.locations.get(scene.id),
-                          container?.type === "episode" ? container.title : null,
-                        ].filter((part): part is string => Boolean(part))}
-                      />
-                    ))}
-                  </ol>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <div className="sb-empty">
-              <h3>No scenes to schedule yet</h3>
-              <p>Add a scene, then give it a story day in the editor.</p>
-            </div>
-          )}
+          {boardBody}
         </div>
         <SequenceSceneEditor
           key={ws.selected?.id ?? "empty"}
-          selected={ws.selected}
-          sceneNumber={ws.selected ? (ws.sceneNumbers.get(ws.selected.id) ?? 0) : 0}
-          groups={ws.groups}
-          projectId={project.id}
-          selectedGroup={ws.selectedGroup}
-          siblings={ws.siblings}
-          selectedIndex={ws.selectedIndex}
-          onClose={closeEditor}
-          onScript={onScript}
-          onPatch={(id, patch) => state.patchNode(id, patch)}
-          onMoveScene={(sceneId, containerId, beforeId) =>
-            state.moveScene(sceneId, containerId, beforeId)
-          }
-          onForceSave={async () => {
-            await state.forceSave();
-            return useGraphStore.getState().status !== "error";
-          }}
+          ws={ws}
+          mode={mode}
           stops={stops}
           onJump={jumpTo}
-          mode={mode}
-          onFilterChange={ws.setFilter}
-          onDeleteScene={(id) => state.deleteNodes([id])}
+          onClose={closeEditor}
+          onScript={onScript}
         />
       </div>
     </section>

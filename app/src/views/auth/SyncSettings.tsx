@@ -8,6 +8,12 @@ import {
 import type { CloudConflict } from "../../data/sync-protocol";
 import { useGraphStore } from "../../store";
 
+async function prepareStore() {
+  const s = useGraphStore.getState();
+  if (s.status === "booting") await s.boot();
+  await useGraphStore.getState().forceSave();
+}
+
 export default function SyncSettings() {
   const syncStatus = useGraphStore((s) => s.syncStatus);
   const syncMessage = useGraphStore((s) => s.syncMessage);
@@ -15,18 +21,19 @@ export default function SyncSettings() {
   const [resolving, setResolving] = useState(false);
   const [resolutionError, setResolutionError] = useState("");
   const [configured, setConfigured] = useState<boolean | null>(null);
+
   useEffect(() => {
     void checkTursoConfigured().then(setConfigured);
   }, []);
   useEffect(() => {
     void getSyncConflicts().then(setConflicts);
   }, [syncStatus]);
+
   async function resolve(choice: "local" | "cloud") {
     setResolving(true);
     setResolutionError("");
     try {
-      if (useGraphStore.getState().status === "booting") await useGraphStore.getState().boot();
-      await useGraphStore.getState().forceSave();
+      await prepareStore();
       await resolveSyncConflicts(choice);
       window.location.assign("/stories");
     } catch {
@@ -36,6 +43,7 @@ export default function SyncSettings() {
       setResolving(false);
     }
   }
+
   const lastSynced = getLastSyncedAt();
   return (
     <section id="sync" className="profile-section" aria-labelledby="sync-heading">
@@ -74,9 +82,10 @@ export default function SyncSettings() {
               const url = URL.createObjectURL(
                 new Blob([JSON.stringify(conflicts, null, 2)], { type: "application/json" }),
               );
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = "story-lane-sync-conflicts.json";
+              const link = Object.assign(document.createElement("a"), {
+                href: url,
+                download: "story-lane-sync-conflicts.json",
+              });
               link.click();
               setTimeout(() => URL.revokeObjectURL(url), 10000);
             }}
@@ -99,14 +108,7 @@ export default function SyncSettings() {
         disabled={
           configured !== true || syncStatus === "syncing" || resolving || conflicts.length > 0
         }
-        onClick={() =>
-          void (async () => {
-            if (useGraphStore.getState().status === "booting")
-              await useGraphStore.getState().boot();
-            await useGraphStore.getState().forceSave();
-            await useGraphStore.getState().syncNow();
-          })()
-        }
+        onClick={() => void prepareStore().then(() => useGraphStore.getState().syncNow())}
       >
         {syncStatus === "syncing" ? "Syncing…" : "Sync now"}
       </button>

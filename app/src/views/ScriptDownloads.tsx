@@ -7,110 +7,63 @@ import {
   loadScriptTypography,
   type ScriptTypographyState,
 } from "./script/scriptTypography";
+import { bem } from "./script/scriptWorkspace";
 import "./script-downloads.css";
 
-const escape = (text: string) =>
-  text.replace(
+const esc = (s: string) =>
+  s.replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
+const PRINT_STYLES = `@page{size:letter;margin:1in 1in 1in 1.5in}.title-page{text-align:center;padding-top:2in;min-height:6in;break-after:page}h1{font:inherit;text-transform:uppercase}.tln-f-action,.tln-f-dlg{white-space:pre-wrap;margin:12pt 0}.tln-f-slug{margin:24pt 0 12pt;break-after:avoid}.tln-f-cue{margin:12pt 0 0 2in;break-after:avoid}.tln-f-paren{margin:0 1.2in 0 1.6in;break-after:avoid}.tln-f-dlg{margin:0 1in 12pt 1in}.tln-f-trans{text-align:right;margin:12pt 0}.tln-f-center{text-align:center}.tln-f-break{break-before:page}.tln-f-note,.tln-f-dual{display:none}.print-help{font:14px/1.5 system-ui;padding:16px;background:#eee}.print-help p{margin:0}.print-help button{margin-top:10px;padding:5px 10px;cursor:pointer;font:inherit}@media screen and (max-width:600px){body{box-sizing:border-box;margin:0 auto;padding:16px;overflow-wrap:anywhere}.title-page{padding-top:2rem;min-height:0;padding-bottom:2rem}.tln-f-cue{margin-left:22%}.tln-f-paren{margin-left:18%;margin-right:15%}.tln-f-dlg{margin-left:10%;margin-right:10%}}@media print{body{margin:0;padding:0;max-width:none}.print-help{display:none}}`;
+const PRINT_SCRIPT = `window.addEventListener("load",async()=>{const l=document.querySelector('link[rel="stylesheet"]'),w=document.querySelector(".print-help p");void document.body.offsetHeight;await document.fonts.ready;if(!l.sheet||[...document.fonts].some(f=>f.status==="error"))w.append(" The screenplay fonts couldn’t load; check the preview before saving.");const b=document.getElementById("print-script");b.textContent="Print…";b.disabled=false;b.onclick=()=>window.print();});`;
 
-type ScriptDownloadsProps = {
-  typography?: ScriptTypographyState;
-  iconOnly?: boolean;
-};
+type ScriptDownloadsProps = { typography?: ScriptTypographyState; iconOnly?: boolean };
 
 export default function ScriptDownloads({ typography, iconOnly }: ScriptDownloadsProps) {
   const menu = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
-  const sheetTrigger = useRef<HTMLButtonElement>(null);
-
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (menu.current?.open && !menu.current.contains(event.target as Node)) {
-        menu.current.open = false;
-      }
+    const onOutside = (e: MouseEvent) => {
+      if (menu.current?.open && !menu.current.contains(e.target as Node)) menu.current.open = false;
     };
-    const narrow = window.matchMedia("(max-width: 768px)");
-    const closeOnResize = () => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const onResize = () => {
       if (menu.current) menu.current.open = false;
       sheet.current?.close();
     };
-    narrow.addEventListener("change", closeOnResize);
-    window.addEventListener("click", handleOutsideClick);
+    mq.addEventListener("change", onResize);
+    window.addEventListener("click", onOutside);
     return () => {
-      narrow.removeEventListener("change", closeOnResize);
-      window.removeEventListener("click", handleOutsideClick);
+      mq.removeEventListener("change", onResize);
+      window.removeEventListener("click", onOutside);
     };
   }, []);
+
   function exportAs(format: "fountain" | "pdf" | "json") {
     window.dispatchEvent(new Event("throughline:flush-script"));
-    const state = useGraphStore.getState();
-    const project = state.projectId ? state.nodes[state.projectId] : undefined;
+    const s = useGraphStore.getState();
+    const project = s.projectId ? s.nodes[s.projectId] : undefined;
     if (!project) return;
     if (sheet.current?.open) sheet.current.close();
     if (menu.current?.open) {
       menu.current.open = false;
       summary.current?.focus();
     }
-    if (format === "json") return state.exportProject();
-    if (format === "fountain") return downloadFountain(project, state.nodes, state.edges);
-    const parsed = parseFountain(assembleExport(project, state.nodes, state.edges));
+    if (format === "json") return s.exportProject();
+    if (format === "fountain") return downloadFountain(project, s.nodes, s.edges);
+    const parsed = parseFountain(assembleExport(project, s.nodes, s.edges));
     const font = getFontOption((typography ?? loadScriptTypography()).fontId);
-    // Use an absolute first-party stylesheet from the temporary print document.
     const fontSheet = new URL("/fonts/screenplay.css", window.location.origin).href;
-    const fontSize = typography?.fontSize ?? 12;
-    const lineHeight = typography?.lineHeight ?? 1.65;
-    const printHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(project.title)}</title>
-      <link rel="stylesheet" href="${escape(fontSheet)}">
-      <style>
-      @page { size: letter; margin: 1in 1in 1in 1.5in; }
-      body { font: ${fontSize}pt/${lineHeight} ${font.cssFamily}; color: #111; max-width: 6in; margin: 40px auto; padding: 24px; text-rendering: optimizeLegibility; }
-      .title-page { text-align: center; padding-top: 2in; min-height: 6in; break-after: page; }
-      h1 { font: inherit; text-transform: uppercase; }
-      .tln-f-action,.tln-f-dlg { white-space: pre-wrap; margin: 12pt 0; }
-      .tln-f-slug { margin: 24pt 0 12pt; break-after: avoid; }
-      .tln-f-cue { margin: 12pt 0 0 2in; break-after: avoid; }
-      .tln-f-paren { margin: 0 1.2in 0 1.6in; break-after: avoid; }
-      .tln-f-dlg { margin: 0 1in 12pt 1in; }
-      .tln-f-trans { text-align: right; margin: 12pt 0; }
-      .tln-f-center { text-align: center; }
-      .tln-f-break { break-before: page; }
-      .tln-f-note,.tln-f-dual { display: none; }
-      .print-help { font: 14px/1.5 system-ui; padding: 16px; background: #eee; }
-      .print-help p { margin: 0; }
-      .print-help button { margin-top: 10px; padding: 5px 10px; cursor: pointer; font: inherit; }
-      @media screen and (max-width: 600px) {
-        body { box-sizing: border-box; margin: 0 auto; padding: 16px; overflow-wrap: anywhere; }
-        .title-page { padding-top: 2rem; min-height: 0; padding-bottom: 2rem; }
-        .tln-f-cue { margin-left: 22%; }
-        .tln-f-paren { margin-left: 18%; margin-right: 15%; }
-        .tln-f-dlg { margin-left: 10%; margin-right: 10%; }
-      }
-      @media print { body { margin: 0; padding: 0; max-width: none; } .print-help { display: none; } }
-    </style></head><body><div class="print-help"><p>Choose Print, then select “Save as PDF”. Turn off browser headers and footers for a clean script.</p><button type="button" id="print-script" disabled>Preparing print…</button></div><section class="title-page"><h1>${escape(project.title)}</h1>${Object.entries(
-      parsed.titlePage,
-    )
-      .filter(([key]) => key.toLowerCase() !== "title")
-      .map(([, lines]) => `<p>${lines.map(escape).join("<br>")}</p>`)
-      .join("")}</section><main>${renderPreview(parsed.els)}</main>
-      <script>
-        window.addEventListener("load", async () => {
-          const link = document.querySelector('link[rel="stylesheet"]');
-          const warning = document.querySelector(".print-help p");
-          void document.body.offsetHeight;
-          await document.fonts.ready;
-          if (!link.sheet || [...document.fonts].some((font) => font.status === "error")) {
-            warning.append(" The screenplay fonts couldn’t load; check the preview before saving.");
-          }
-          const button = document.getElementById("print-script");
-          button.textContent = "Print…";
-          button.disabled = false;
-          button.onclick = () => window.print();
-        });
-      </script></body></html>`;
-    const url = URL.createObjectURL(new Blob([printHtml], { type: "text/html;charset=utf-8" }));
+    const titleMeta = Object.entries(parsed.titlePage)
+      .filter(([k]) => k.toLowerCase() !== "title")
+      .map(([, lines]) => `<p>${lines.map(esc).join("<br>")}</p>`)
+      .join("");
+    const bodyCss = `body{font:${typography?.fontSize ?? 12}pt/${typography?.lineHeight ?? 1.65} ${font.cssFamily};color:#111;max-width:6in;margin:40px auto;padding:24px;text-rendering:optimizeLegibility}`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(project.title)}</title><link rel="stylesheet" href="${esc(fontSheet)}"><style>${bodyCss}${PRINT_STYLES}</style></head><body><div class="print-help"><p>Choose Print, then select “Save as PDF”. Turn off browser headers and footers for a clean script.</p><button type="button" id="print-script" disabled>Preparing print…</button></div><section class="title-page"><h1>${esc(project.title)}</h1>${titleMeta}</section><main>${renderPreview(parsed.els)}</main><script>${PRINT_SCRIPT}</script></body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const popup = window.open(url, "_blank");
     if (!popup) {
       URL.revokeObjectURL(url);
@@ -118,9 +71,10 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
       return;
     }
     popup.opener = null;
-    // Keep the URL usable while the browser loads the document, then release the draft bytes.
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
+
+  const cls = bem("script-downloads__trigger", iconOnly, "--icon");
   const label = (
     <>
       <Download size={15} aria-hidden="true" />
@@ -132,7 +86,6 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
       )}
     </>
   );
-  const triggerClass = `script-downloads__trigger${iconOnly ? " script-downloads__trigger--icon" : ""}`;
   const options = (
     <>
       <button type="button" className="script-downloads__btn" onClick={() => exportAs("fountain")}>
@@ -157,19 +110,23 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
       </small>
     </>
   );
+  const onMenuKey = (e: React.KeyboardEvent<HTMLDetailsElement>) => {
+    if (e.key !== "Escape" || !e.currentTarget.open) return;
+    e.stopPropagation();
+    e.currentTarget.open = false;
+    summary.current?.focus();
+  };
+  const onBackdrop = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (e.target === e.currentTarget && e.clientY < e.currentTarget.getBoundingClientRect().top)
+      e.currentTarget.close();
+  };
+  const onSheetClose = () =>
+    (trigger.current?.offsetWidth ? trigger.current : summary.current)?.focus();
+
   return (
     <div className="script-downloads">
-      <details
-        className="script-downloads__disclosure"
-        ref={menu}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || !event.currentTarget.open) return;
-          event.stopPropagation();
-          event.currentTarget.open = false;
-          summary.current?.focus();
-        }}
-      >
-        <summary ref={summary} className={triggerClass} aria-label="Export script">
+      <details className="script-downloads__disclosure" ref={menu} onKeyDown={onMenuKey}>
+        <summary ref={summary} className={cls} aria-label="Export script">
           {label}
         </summary>
         <div className="script-downloads__menu">
@@ -180,8 +137,8 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
         </div>
       </details>
       <button
-        ref={sheetTrigger}
-        className={`${triggerClass} script-downloads__sheet-trigger`}
+        ref={trigger}
+        className={`${cls} script-downloads__sheet-trigger`}
         type="button"
         aria-haspopup="dialog"
         aria-label="Export script"
@@ -193,18 +150,8 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
         ref={sheet}
         className="script-downloads__menu script-downloads__sheet"
         aria-label="Save your script"
-        onClose={() => {
-          if (sheetTrigger.current?.offsetWidth) sheetTrigger.current.focus();
-          else summary.current?.focus();
-        }}
-        onClick={(event) => {
-          if (
-            event.target === event.currentTarget &&
-            event.clientY < event.currentTarget.getBoundingClientRect().top
-          ) {
-            event.currentTarget.close();
-          }
-        }}
+        onClose={onSheetClose}
+        onClick={onBackdrop}
       >
         <div className="script-downloads__handle" aria-hidden="true" />
         <div className="script-downloads__header">

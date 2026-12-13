@@ -1,47 +1,14 @@
-// Loading marks: a clapperboard, a countdown leader, and a typewriter slug.
-//
-// Every wait in the app is a wait to write, so the indicators speak the
-// domain instead of spinning a generic wheel: the slate snaps on ordinary
-// waits, the leader counts down the rare cold boot, and a slug types itself
-// while the editor loads. CSS animations plus two small interval loops, which
-// render statically under prefers-reduced-motion and clean up on unmount.
-// Animated parts are aria-hidden; the wrapper carries the status role.
+import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
-
-type LoaderKind =
-  /** General mark: clapperboard mid-snap. The default. */
-  | "clap"
-  /** Cold boot only: film-leader countdown. Ceremonial — use sparingly. */
-  | "countdown"
-  /** Editor waits: a slug typing itself. About writing, not film. */
-  | "slug";
-
-/** Live reduced-motion flag; loops render their final state when set. */
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = (e: MediaQueryListEvent): void => setReduced(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return reduced;
-}
 
 export default function Loader({
   label = "FADE IN:",
   inline = false,
   kind = "clap",
 }: {
-  /** Screenplay-flavoured caption; keep it short ("FADE IN:", "Rolling…"). */
   label?: string;
-  /** Row variant for status lines (clap only); default is the centred mark. */
   inline?: boolean;
-  kind?: LoaderKind;
+  kind?: "clap" | "countdown" | "slug";
 }) {
   if (kind === "countdown") return <Countdown label={label} />;
   if (kind === "slug") return <Slug />;
@@ -57,7 +24,7 @@ export default function Loader({
 }
 
 function Countdown({ label }: { label: string }) {
-  const reduced = useReducedMotion();
+  const reduced = Boolean(useReducedMotion());
   const [n, setN] = useState(3);
   useEffect(() => {
     if (reduced) return;
@@ -77,19 +44,17 @@ function Countdown({ label }: { label: string }) {
 
 function Slug() {
   const line = "INT. KITCHEN - NIGHT";
-  const reduced = useReducedMotion();
+  const reduced = Boolean(useReducedMotion());
   const [ti, setTi] = useState(0);
   useEffect(() => {
     if (reduced) return;
-    // Types the line, holds it, then starts over — the prototype's loop.
     const t = setInterval(() => setTi((v) => (v > line.length + 14 ? 0 : v + 1)), 110);
     return () => clearInterval(t);
-  }, [line, reduced]);
-  const shown = reduced ? line : line.slice(0, Math.min(ti, line.length));
+  }, [reduced]);
   return (
     <div className="tln-loader" role="status" aria-label="Loading editor">
       <span className="tln-slug" aria-hidden="true">
-        {shown}
+        {reduced ? line : line.slice(0, Math.min(ti, line.length))}
         <span className="tln-slug__caret" />
       </span>
     </div>

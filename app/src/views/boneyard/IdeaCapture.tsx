@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Shuffle, X } from "lucide-react";
 import { DraftWarning, useDraft } from "./Draft";
 
-const prompts = [
+const PROMPTS = [
   "A stranger knows the ending of your protagonist’s story. What do they ask for in return?",
   "Two people arrive at the same place to say goodbye to different versions of the same person.",
   "The power goes out. Who keeps talking, and who finally tells the truth?",
@@ -11,50 +11,45 @@ const prompts = [
   "Every morning the town wakes up one minute earlier. Who notices first?",
 ];
 
-interface IdeaCaptureProps {
+export function IdeaCapture({
+  onCapture,
+  pending,
+}: {
   onCapture: (text: string, onError: (message: string) => void) => Promise<boolean>;
   pending: boolean;
-}
-
-export function IdeaCapture({ onCapture, pending }: IdeaCaptureProps) {
+}) {
   const [prompt, setPrompt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const draft = useDraft("throughline:boneyard:draft");
 
-  // The phone keyboard can shrink only the visual viewport, leaving the app's
-  // nested scroll container larger than the actual visible screen.
   function revealActions() {
-    const viewport = window.visualViewport;
-    const composer = composerRef.current;
-    const actions = actionsRef.current;
-    const scroll = composer?.closest<HTMLElement>(".by-page");
+    const vp = window.visualViewport;
+    const el = composerRef.current;
+    const act = actionsRef.current;
+    const scroll = el?.closest<HTMLElement>(".by-page");
     if (
-      !viewport ||
+      !vp ||
       !scroll ||
-      !actions ||
-      !composer ||
-      document.activeElement !== composer ||
+      !act ||
+      !el ||
+      document.activeElement !== el ||
       !matchMedia("(max-width: 700px) and (pointer: coarse)").matches
     )
       return;
-
-    const dock = actions.getBoundingClientRect();
-    const editor = composer.getBoundingClientRect();
     const bounds = scroll.getBoundingClientRect();
-    const top = Math.max(bounds.top, viewport.offsetTop);
-    const bottom = Math.min(bounds.bottom, viewport.offsetTop + viewport.height);
-    const needed = dock.bottom + 8 - bottom;
-    if (needed > 0 && editor.bottom - needed > top + 20) {
+    const top = Math.max(bounds.top, vp.offsetTop);
+    const bottom = Math.min(bounds.bottom, vp.offsetTop + vp.height);
+    const needed = act.getBoundingClientRect().bottom + 8 - bottom;
+    if (needed > 0 && el.getBoundingClientRect().bottom - needed > top + 20)
       scroll.scrollTop += needed;
-    }
   }
 
   useEffect(() => {
-    const viewport = window.visualViewport;
-    viewport?.addEventListener("resize", revealActions);
-    return () => viewport?.removeEventListener("resize", revealActions);
+    const vp = window.visualViewport;
+    vp?.addEventListener("resize", revealActions);
+    return () => vp?.removeEventListener("resize", revealActions);
   }, []);
 
   async function keep() {
@@ -63,8 +58,8 @@ export function IdeaCapture({ onCapture, pending }: IdeaCaptureProps) {
     setError(null);
     if (await onCapture(text, setError)) {
       draft.clearIfUnchanged(text);
-      const current = document.activeElement;
-      if (current === document.body || actionsRef.current?.contains(current))
+      const cur = document.activeElement;
+      if (cur === document.body || actionsRef.current?.contains(cur))
         composerRef.current?.focus({ preventScroll: true });
     }
   }
@@ -76,10 +71,8 @@ export function IdeaCapture({ onCapture, pending }: IdeaCaptureProps) {
           className="tln-btn"
           type="button"
           onClick={() => {
-            setPrompt((current) =>
-              current === null
-                ? Math.floor(Math.random() * prompts.length)
-                : (current + 1) % prompts.length,
+            setPrompt((c) =>
+              c === null ? Math.floor(Math.random() * PROMPTS.length) : (c + 1) % PROMPTS.length,
             );
             composerRef.current?.focus();
           }}
@@ -88,7 +81,7 @@ export function IdeaCapture({ onCapture, pending }: IdeaCaptureProps) {
         </button>
         {prompt !== null && (
           <>
-            <span aria-live="polite">{prompts[prompt]}</span>
+            <span aria-live="polite">{PROMPTS[prompt]}</span>
             <button
               className="tln-btn"
               type="button"
@@ -122,10 +115,9 @@ export function IdeaCapture({ onCapture, pending }: IdeaCaptureProps) {
         <button
           className="tln-btn tln-btn--accent"
           disabled={!draft.text.trim() || pending}
-          onPointerDown={(event) => {
-            // A tap on Keep should not dismiss an already-open keyboard.
-            if (document.activeElement === composerRef.current) event.preventDefault();
-          }}
+          onPointerDown={(e) =>
+            document.activeElement === composerRef.current && e.preventDefault()
+          }
           onClick={() => void keep()}
         >
           <Plus size={16} /> {pending ? "Saving…" : "Keep idea"}

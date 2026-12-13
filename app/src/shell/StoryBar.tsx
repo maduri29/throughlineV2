@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
-import { isLocalStudio } from "../data/account";
 import Link from "next/link";
 import { Activity, Cloud, CloudCheck, Laptop, Redo2, RefreshCw, Undo2 } from "lucide-react";
+import { isLocalStudio } from "../data/account";
 import ScriptDownloads from "../views/ScriptDownloads";
 import { LENSES, type Lens } from "./navigation";
 
@@ -12,20 +12,6 @@ const SAVE_LABEL: Record<string, string> = {
   dirty: "Unsaved edits",
   error: "Save failed. Use Ctrl+S or ⌘S to retry.",
 };
-
-interface StoryBarProps {
-  projectTitle?: string;
-  canUndo: boolean;
-  canRedo: boolean;
-  status: string;
-  syncStatus: string;
-  syncMessage: string | null;
-  lens: Lens;
-  onUndo: () => void;
-  onRedo: () => void;
-  onOpenDiagnostics: () => void;
-  onSelectLens: (lens: Lens) => void;
-}
 
 export function StoryBar({
   projectTitle,
@@ -39,7 +25,19 @@ export function StoryBar({
   onRedo,
   onOpenDiagnostics,
   onSelectLens,
-}: StoryBarProps) {
+}: {
+  projectTitle?: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  status: string;
+  syncStatus: string;
+  syncMessage: string | null;
+  lens: Lens;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenDiagnostics: () => void;
+  onSelectLens: (lens: Lens) => void;
+}) {
   const reduced = useReducedMotion();
   const local = isLocalStudio();
   const saveLabel = SAVE_LABEL[status] ?? "Saved";
@@ -49,52 +47,57 @@ export function StoryBar({
       <p className="tln-story-bar__title" title={projectTitle} aria-label="Current story">
         {projectTitle ?? "Opening story…"}
       </p>
-
       <div
         className="tln-lens-tabs"
         role="tablist"
         aria-label="Story lenses"
-        onKeyDown={(event) => {
-          const current = LENSES.findIndex((item) => item.id === lens);
+        onKeyDown={(e) => {
+          const cur = LENSES.findIndex((item) => item.id === lens);
           const last = LENSES.length - 1;
-          const positions: Record<string, number> = {
-            ArrowLeft: current === 0 ? last : current - 1,
-            ArrowRight: current === last ? 0 : current + 1,
-            Home: 0,
-            End: last,
-          };
-          const next = LENSES[positions[event.key] ?? -1];
+          const next =
+            LENSES[
+              (
+                {
+                  ArrowLeft: cur ? cur - 1 : last,
+                  ArrowRight: cur === last ? 0 : cur + 1,
+                  Home: 0,
+                  End: last,
+                } as Record<string, number>
+              )[e.key] ?? -1
+            ];
           if (!next) return;
-          event.preventDefault();
+          e.preventDefault();
           onSelectLens(next.id);
-          event.currentTarget.querySelector<HTMLElement>(`#story-lens-${next.id}`)?.focus();
+          e.currentTarget.querySelector<HTMLElement>(`#story-lens-${next.id}`)?.focus();
         }}
       >
-        {LENSES.map((item) => (
-          <button
-            key={item.id}
-            id={`story-lens-${item.id}`}
-            role="tab"
-            aria-selected={lens === item.id}
-            aria-controls={lens === item.id ? "story-lens-panel" : undefined}
-            tabIndex={lens === item.id ? 0 : -1}
-            className={`tln-lens-tab${lens === item.id ? " tln-lens-tab--on" : ""}`}
-            onClick={() => onSelectLens(item.id)}
-          >
-            {lens === item.id && (
-              <motion.span
-                aria-hidden="true"
-                className="tln-lens-highlight"
-                layoutId={reduced ? undefined : "active-story-lens"}
-                transition={{ type: "spring", stiffness: 580, damping: 42 }}
-              />
-            )}
-            {item.icon}
-            <span className="tln-lens-tab__label">{item.label}</span>
-          </button>
-        ))}
+        {LENSES.map((item) => {
+          const on = lens === item.id;
+          return (
+            <button
+              key={item.id}
+              id={`story-lens-${item.id}`}
+              role="tab"
+              aria-selected={on}
+              aria-controls={on ? "story-lens-panel" : undefined}
+              tabIndex={on ? 0 : -1}
+              className={`tln-lens-tab${on ? " tln-lens-tab--on" : ""}`}
+              onClick={() => onSelectLens(item.id)}
+            >
+              {on && (
+                <motion.span
+                  aria-hidden="true"
+                  className="tln-lens-highlight"
+                  layoutId={reduced ? undefined : "active-story-lens"}
+                  transition={{ type: "spring", stiffness: 580, damping: 42 }}
+                />
+              )}
+              {item.icon}
+              <span className="tln-lens-tab__label">{item.label}</span>
+            </button>
+          );
+        })}
       </div>
-
       <div className="tln-story-bar__actions">
         <span className="tln-tools">
           <button
@@ -116,9 +119,7 @@ export function StoryBar({
             <Redo2 size={16} aria-hidden="true" />
           </button>
         </span>
-
         <ScriptDownloads />
-
         <button
           className="tln-tool tln-tool--lone"
           onClick={onOpenDiagnostics}
@@ -127,7 +128,6 @@ export function StoryBar({
         >
           <Activity size={16} aria-hidden="true" />
         </button>
-
         <Link
           href={local ? "/profile" : "/profile#sync"}
           className="tln-status"

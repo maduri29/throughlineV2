@@ -1,48 +1,27 @@
 import { Crosshair, List, Network, Plus, Scan, Search, X } from "lucide-react";
 import { useState } from "react";
-import { ADDABLE, CHIPS, MAP_LABELS, type Chip, type Filters } from "./mapLayout";
+import { ADDABLE, CHIPS, MAP_LABELS, type Chip } from "./mapLayout";
+import type { MapWorkspace } from "./useMapWorkspace";
 
 export type MapMode = "canvas" | "index";
 type MapAddType = "scene" | (typeof ADDABLE)[number];
 
-type MapToolbarProps = {
-  filters: Filters;
+type Props = {
+  ws: MapWorkspace;
   counts: Partial<Record<Chip, number>>;
   mode: MapMode;
   query: string;
-  selectedTitle?: string;
-  focused: boolean;
-  structure: boolean;
   onMode: (mode: MapMode) => void;
   onQuery: (query: string) => void;
-  onReset: () => void;
-  onToggleFilter: (chip: Chip) => void;
   onAddNodeType: (type: MapAddType) => void;
   onFit: () => void;
   onCenter: () => void;
-  onFocus: () => void;
-  onStructure: () => void;
 };
 
-export default function MapToolbar({
-  filters,
-  counts,
-  mode,
-  query,
-  selectedTitle,
-  focused,
-  structure,
-  onMode,
-  onQuery,
-  onReset,
-  onToggleFilter,
-  onAddNodeType,
-  onFit,
-  onCenter,
-  onFocus,
-  onStructure,
-}: MapToolbarProps) {
+export default function MapToolbar(p: Props) {
+  const { ws, counts, mode, query, onMode, onQuery, onAddNodeType, onFit, onCenter } = p;
   const [addOpen, setAddOpen] = useState(false);
+  const hasSelection = Boolean(ws.selectedNode?.title);
 
   return (
     <div className="map-toolbar">
@@ -61,7 +40,7 @@ export default function MapToolbar({
             aria-label="Find on the map"
             placeholder="Find on the map…"
             value={query}
-            onChange={(event) => onQuery(event.target.value)}
+            onChange={(e) => onQuery(e.target.value)}
           />
           {query && (
             <button aria-label="Clear map search" onClick={() => onQuery("")}>
@@ -71,14 +50,12 @@ export default function MapToolbar({
         </label>
         <div
           className="tln-addmenu"
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
             setAddOpen(false);
-            event.currentTarget.querySelector("button")?.focus();
+            e.currentTarget.querySelector("button")?.focus();
           }}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setAddOpen(false);
-          }}
+          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setAddOpen(false)}
         >
           <button
             className="map-control map-control--primary"
@@ -108,7 +85,11 @@ export default function MapToolbar({
       <div className="map-toolbar__row map-toolbar__row--filters">
         <div className="map-chips" role="group" aria-label="Map categories">
           {CHIPS.map((chip) => (
-            <button key={chip} aria-pressed={filters[chip]} onClick={() => onToggleFilter(chip)}>
+            <button
+              key={chip}
+              aria-pressed={ws.filters[chip]}
+              onClick={() => ws.toggleFilter(chip)}
+            >
               <span
                 className="map-dot"
                 style={{ backgroundColor: `var(--${chip})` }}
@@ -117,25 +98,29 @@ export default function MapToolbar({
               {MAP_LABELS[chip]} <span className="map-chip-count">{counts[chip] ?? 0}</span>
             </button>
           ))}
-          {CHIPS.some((chip) => !filters[chip]) && <button onClick={onReset}>Show all</button>}
+          {CHIPS.some((c) => !ws.filters[c]) && <button onClick={ws.resetFilters}>Show all</button>}
         </div>
         {mode === "canvas" && (
           <div className="map-canvas-controls" role="group" aria-label="Canvas controls">
             <button className="map-control" onClick={onFit}>
               <Scan size={15} aria-hidden="true" /> Fit
             </button>
-            <button className="map-control" disabled={!selectedTitle} onClick={onCenter}>
+            <button className="map-control" disabled={!hasSelection} onClick={onCenter}>
               <Crosshair size={15} aria-hidden="true" /> Center
             </button>
             <button
               className="map-control"
-              aria-pressed={focused}
-              disabled={!selectedTitle}
-              onClick={onFocus}
+              aria-pressed={ws.focused}
+              disabled={!hasSelection}
+              onClick={() => ws.setLinkScope(ws.focused ? "all" : "selected")}
             >
               Selected links
             </button>
-            <button className="map-control" aria-pressed={structure} onClick={onStructure}>
+            <button
+              className="map-control"
+              aria-pressed={ws.structure}
+              onClick={() => ws.setStructure((v) => !v)}
+            >
               Structure links
             </button>
           </div>

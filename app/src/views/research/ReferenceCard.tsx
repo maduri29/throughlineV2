@@ -1,70 +1,81 @@
 import { ChevronDown, ExternalLink, FileText, Link2, ListChecks, Paperclip } from "lucide-react";
 import { beatProgress } from "../../data/beats";
 import { describeSize, openAttachment } from "../../data/files";
+import { useGraphStore } from "../../store";
 import type { Beat, GraphNode } from "../../types";
 import BeatSheet from "../BeatSheet";
+import { ExtLink } from "./ResearchShelf";
+import type { ResearchWorkspace } from "./useResearchWorkspace";
 
-interface ReferenceCardProps {
-  reference: GraphNode;
-  open: boolean;
-  onToggleOpen: () => void;
-  projects: GraphNode[];
-  scenes: GraphNode[];
-  presenceMap: Record<string, boolean>;
-  onPatch: (id: string, patch: Partial<GraphNode>) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
-  onAttach: (ref: GraphNode, file: File) => Promise<void>;
-}
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "link";
+  }
+};
 
 export function ReferenceCard({
-  reference: r,
+  r,
   open,
-  onToggleOpen,
-  projects,
-  scenes,
-  presenceMap,
-  onPatch,
-  onDelete,
-  onAttach,
-}: ReferenceCardProps) {
-  const isBeatSheet = Boolean(r.beats);
-  const hasFiles = (r.attachments?.length ?? 0) > 0;
-  const isLink = Boolean(r.url);
-  const { done, total } = isBeatSheet ? beatProgress(r.beats!) : { done: 0, total: 0 };
+  onToggle,
+  ws,
+}: {
+  r: GraphNode;
+  open: boolean;
+  onToggle: () => void;
+  ws: ResearchWorkspace;
+}) {
+  const isBeat = Boolean(r.beats);
+  const files = r.attachments ?? [];
+  const hasFiles = files.length > 0;
+  const { done, total } = isBeat ? beatProgress(r.beats!) : { done: 0, total: 0 };
+  const BadgeIcon = isBeat ? ListChecks : r.url ? Link2 : hasFiles ? Paperclip : FileText;
+  const badgeTitle = isBeat
+    ? "Beat Sheet"
+    : hasFiles
+      ? "Document with Files"
+      : r.url
+        ? "Web Reference"
+        : "Research Note";
+  const patch = (p: Partial<GraphNode>) => void useGraphStore.getState().patchReference(r.id, p);
+
+  const fileChips = hasFiles && (
+    <div className="tln-ref__files">
+      {files.map((a) => {
+        const here = ws.present[a.id];
+        return (
+          <button
+            key={a.id}
+            className={`tln-ref__file${here ? "" : " tln-ref__file--absent"}`}
+            disabled={!here}
+            onClick={() => void openAttachment(a)}
+            title={
+              here
+                ? `Open ${a.name}`
+                : "Recorded on another device — the file itself is not on this one"
+            }
+          >
+            {a.name} · {describeSize(a.size)}
+            {here ? "" : " · elsewhere"}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <li className={`tln-seed rs-card${open ? " tln-seed--open rs-card--open" : ""}`}>
       <div className="tln-seed__row rs-card__header">
-        <span
-          className="rs-card__type-badge"
-          title={
-            isBeatSheet
-              ? "Beat Sheet"
-              : hasFiles
-                ? "Document with Files"
-                : isLink
-                  ? "Web Reference"
-                  : "Research Note"
-          }
-        >
-          {isBeatSheet ? (
-            <ListChecks size={15} aria-hidden="true" />
-          ) : isLink ? (
-            <Link2 size={15} aria-hidden="true" />
-          ) : hasFiles ? (
-            <Paperclip size={15} aria-hidden="true" />
-          ) : (
-            <FileText size={15} aria-hidden="true" />
-          )}
+        <span className="rs-card__type-badge" title={badgeTitle}>
+          <BadgeIcon size={15} aria-hidden="true" />
         </span>
-
         <div className="rs-card__title-wrap">
-          <button className="tln-seed__title rs-card__title" onClick={onToggleOpen}>
+          <button className="tln-seed__title rs-card__title" onClick={onToggle}>
             {r.title}
           </button>
-
           <div className="rs-card__meta-chips">
-            {isBeatSheet && (
+            {isBeat && (
               <span
                 className={`rs-chip${done > 0 && done === total ? " rs-chip--done" : ""}`}
                 title={`${done} of ${total} beats completed`}
@@ -73,110 +84,70 @@ export function ReferenceCard({
               </span>
             )}
             {hasFiles && (
-              <span className="rs-chip" title={`${r.attachments!.length} attachment(s)`}>
+              <span className="rs-chip" title={`${files.length} attachment(s)`}>
                 <Paperclip size={11} aria-hidden="true" />
-                {r.attachments!.length}
+                {files.length}
               </span>
             )}
-            {isLink && (
-              <span className="rs-chip" title={r.url!}>
+            {r.url && (
+              <span className="rs-chip" title={r.url}>
                 <Link2 size={11} aria-hidden="true" />
-                {(() => {
-                  try {
-                    return new URL(r.url!).hostname.replace(/^www\./, "");
-                  } catch {
-                    return "link";
-                  }
-                })()}
+                {hostOf(r.url)}
               </span>
             )}
           </div>
         </div>
-
         <div className="rs-card__controls">
           <select
             className="tln-ref__scope rs-card__scope-select"
             aria-label={`Which story ${r.title} belongs to`}
             value={r.parentId ?? ""}
             onClick={(e) => e.stopPropagation()}
-            onChange={(e) => void onPatch(r.id, { parentId: e.target.value || undefined })}
+            onChange={(e) => patch({ parentId: e.target.value || undefined })}
           >
             <option value="">Shared</option>
-            {projects.map((p) => (
+            {ws.projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
           </select>
-
           <button
             type="button"
             className="tln-btn tln-btn--quiet rs-delete-btn"
             aria-label={`Delete “${r.title}”`}
-            onClick={() => {
-              if (
-                window.confirm(`Delete “${r.title}” and any attached files? This cannot be undone.`)
-              ) {
-                void onDelete(r.id);
-              }
-            }}
+            onClick={() =>
+              window.confirm(
+                `Delete “${r.title}” and any attached files? This cannot be undone.`,
+              ) && void ws.deleteReference(r.id)
+            }
           >
             <span aria-hidden="true">✕</span>
           </button>
-
-          <span className="rs-card__toggle-icon" onClick={onToggleOpen} aria-hidden="true">
+          <span className="rs-card__toggle-icon" onClick={onToggle} aria-hidden="true">
             <ChevronDown size={16} />
           </span>
         </div>
       </div>
-
-      {/* Attachments preview on collapsed card if any */}
-      {!open && (r.attachments?.length ?? 0) > 0 && (
-        <div className="tln-ref__files">
-          {(r.attachments ?? []).map((a) => (
-            <button
-              key={a.id}
-              className={`tln-ref__file${presenceMap[a.id] ? "" : " tln-ref__file--absent"}`}
-              disabled={!presenceMap[a.id]}
-              onClick={() => void openAttachment(a)}
-              title={
-                presenceMap[a.id]
-                  ? `Open ${a.name}`
-                  : "Recorded on another device — the file itself is not on this one"
-              }
-            >
-              {a.name} · {describeSize(a.size)}
-              {presenceMap[a.id] ? "" : " · elsewhere"}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Expanded Body */}
+      {!open && fileChips}
       {open && (
         <div className="rs-card__body">
-          {r.beats ? (
+          {r.beats && (
             <BeatSheet
               beats={r.beats}
-              scenes={scenes}
-              onChange={(next: Beat[]) => void onPatch(r.id, { beats: next })}
+              scenes={r.parentId ? (ws.scenesByProject[r.parentId] ?? []) : []}
+              onChange={(beats: Beat[]) => patch({ beats })}
             />
-          ) : null}
-
+          )}
           <div className="rs-field">
             <div className="rs-field__header">
               <span className="rs-field__label">
                 <Link2 size={13} aria-hidden="true" /> Source Link
               </span>
               {r.url && (
-                <a
-                  className="tln-btn rs-open-link-btn"
-                  href={r.url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
+                <ExtLink href={r.url} className="tln-btn rs-open-link-btn">
                   <ExternalLink size={13} aria-hidden="true" /> Open link
-                </a>
+                </ExtLink>
               )}
             </div>
             <input
@@ -184,51 +155,29 @@ export function ReferenceCard({
               placeholder="https://… (optional)"
               aria-label="Source link"
               value={r.url ?? ""}
-              onChange={(e) => void onPatch(r.id, { url: e.target.value })}
+              onChange={(e) => patch({ url: e.target.value })}
             />
           </div>
-
           <div className="rs-field">
             <div className="rs-field__header">
               <span className="rs-field__label">
                 <FileText size={13} aria-hidden="true" />{" "}
-                {r.beats ? "Overall Notes & Thoughts" : "Research Notes & Synthesis"}
+                {isBeat ? "Overall Notes & Thoughts" : "Research Notes & Synthesis"}
               </span>
             </div>
             <textarea
               className="tln-seed__note rs-field-textarea"
-              rows={r.beats ? 3 : 7}
+              rows={isBeat ? 3 : 7}
               placeholder={
-                r.beats
+                isBeat
                   ? "Anything about this sheet as a whole…"
                   : "Notes, quotes, takeaways, observations…"
               }
               value={r.synopsis ?? ""}
-              onChange={(e) => void onPatch(r.id, { synopsis: e.target.value })}
+              onChange={(e) => patch({ synopsis: e.target.value })}
             />
           </div>
-
-          {(r.attachments?.length ?? 0) > 0 && (
-            <div className="tln-ref__files">
-              {(r.attachments ?? []).map((a) => (
-                <button
-                  key={a.id}
-                  className={`tln-ref__file${presenceMap[a.id] ? "" : " tln-ref__file--absent"}`}
-                  disabled={!presenceMap[a.id]}
-                  onClick={() => void openAttachment(a)}
-                  title={
-                    presenceMap[a.id]
-                      ? `Open ${a.name}`
-                      : "Recorded on another device — the file itself is not on this one"
-                  }
-                >
-                  {a.name} · {describeSize(a.size)}
-                  {presenceMap[a.id] ? "" : " · elsewhere"}
-                </button>
-              ))}
-            </div>
-          )}
-
+          {fileChips}
           <div className="tln-ref__row rs-card__footer">
             <div className="rs-card__footer-actions">
               <label className="tln-btn rs-attach-btn">
@@ -239,7 +188,7 @@ export function ReferenceCard({
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     e.target.value = "";
-                    if (f) void onAttach(r, f);
+                    if (f) void ws.attach(r, f);
                   }}
                 />
               </label>

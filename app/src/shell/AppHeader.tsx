@@ -3,15 +3,6 @@ import { Moon, Search, Sun, UserRound } from "lucide-react";
 import Logo from "../views/Logo";
 import { SECTIONS } from "./navigation";
 
-interface AppHeaderProps {
-  section: "stories" | "boneyard" | "research" | "story";
-  theme: "dark" | "light";
-  status: string;
-  bootError: string | null;
-  toggleTheme: () => void;
-  onOpenPalette: () => void;
-}
-
 export function AppHeader({
   section,
   theme,
@@ -19,7 +10,14 @@ export function AppHeader({
   bootError,
   toggleTheme,
   onOpenPalette,
-}: AppHeaderProps) {
+}: {
+  section: "stories" | "boneyard" | "research" | "story";
+  theme: "dark" | "light";
+  status: string;
+  bootError: string | null;
+  toggleTheme: () => void;
+  onOpenPalette: () => void;
+}) {
   return (
     <>
       <header className="tln-header">
@@ -31,7 +29,6 @@ export function AppHeader({
         >
           <Logo />
         </Link>
-
         <nav className="tln-nav" aria-label="Sections">
           {SECTIONS.map((sec) => {
             const current =
@@ -53,7 +50,6 @@ export function AppHeader({
             );
           })}
         </nav>
-
         <div className="tln-header__actions">
           <button
             className="tln-quick-search"
@@ -67,7 +63,6 @@ export function AppHeader({
             <span>Search or run a command</span>
             <kbd>⌘ / Ctrl K</kbd>
           </button>
-
           <button
             className="tln-tool tln-tool--theme"
             onClick={toggleTheme}
@@ -80,7 +75,6 @@ export function AppHeader({
               <Moon size={16} aria-hidden="true" />
             )}
           </button>
-
           <Link
             href="/profile"
             className="tln-tool tln-tool--account"
@@ -91,7 +85,6 @@ export function AppHeader({
           </Link>
         </div>
       </header>
-
       {status === "error" && (
         <div className="tln-fault" role="alert">
           <strong>Story Lane could not reach this browser&rsquo;s storage.</strong>{" "}

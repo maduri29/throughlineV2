@@ -1,4 +1,3 @@
-/** Option 07 transparent header lockup: shot / reverse shot dialogue frames. */
 export default function Logo() {
   return (
     <span className="tln-logo-lockup">

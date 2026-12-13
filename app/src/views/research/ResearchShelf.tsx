@@ -1,99 +1,266 @@
-import { useState } from "react";
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, Clapperboard, Globe } from "lucide-react";
 import {
   SHELF_BOOKS,
   SERIES_SPOTLIGHT,
   TELUGU_SCRIPTS,
+  shelfCategoryLabel,
+  shelfCategoryOf,
   type SeriesSpotlight,
   type ShelfBook,
   type ShelfKind,
   type TeluguScript,
-  shelfCategoryOf,
 } from "../../data/teluguScripts";
-import { ShelfBookTicket, ShelfScriptTicket } from "./ShelfTicket";
 
-export const SHELF_ITEMS: (TeluguScript | SeriesSpotlight | ShelfBook)[] = [
-  ...TELUGU_SCRIPTS,
-  ...SERIES_SPOTLIGHT,
-  ...SHELF_BOOKS,
-];
+type ShelfItem = TeluguScript | SeriesSpotlight | ShelfBook;
+export const SHELF_ITEMS: ShelfItem[] = [...TELUGU_SCRIPTS, ...SERIES_SPOTLIGHT, ...SHELF_BOOKS];
+const countOf = (fn: (t: ShelfItem) => boolean) => SHELF_ITEMS.filter(fn).length;
+const KIND_OPTS = (
+  [
+    ["movie", "Movies"],
+    ["series", "Web series"],
+    ["book", "Books"],
+  ] as const
+).map(([key, label]) => [key, label, countOf((t) => shelfCategoryOf(t).kind === key)] as const);
+const LANG_OPTS = [...new Set(SHELF_ITEMS.map((t) => shelfCategoryOf(t).lang))].map(
+  (l) => [l, l, countOf((t) => shelfCategoryOf(t).lang === l)] as const,
+);
 
-const SHELF_KIND_OPTIONS = (["movie", "series", "book"] as const).map((kind) => ({
-  key: kind,
-  label: kind === "movie" ? "Movies" : kind === "series" ? "Web series" : "Books",
-  count: SHELF_ITEMS.filter(
-    (t: TeluguScript | SeriesSpotlight | ShelfBook) => shelfCategoryOf(t).kind === kind,
-  ).length,
-}));
+export const ShelfHead = (p: { hint: string; extra?: string; children: ReactNode }) => (
+  <div className={`rs-blueprints__head${p.extra ?? ""}`}>
+    <span className="tln-sheets__label rs-blueprints__label">{p.children}</span>
+    <span className="rs-blueprints__hint">{p.hint}</span>
+  </div>
+);
 
-const SHELF_LANG_OPTIONS: { key: string; label: string; count: number }[] = Array.from(
-  new Set(
-    SHELF_ITEMS.map((t: TeluguScript | SeriesSpotlight | ShelfBook) => shelfCategoryOf(t).lang),
-  ),
-).map((lang) => ({
-  key: lang,
-  label: lang,
-  count: SHELF_ITEMS.filter(
-    (t: TeluguScript | SeriesSpotlight | ShelfBook) => shelfCategoryOf(t).lang === lang,
-  ).length,
-}));
+export const ExtLink = (p: {
+  href: string;
+  className?: string;
+  stop?: boolean;
+  children: ReactNode;
+}) => (
+  <a
+    className={p.className ?? "tln-btn"}
+    href={p.href}
+    target="_blank"
+    rel="noreferrer noopener"
+    onClick={p.stop ? (e) => e.stopPropagation() : undefined}
+  >
+    {p.children}
+  </a>
+);
 
-interface ResearchShelfProps {
-  shelfWhat: "all" | ShelfKind;
-  shelfLang: string;
-  onShelfWhatChange: (what: "all" | ShelfKind) => void;
-  onShelfLangChange: (lang: string) => void;
-  activeScriptId: string | null;
-  activeBookId: string | null;
-  onToggleScript: (id: string | null) => void;
-  onToggleBook: (id: string | null) => void;
-  onSaveScript: (id: string) => void;
-  onSaveBook: (id: string) => void;
+export const ScopeSelect = (p: {
+  id?: string;
+  title: string;
+  ariaLabel: string;
+  icon: ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+}) => (
+  <div className="rs-scope-filter" title={p.title}>
+    {p.icon}
+    <select
+      id={p.id}
+      className="rs-scope-filter__select"
+      aria-label={p.ariaLabel}
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    >
+      {p.children}
+    </select>
+    <ChevronDown size={14} className="rs-scope-filter__arrow" aria-hidden="true" />
+  </div>
+);
+
+function ShelfTicket({
+  item,
+  flipped,
+  onFlip,
+  onSave,
+  scopeTitle,
+}: {
+  item: ShelfItem;
+  flipped: boolean;
+  onFlip: () => void;
+  onSave: () => void;
   scopeTitle: string;
+}) {
+  const isBook = "author" in item;
+  const cat = isBook ? `${item.lang} · Books` : shelfCategoryLabel(item);
+  const by = isBook ? item.author : item.writer;
+  const tag = isBook ? item.detail : item.format;
+  const pdf = !isBook && item.pdfUrl && item.pdfUrl !== item.pageUrl ? item.pdfUrl : null;
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      onFlip();
+    }
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={flipped}
+      aria-label={`${item.title}${isBook ? "" : ` (${item.year})`} — flip for details`}
+      title={isBook ? `${item.title} — ${by}` : `${item.title} (${item.year}) — ${tag}`}
+      className={`tln-btn rs-blueprint-card rs-ticket${flipped ? " rs-ticket--flip" : ""}`}
+      onClick={onFlip}
+      onKeyDown={onKeyDown}
+    >
+      <div className="rs-ticket__face rs-ticket__front" aria-hidden={flipped}>
+        <span className="rs-ticket__poster" aria-hidden="true">
+          {item.title.charAt(0)}
+          {item.posterUrl && (
+            <img
+              src={item.posterUrl}
+              alt=""
+              loading="lazy"
+              onError={(e) => e.currentTarget.remove()}
+            />
+          )}
+        </span>
+        <span className="rs-ticket__main">
+          <span className="rs-ticket__title">
+            {item.title} <span>· {item.year}</span>
+          </span>
+          <span className="rs-ticket__by">{by}</span>
+          <span className="rs-ticket__chips">
+            <span className="rs-chip">{cat}</span>
+            <span className="rs-chip">{tag}</span>
+          </span>
+        </span>
+        <span className="rs-ticket__stub" aria-hidden="true">
+          <small>{isBook ? "READ" : "episodes" in item ? "EPs" : "READ"}</small>
+          <b>{isBook ? "BOOK" : "episodes" in item ? item.episodes : item.year}</b>
+        </span>
+      </div>
+      <div className="rs-ticket__face rs-ticket__back" aria-hidden={!flipped}>
+        <p className="rs-ticket__kicker">
+          {cat} · {item.source}
+        </p>
+        <p className="rs-ticket__meta">
+          {isBook ? `${by} · ${item.year} · ${tag}` : `Directed by ${item.director}`}
+        </p>
+        <p className="rs-ticket__log">{isBook ? item.blurb : item.logline}</p>
+        <p className="rs-ticket__why">
+          <b>{isBook ? "Why read it:" : "Why study it:"}</b> {isBook ? item.why : item.studyNote}
+        </p>
+        <div className="rs-ticket__actions">
+          <ExtLink href={item.pageUrl} className="tln-btn tln-btn--accent" stop>
+            {isBook ? "Open book page ↗" : "Open script ↗"}
+          </ExtLink>
+          {pdf && (
+            <ExtLink href={pdf} stop>
+              PDF
+            </ExtLink>
+          )}
+          <button
+            className="tln-btn"
+            title={`Save as note to ${scopeTitle}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSave();
+            }}
+          >
+            + Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ResearchShelf({
-  shelfWhat,
-  shelfLang,
-  onShelfWhatChange,
-  onShelfLangChange,
-  activeScriptId,
-  activeBookId,
-  onToggleScript,
-  onToggleBook,
-  onSaveScript,
-  onSaveBook,
   scopeTitle,
-}: ResearchShelfProps) {
+  onSave,
+}: {
+  scopeTitle: string;
+  onSave: (title: string, extra: { synopsis: string; url: string }, onDone: () => void) => void;
+}) {
   const [query, setQuery] = useState("");
+  const [what, setWhat] = useState<"all" | ShelfKind>("all");
+  const [lang, setLang] = useState("all");
+  const [flipped, setFlipped] = useState<Record<"script" | "book", string | null>>({
+    script: null,
+    book: null,
+  });
   const words = query.toLowerCase().trim().split(/\s+/);
-  const inShelf = (t: TeluguScript | SeriesSpotlight | ShelfBook): boolean => {
+  const matches = (t: ShelfItem) => {
     const c = shelfCategoryOf(t);
-    const credits =
+    const f =
       "author" in t
         ? [t.author, t.blurb, t.why]
         : [t.writer, t.director, t.genre, t.logline, t.studyNote];
-    const index = [t.title, t.year, c.lang, ...credits].join(" ").toLowerCase();
+    const idx = [t.title, t.year, c.lang, ...f].join(" ").toLowerCase();
     return (
-      words.every((word) => index.includes(word)) &&
-      (shelfWhat === "all" || c.kind === shelfWhat) &&
-      (shelfLang === "all" || c.lang === shelfLang)
+      words.every((w) => idx.includes(w)) &&
+      (what === "all" || c.kind === what) &&
+      (lang === "all" || c.lang === lang)
     );
   };
-
-  const shelfMovies = TELUGU_SCRIPTS.filter(inShelf);
-  const shelfSeries = SERIES_SPOTLIGHT.filter(inShelf);
-  const shelfBooks = SHELF_BOOKS.filter(inShelf);
-  const shelfVisible = shelfMovies.length + shelfSeries.length + shelfBooks.length;
+  const sections = [
+    [
+      "Movies",
+      "Shooting scripts & transcripts, shared by makers — free to read.",
+      TELUGU_SCRIPTS.filter(matches) as ShelfItem[],
+      "script" as const,
+    ],
+    [
+      "Web series",
+      "No Telugu series scripts are shared publicly yet — this Hindi landmark teaches serial structure instead.",
+      SERIES_SPOTLIGHT.filter(matches) as ShelfItem[],
+      "script" as const,
+    ],
+    [
+      "Books",
+      "Craft books to own or borrow — publishers and bookshops, never piracy.",
+      SHELF_BOOKS.filter(matches) as ShelfItem[],
+      "book" as const,
+    ],
+  ] as const;
+  const visible = sections.reduce((sum, [, , items]) => sum + items.length, 0);
+  const saveItem = (item: ShelfItem, slot: "script" | "book") => {
+    const isBook = "author" in item;
+    const title = isBook ? `${item.title} — book` : `${item.title} (${item.year}) — screenplay`;
+    const synopsis = isBook
+      ? `${item.title} (${item.year}) — ${item.lang} · Books.\nBy ${item.author}. ${item.detail}.\n\n${item.blurb}\n\nWhy read it: ${item.why}`
+      : `${item.title} (${item.year}) — ${shelfCategoryLabel(item)}.\nWritten by ${item.writer}; directed by ${item.director}.\nFormat: ${item.format}. Source: ${item.source}.\n\n${item.logline}\n\nWhy study it: ${item.studyNote}`;
+    onSave(title, { synopsis, url: item.pageUrl }, () =>
+      setFlipped((f) => ({ ...f, [slot]: null })),
+    );
+  };
+  const filters = [
+    [
+      "rs-telugu-what",
+      "What",
+      "Show one kind of shelf item",
+      "What kind",
+      Clapperboard,
+      what,
+      (v: string) => setWhat(v as "all" | ShelfKind),
+      `Everything (${SHELF_ITEMS.length})`,
+      KIND_OPTS,
+    ],
+    [
+      "rs-telugu-lang",
+      "Language",
+      "Show one language",
+      "Language",
+      Globe,
+      lang,
+      setLang,
+      `All languages (${SHELF_ITEMS.length})`,
+      LANG_OPTS,
+    ],
+  ] as const;
 
   return (
     <div className="tln-sheets rs-guides rs-telugu">
-      <div className="rs-blueprints__head">
-        <span className="tln-sheets__label rs-blueprints__label">
-          <Clapperboard size={14} aria-hidden="true" /> Screenplay study shelf
-        </span>
-        <span className="rs-blueprints__hint">Search by title, creator, year, or subject.</span>
-      </div>
+      <ShelfHead hint="Search by title, creator, year, or subject.">
+        <Clapperboard size={14} aria-hidden="true" /> Screenplay study shelf
+      </ShelfHead>
       <div className="rs-telugu__filtersbar">
         <input
           className="shelf-search"
@@ -101,126 +268,57 @@ export function ResearchShelf({
           aria-label="Search study shelf"
           placeholder="Search the shelf…"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="rs-telugu__filter">
-          <label htmlFor="rs-telugu-what">What</label>
-          <div className="rs-scope-filter" title="Show one kind of shelf item">
-            <Clapperboard size={15} className="rs-scope-filter__icon" aria-hidden="true" />
-            <select
-              id="rs-telugu-what"
-              className="rs-scope-filter__select"
-              aria-label="What kind"
-              value={shelfWhat}
-              onChange={(e) => onShelfWhatChange(e.target.value as "all" | ShelfKind)}
+        {filters.map(([id, label, title, ariaLabel, Icon, value, onChange, allLabel, opts]) => (
+          <div key={id} className="rs-telugu__filter">
+            <label htmlFor={id}>{label}</label>
+            <ScopeSelect
+              id={id}
+              title={title}
+              ariaLabel={ariaLabel}
+              icon={<Icon size={15} className="rs-scope-filter__icon" aria-hidden="true" />}
+              value={value}
+              onChange={onChange}
             >
-              <option value="all">Everything ({SHELF_ITEMS.length})</option>
-              {SHELF_KIND_OPTIONS.map((k) => (
-                <option key={k.key} value={k.key}>
-                  {k.label} ({k.count})
+              <option value="all">{allLabel}</option>
+              {opts.map(([key, name, count]) => (
+                <option key={key} value={key}>
+                  {name} ({count})
                 </option>
               ))}
-            </select>
-            <ChevronDown size={14} className="rs-scope-filter__arrow" aria-hidden="true" />
+            </ScopeSelect>
           </div>
-        </div>
-        <div className="rs-telugu__filter">
-          <label htmlFor="rs-telugu-lang">Language</label>
-          <div className="rs-scope-filter" title="Show one language">
-            <Globe size={15} className="rs-scope-filter__icon" aria-hidden="true" />
-            <select
-              id="rs-telugu-lang"
-              className="rs-scope-filter__select"
-              aria-label="Language"
-              value={shelfLang}
-              onChange={(e) => onShelfLangChange(e.target.value)}
-            >
-              <option value="all">All languages ({SHELF_ITEMS.length})</option>
-              {SHELF_LANG_OPTIONS.map((l) => (
-                <option key={l.key} value={l.key}>
-                  {l.label} ({l.count})
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} className="rs-scope-filter__arrow" aria-hidden="true" />
-          </div>
-        </div>
+        ))}
         <span className="rs-telugu__count" aria-live="polite">
-          Showing <strong>{shelfVisible}</strong> of {SHELF_ITEMS.length}
+          Showing <strong>{visible}</strong> of {SHELF_ITEMS.length}
         </span>
       </div>
-
-      {shelfMovies.length > 0 && (
-        <>
-          <div className="rs-blueprints__head rs-telugu__sechead">
-            <span className="tln-sheets__label rs-blueprints__label">Movies</span>
-            <span className="rs-blueprints__hint">
-              Shooting scripts & transcripts, shared by makers — free to read.
-            </span>
-          </div>
-          <div className="rs-blueprints__cards">
-            {shelfMovies.map((script) => (
-              <ShelfScriptTicket
-                key={script.id}
-                script={script}
-                flipped={activeScriptId === script.id}
-                onFlip={() => onToggleScript(activeScriptId === script.id ? null : script.id)}
-                onSave={onSaveScript}
-                scopeTitle={scopeTitle}
-              />
-            ))}
-          </div>
-        </>
+      {sections.map(
+        ([label, hint, items, slot]) =>
+          items.length > 0 && (
+            <Fragment key={label}>
+              <ShelfHead hint={hint} extra=" rs-telugu__sechead">
+                {label}
+              </ShelfHead>
+              <div className="rs-blueprints__cards">
+                {items.map((item) => (
+                  <ShelfTicket
+                    key={item.id}
+                    item={item}
+                    flipped={flipped[slot] === item.id}
+                    onFlip={() =>
+                      setFlipped((f) => ({ ...f, [slot]: f[slot] === item.id ? null : item.id }))
+                    }
+                    onSave={() => saveItem(item, slot)}
+                    scopeTitle={scopeTitle}
+                  />
+                ))}
+              </div>
+            </Fragment>
+          ),
       )}
-
-      {shelfSeries.length > 0 && (
-        <>
-          <div className="rs-blueprints__head rs-telugu__sechead">
-            <span className="tln-sheets__label rs-blueprints__label">Web series</span>
-            <span className="rs-blueprints__hint">
-              No Telugu series scripts are shared publicly yet — this Hindi landmark teaches serial
-              structure instead.
-            </span>
-          </div>
-          <div className="rs-blueprints__cards">
-            {shelfSeries.map((series) => (
-              <ShelfScriptTicket
-                key={series.id}
-                script={series}
-                flipped={activeScriptId === series.id}
-                onFlip={() => onToggleScript(activeScriptId === series.id ? null : series.id)}
-                onSave={onSaveScript}
-                scopeTitle={scopeTitle}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {shelfBooks.length > 0 && (
-        <>
-          <div className="rs-blueprints__head rs-telugu__sechead">
-            <span className="tln-sheets__label rs-blueprints__label">Books</span>
-            <span className="rs-blueprints__hint">
-              Craft books to own or borrow — publishers and bookshops, never piracy.
-            </span>
-          </div>
-          <div className="rs-blueprints__cards">
-            {shelfBooks.map((book) => (
-              <ShelfBookTicket
-                key={book.id}
-                book={book}
-                flipped={activeBookId === book.id}
-                onFlip={() => onToggleBook(activeBookId === book.id ? null : book.id)}
-                onSave={onSaveBook}
-                scopeTitle={scopeTitle}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {shelfVisible === 0 && (
+      {visible === 0 && (
         <div className="rs-empty">
           <h2>Nothing on this shelf combination</h2>
           <p>Try another search or clear the filters.</p>
@@ -228,8 +326,8 @@ export function ResearchShelf({
             className="tln-btn"
             onClick={() => {
               setQuery("");
-              onShelfWhatChange("all");
-              onShelfLangChange("all");
+              setWhat("all");
+              setLang("all");
             }}
           >
             Reset filters

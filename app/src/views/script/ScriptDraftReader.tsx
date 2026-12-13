@@ -1,18 +1,16 @@
 import { ArrowUpRight, BookOpen } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { parseFountain, renderPreview, slugFor } from "../../data/fountain";
-import type { GraphNode } from "../../types";
-import { sceneLocation } from "./scriptWorkspace";
+import { sceneLocation, type SequenceItem } from "./scriptWorkspace";
 
 type Props = {
-  sequence: { container: GraphNode | null; scene: GraphNode }[];
+  sequence: SequenceItem[];
   selectedId: string | null;
   locations: Map<string, string>;
   buffers: Record<string, string>;
   onEdit: (id: string) => void;
 };
 
-/** Shows the same scene order as export without bringing editor scaffolding into the draft. */
 export default function ScriptDraftReader({
   sequence,
   selectedId,
@@ -35,17 +33,17 @@ export default function ScriptDraftReader({
       }),
     [sequence, locations, buffers],
   );
-
-  const position = (id: string) => {
-    const item = [
-      ...(reader.current?.querySelectorAll<HTMLElement>("[data-draft-scene]") ?? []),
-    ].find((node) => node.dataset.draftScene === id);
-    if (item) {
-      item.scrollIntoView({ block: "start" });
-      item.focus({ preventScroll: true });
-    }
+  const onJump = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value;
+    e.target.value = "";
+    const item = id
+      ? [...(reader.current?.querySelectorAll<HTMLElement>("[data-draft-scene]") ?? [])].find(
+          (n) => n.dataset.draftScene === id,
+        )
+      : undefined;
+    item?.scrollIntoView({ block: "start" });
+    item?.focus({ preventScroll: true });
   };
-
   useEffect(() => {
     activeSection.current?.scrollIntoView({ block: "start" });
     reader.current?.focus({ preventScroll: true });
@@ -63,56 +61,46 @@ export default function ScriptDraftReader({
         {rows.length > 0 && (
           <label>
             <span className="sr-only">Jump in full draft</span>
-            <select
-              aria-label="Jump in full draft"
-              defaultValue=""
-              onChange={(event) => {
-                if (event.target.value) position(event.target.value);
-                event.target.value = "";
-              }}
-            >
+            <select aria-label="Jump in full draft" defaultValue="" onChange={onJump}>
               <option value="">Jump to scene</option>
-              {rows.map(({ scene }, index) => (
-                <option key={scene.id} value={scene.id}>
-                  {index + 1}. {scene.title}
-                </option>
+              {rows.map(({ scene }, i) => (
+                <option key={scene.id} value={scene.id}>{`${i + 1}. ${scene.title}`}</option>
               ))}
             </select>
           </label>
         )}
       </header>
-
       {rows.length ? (
         <article className="tln-script__paper script-reader__paper">
-          {rows.map(({ scene, container, slug, html }, index) => (
-            <section
-              className="script-reader__scene"
-              key={scene.id}
-              data-draft-scene={scene.id}
-              tabIndex={-1}
-              ref={scene.id === selectedId ? activeSection : undefined}
-            >
-              <div className="script-reader__marker">
-                <span>
-                  {String(index + 1).padStart(2, "0")} · {scene.title}
-                  {container?.type === "episode" ? ` · ${container.title}` : ""}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onEdit(scene.id)}
-                  aria-label={`Edit scene ${index + 1}: ${scene.title}`}
-                >
-                  Edit <ArrowUpRight size={12} aria-hidden="true" />
-                </button>
-              </div>
-              <h2 className="tln-f-slug">{slug}</h2>
-              {html ? (
-                <div dangerouslySetInnerHTML={{ __html: html }} />
-              ) : (
-                <p className="script-reader__outline">Outline only · No screenplay text yet.</p>
-              )}
-            </section>
-          ))}
+          {rows.map(({ scene, container, slug, html }, i) => {
+            const ep = container?.type === "episode" ? ` · ${container.title}` : "";
+            return (
+              <section
+                key={scene.id}
+                className="script-reader__scene"
+                data-draft-scene={scene.id}
+                tabIndex={-1}
+                ref={scene.id === selectedId ? activeSection : undefined}
+              >
+                <div className="script-reader__marker">
+                  <span>{`${String(i + 1).padStart(2, "0")} · ${scene.title}${ep}`}</span>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(scene.id)}
+                    aria-label={`Edit scene ${i + 1}: ${scene.title}`}
+                  >
+                    Edit <ArrowUpRight size={12} aria-hidden="true" />
+                  </button>
+                </div>
+                <h2 className="tln-f-slug">{slug}</h2>
+                {html ? (
+                  <div dangerouslySetInnerHTML={{ __html: html }} />
+                ) : (
+                  <p className="script-reader__outline">Outline only · No screenplay text yet.</p>
+                )}
+              </section>
+            );
+          })}
         </article>
       ) : (
         <div className="script-reader__empty">
