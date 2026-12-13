@@ -1,38 +1,52 @@
-/* Story Diagnostics Modal (Effect-Powered) */
-
-.tln-diag-dialog {
-  max-width: 680px;
-  width: 92vw;
-  max-height: 85vh;
+:is(.tln-diag-dialog, .tln-diag-body) {
   display: flex;
   flex-direction: column;
 }
-
-.tln-diag-head {
+:is(.tln-diag-head, .tln-diag-title-row, .tln-diag-filter-row, .tln-diag-issue-head) {
   display: flex;
   align-items: center;
+}
+:is(.tln-diag-stats, .tln-diag-metric-item, .tln-diag-issues-list, .tln-diag-issue-content) {
+  display: grid;
+}
+:is(.tln-diag-summary, .tln-diag-score-box, .tln-diag-issue-card) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+:is(.tln-diag-tag, .tln-diag-score-label, .tln-diag-metric-lbl, .tln-diag-issue-cat) {
+  text-transform: uppercase;
+}
+:is(.tln-diag-score-max, .tln-diag-metric-lbl, .tln-diag-empty, .tln-diag-issue-cat) {
+  color: var(--dim);
+}
+:is(.tln-diag-score-label, .tln-diag-filter-btn, .tln-diag-badge, .tln-diag-issue-msg) {
+  color: var(--ink-2);
+}
+:is(.tln-diag-filter-btn, .tln-diag-node-jump) {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tln-diag-dialog {
+  width: min(680px, 92vw);
+  max-height: 85vh;
+}
+.tln-diag-head {
   justify-content: space-between;
   padding: 16px 20px;
   border-bottom: 1px solid var(--line);
 }
-
 .tln-diag-title-row {
-  display: flex;
-  align-items: center;
   gap: 10px;
 }
-
 .tln-diag-title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: var(--ink);
+  font: 600 1.15rem var(--font-sans);
 }
-
 .tln-diag-tag {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
+  font: 600 0.72rem var(--font-sans);
   letter-spacing: 0.05em;
   padding: 2px 7px;
   border-radius: 4px;
@@ -40,12 +54,9 @@
   color: var(--accent);
   border: 1px solid var(--accent);
 }
-
 .tln-diag-body {
   padding: 20px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
   gap: 18px;
 }
 
@@ -54,227 +65,147 @@
   grid-template-columns: auto 1fr;
   gap: 16px;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   padding: 16px 20px;
   align-items: center;
-}
-
-@media (max-width: 600px) {
-  .tln-diag-summary {
+  @media (max-width: 600px) {
     grid-template-columns: 1fr;
   }
 }
-
 .tln-diag-score-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   min-width: 110px;
   padding: 10px;
   background: var(--card);
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
 }
-
 .tln-diag-score-num {
-  font-size: 2.2rem;
-  font-weight: 700;
-  line-height: 1;
+  font: 700 2.2rem/1 var(--font-sans);
   color: var(--accent);
 }
-
 .tln-diag-score-max {
   font-size: 0.75rem;
-  color: var(--dim);
 }
-
 .tln-diag-score-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
+  font: 600 0.75rem var(--font-sans);
   letter-spacing: 0.04em;
   margin-top: 4px;
-  color: var(--ink-2);
 }
-
 .tln-diag-stats {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
 }
-
 .tln-diag-rating {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--ink);
+  font: 600 1.05rem var(--font-sans);
 }
-
 .tln-diag-metrics-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 18px;
   margin-top: 4px;
 }
-
 .tln-diag-metric-item {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
 }
-
 .tln-diag-metric-val {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--ink);
+  font: 600 0.95rem var(--font-sans);
 }
-
 .tln-diag-metric-lbl {
   font-size: 0.72rem;
-  color: var(--dim);
-  text-transform: uppercase;
 }
 
 .tln-diag-filter-row {
-  display: flex;
-  align-items: center;
   gap: 6px;
   border-bottom: 1px solid var(--line);
   padding-bottom: 10px;
   overflow-x: auto;
 }
-
 .tln-diag-filter-btn {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 6px 12px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: all 0.15s ease;
+  font: 500 0.82rem var(--font-sans);
+  &:hover {
+    background: var(--card-elevated);
+    color: var(--ink);
+  }
 }
-
-.tln-diag-filter-btn:hover {
-  background: var(--card-elevated);
-  color: var(--ink);
-}
-
 .tln-diag-filter-btn--active {
   background: var(--card);
   color: var(--ink);
   border-color: var(--line-strong);
   font-weight: 600;
 }
-
 .tln-diag-badge {
   font-size: 0.7rem;
   padding: 1px 6px;
   border-radius: 10px;
   background: var(--line);
-  color: var(--ink-2);
 }
 
 .tln-diag-issues-list {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
 }
-
 .tln-diag-empty {
   text-align: center;
   padding: 32px 16px;
-  color: var(--dim);
   font-size: 0.9rem;
 }
-
 .tln-diag-issue-card {
   display: flex;
   gap: 14px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   padding: 14px 16px;
   transition: border-color 0.15s ease;
+  &:hover {
+    border-color: var(--line-strong);
+  }
 }
-
-.tln-diag-issue-card:hover {
-  border-color: var(--line-strong);
-}
-
 .tln-diag-issue-card--error {
   border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
 }
-
 .tln-diag-issue-card--warning {
   border-color: color-mix(in srgb, var(--warn) 35%, var(--line));
 }
-
 .tln-diag-issue-card--info {
   border-color: color-mix(in srgb, var(--scene) 35%, var(--line));
 }
-
 .tln-diag-issue-icon {
   margin-top: 2px;
   flex-shrink: 0;
 }
-
 .tln-diag-issue-icon--error {
   color: var(--danger);
 }
-
 .tln-diag-issue-icon--warning {
   color: var(--warn);
 }
-
 .tln-diag-issue-icon--info {
   color: var(--scene);
 }
-
 .tln-diag-issue-content {
   flex: 1;
-  display: flex;
-  flex-direction: column;
   gap: 4px;
 }
-
 .tln-diag-issue-head {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-
 .tln-diag-issue-title {
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: var(--ink);
+  font: 600 0.92rem var(--font-sans);
   margin: 0;
 }
-
 .tln-diag-issue-cat {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  font-weight: 600;
+  font: 600 0.68rem var(--font-sans);
   letter-spacing: 0.04em;
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--panel);
-  color: var(--dim);
 }
-
 .tln-diag-issue-msg {
-  font-size: 0.84rem;
-  color: var(--ink-2);
-  line-height: 1.45;
+  font: 0.84rem/1.45 var(--font-sans);
   margin: 0;
 }
-
 .tln-diag-nodes-row {
   display: flex;
   flex-wrap: wrap;
@@ -282,10 +213,7 @@
   gap: 6px;
   margin-top: 6px;
 }
-
 .tln-diag-node-jump {
-  display: inline-flex;
-  align-items: center;
   gap: 5px;
   font-size: 0.78rem;
   padding: 3px 8px;
@@ -293,12 +221,9 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--ink);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.tln-diag-node-jump:hover {
-  background: var(--accent);
-  color: var(--accent-fg);
-  border-color: var(--accent);
+  &:hover {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+  }
 }

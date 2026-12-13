@@ -1,81 +1,145 @@
-/**
- * Map Lens Styles
- * Canvas chrome, ReactFlow overrides, node cards, and toolbar controls.
- */
-
 @layer views {
-  /* Map lens chrome (T5 contract) */
   .tln-map {
+    --map-pad: clamp(12px, 2.5vw, 31px);
+    container-type: inline-size;
+    color: var(--ink);
+    :where(button, input) {
+      font-family: inherit;
+      color: var(--ink);
+    }
+    button {
+      -webkit-tap-highlight-color: transparent;
+      &:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+    }
+    :is(button, input, .tln-flow):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+  :is(.tln-map, .tln-addmenu, .map-toolbar, .map-stage) {
+    position: relative;
+  }
+  :is(.tln-map, .tln-flow, .map-search, .map-stage) {
     flex: 1;
+  }
+  :is(.tln-map, .tln-flow, .map-stage) {
+    min-height: 0;
+  }
+  :is(.tln-map, .tln-toast-wrap, .map-canvas) {
     display: flex;
     flex-direction: column;
-    position: relative;
+  }
+  :is(.tln-map, .map-toolbar__row, .map-chips, .map-canvas-controls, .map-search) {
     min-width: 0;
-    min-height: 0;
-    container-type: inline-size;
   }
-
-  .tln-addmenu {
-    position: relative;
-    flex: 0 0 auto;
+  :is(.map-search input, .tln-card__head, .map-index__group li) {
+    min-width: 0;
   }
-
-  .tln-addmenu__list {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 32;
+  :is(.tln-toast, .tln-card__head, .map-search, .map-canvas__caption, .map-index__top) {
+    display: flex;
+    align-items: center;
+  }
+  :is(.map-toolbar__row, .map-chips, .map-canvas-controls) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  :is(.map-toolbar__row--filters, .map-canvas__caption, .map-index__top, .map-index__item) {
+    justify-content: space-between;
+  }
+  :is(.map-toolbar__row--filters, .map-chips, .map-canvas-controls, .map-index__selected > div) {
+    flex-wrap: wrap;
+  }
+  :is(.map-search svg, .tln-card__badge, .map-index__top > span, .map-index__item > svg) {
+    flex-shrink: 0;
+  }
+  :is(
+    .tln-card__head,
+    .map-canvas__caption strong,
+    .map-index__item > span,
+    .map-index__selected p
+  ) {
+    overflow-wrap: anywhere;
+  }
+  :is(.tln-card, .map-search),
+  .map-index__group li {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  :is(.tln-card__badge, .map-toggle, .map-canvas__caption, .map-index__top > span),
+  .map-index__group h4 {
+    background: var(--panel);
+  }
+  :is(.tln-card__badge, .tln-card__syn, .map-search, .map-search button, .map-chip-count) {
+    color: var(--ink-2);
+  }
+  :is(.map-canvas__caption span, .map-index__top > span, .map-index__group h4 span) {
+    color: var(--ink-2);
+  }
+  :is(
+    :is(.map-index__top, .map-index__empty) p,
+    .map-index__item > span > span,
+    .map-index__selected p
+  ) {
+    color: var(--ink-2);
+  }
+  :is(.tln-toast button, .map-index__item > svg, .map-index__empty svg) {
+    color: var(--accent);
+  }
+  :is(.tln-addmenu__list, .tln-picker) {
     background: var(--card);
     border: 1px solid var(--line-strong);
     border-radius: 10px;
     box-shadow: var(--shadow-lg);
+    animation: tln-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  :is(.map-toggle button, .map-chips button, .map-canvas-controls .map-control) {
+    min-height: 29px;
+  }
+  .tln-addmenu {
+    flex: 0 0 auto;
+  }
+  .tln-addmenu__list {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto auto;
+    z-index: 32;
     padding: 5px;
     min-width: 140px;
     backdrop-filter: blur(12px);
-    animation: tln-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
   }
-
   .tln-addmenu__opt {
     all: unset;
     display: block;
     width: 100%;
     box-sizing: border-box;
     cursor: pointer;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 500;
+    font: 500 12px var(--font-sans);
     padding: 8px 10px;
-    min-height: 20px;
     border-radius: 6px;
     color: var(--ink);
-    transition: all 0.12s ease;
+    transition: 0.12s;
+    &:hover {
+      background: var(--tint);
+      color: var(--accent);
+    }
   }
-
-  .tln-addmenu__opt:hover {
-    background: var(--tint);
-    color: var(--accent);
-  }
-
   .tln-picker {
     position: fixed;
     margin: 0;
     box-sizing: border-box;
-    background: var(--card);
     color: var(--ink);
-    border: 1px solid var(--line-strong);
-    border-radius: 10px;
-    box-shadow: var(--shadow-lg);
     padding: 12px;
     width: min(288px, calc(100vw - 16px));
     max-height: calc(100dvh - 16px);
     overflow: auto;
-    animation: tln-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+    &::backdrop {
+      background: transparent;
+    }
   }
-
-  .tln-picker::backdrop {
-    background: transparent;
-  }
-
   @keyframes tln-pop {
     from {
       opacity: 0;
@@ -86,298 +150,188 @@
       transform: scale(1) translateY(0);
     }
   }
-
   .tln-toast-wrap {
     position: absolute;
-    bottom: 16px;
-    left: 50%;
+    inset: auto auto 16px 50%;
     transform: translateX(-50%);
     z-index: 20;
-    display: flex;
-    flex-direction: column;
     gap: 6px;
     align-items: center;
   }
-
   .tln-toast {
-    display: flex;
-    align-items: center;
     gap: 14px;
     background: var(--card-elevated);
-    color: var(--ink);
     border: 1px solid var(--line-strong);
     font-size: 12px;
     padding: 8px 16px;
     border-radius: 8px;
     box-shadow: var(--shadow-lg);
+    button {
+      all: unset;
+      cursor: pointer;
+      font-weight: 700;
+    }
   }
-
-  .tln-toast button {
-    all: unset;
-    cursor: pointer;
-    font-weight: 700;
-    color: var(--accent);
-  }
-
-  /* React Flow Canvas Integration */
   .tln-flow {
-    flex: 1;
-    min-height: 0;
-    box-sizing: border-box;
-    background:
-      radial-gradient(
-        ellipse at 66% 24%,
-        color-mix(in srgb, var(--accent) 9%, transparent),
-        transparent 70%
-      ),
-      var(--bg);
+    background: var(--bg);
+    background-image: radial-gradient(
+      ellipse at 66% 24%,
+      color-mix(in srgb, var(--accent) 9%, transparent),
+      transparent 70%
+    );
+    .react-flow__pane {
+      background: transparent;
+    }
+    .react-flow__handle {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--accent);
+      border: 2px solid var(--card);
+      transition: 0.15s;
+      transition-property: scale, background, box-shadow;
+      &:hover {
+        scale: 1.35;
+        background: var(--accent-hover, var(--accent));
+        box-shadow: 0 0 8px var(--glow);
+      }
+    }
+    .react-flow__edge-path {
+      stroke: var(--line-strong);
+      stroke-width: 1.5;
+    }
+    .react-flow__edge.selected .react-flow__edge-path {
+      stroke: var(--accent) !important;
+      stroke-width: 3px !important;
+    }
+    .react-flow__node.selected .tln-card {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    .react-flow__controls {
+      background: var(--card) !important;
+      border: 1px solid var(--line-strong) !important;
+      border-radius: 8px !important;
+      box-shadow: var(--shadow-md) !important;
+      overflow: hidden;
+    }
+    .react-flow__controls-button {
+      width: 31px;
+      height: 31px;
+      background: var(--card) !important;
+      border-bottom: 1px solid var(--line) !important;
+      color: var(--ink-2) !important;
+      fill: var(--ink-2) !important;
+      transition: 0.15s;
+      transition-property: background, color;
+      &:hover {
+        background: var(--tint) !important;
+        color: var(--accent) !important;
+        fill: var(--accent) !important;
+      }
+      svg {
+        fill: currentColor !important;
+      }
+    }
   }
-
-  .tln-flow .react-flow__pane {
-    background: transparent;
-  }
-
-  .tln-flow .react-flow__handle {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    background: var(--accent);
-    border: 2px solid var(--card);
-    transition:
-      scale 0.15s ease,
-      background 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .tln-flow .react-flow__handle:hover {
-    scale: 1.35;
-    background: var(--accent-hover, var(--accent));
-    box-shadow: 0 0 8px var(--glow);
-  }
-
-  .tln-flow .react-flow__edge-path {
-    stroke: var(--line-strong);
-    stroke-width: 1.5;
-  }
-
-  .tln-flow .react-flow__edge.selected .react-flow__edge-path {
-    stroke: var(--accent);
-    stroke-width: 2.5;
-  }
-
-  .tln-flow .react-flow__controls {
-    background: var(--card) !important;
-    border: 1px solid var(--line-strong) !important;
-    border-radius: 8px !important;
-    box-shadow: var(--shadow-md) !important;
-    overflow: hidden;
-  }
-
-  .tln-flow .react-flow__controls-button {
-    background: var(--card) !important;
-    border-bottom: 1px solid var(--line) !important;
-    color: var(--ink-2) !important;
-    fill: var(--ink-2) !important;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease;
-  }
-
-  .tln-flow .react-flow__controls-button:hover {
-    background: var(--tint) !important;
-    color: var(--accent) !important;
-    fill: var(--accent) !important;
-  }
-
-  .tln-flow .react-flow__controls-button svg {
-    fill: currentColor !important;
-  }
-
-  /* Beat-board Cards */
   .tln-card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 14px;
     box-sizing: border-box;
+    padding: 12px 14px;
     width: 228px;
     font-size: 12px;
-    color: var(--ink);
     box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
-    transition: all 0.15s ease;
+    transition: 0.15s;
+    &:hover {
+      border-color: var(--line-strong);
+      background: var(--card-elevated);
+      box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.15);
+      transform: translateY(-1px);
+    }
   }
-
-  .tln-card:hover {
-    border-color: var(--line-strong);
-    background: var(--card-elevated);
-    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.15);
-    transform: translateY(-1px);
-  }
-
   .tln-card--flashback {
-    border-style: dashed;
-    border-color: var(--flashback);
+    border: 1px dashed var(--flashback);
+    border-top: 2px solid var(--flashback);
+    .tln-card__badge {
+      background: color-mix(in srgb, var(--flashback) 15%, var(--card));
+      color: var(--flashback);
+      border-color: color-mix(in srgb, var(--flashback) 35%, var(--line));
+    }
   }
-
-  .tln-card--pill {
-    width: auto;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 11px;
-  }
-
-  .tln-card__head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .tln-card__title {
-    font-weight: 600;
-    color: var(--ink);
-    font-size: 12.5px;
-    letter-spacing: -0.01em;
-  }
-
-  .tln-card__badge {
-    margin-left: auto;
-    font-family: var(--font-sans);
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: var(--panel);
-    color: var(--ink-2);
-    border: 1px solid var(--line);
-  }
-
-  .tln-card--flashback .tln-card__badge {
-    background: color-mix(in srgb, var(--flashback) 15%, var(--card));
-    color: var(--flashback);
-    border-color: color-mix(in srgb, var(--flashback) 35%, var(--line));
-  }
-
-  /* One hue per story object. Local custom properties for generic pill references. */
-  .tln-card--t-scene {
-    --type: var(--scene);
-    --type-bg: color-mix(in srgb, var(--scene) 12%, var(--card));
-  }
-
-  .tln-card--t-episode {
-    --type: var(--episode);
-    --type-bg: color-mix(in srgb, var(--episode) 12%, var(--card));
-  }
-
-  .tln-card--t-character {
-    --type: var(--character);
-    --type-bg: color-mix(in srgb, var(--character) 12%, var(--card));
-  }
-
-  .tln-card--t-location {
-    --type: var(--location);
-    --type-bg: color-mix(in srgb, var(--location) 12%, var(--card));
-  }
-
-  .tln-card--t-theme {
-    --type: var(--theme);
-    --type-bg: color-mix(in srgb, var(--theme) 12%, var(--card));
-  }
-
-  .tln-card--t-project {
-    --type: var(--accent);
-    --type-bg: color-mix(in srgb, var(--accent) 12%, var(--card));
-  }
-
-  .tln-card--t-seed {
-    --type: var(--warn);
-    --type-bg: color-mix(in srgb, var(--warn) 12%, var(--card));
-  }
-
-  .tln-card--pill {
-    background: var(--type-bg, var(--card));
-    border: 1px solid var(--type, var(--line));
-    font-weight: 600;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .tln-card--pill .tln-card__title {
-    color: var(--type, var(--ink));
-  }
-
-  /* Scenes carry their hue as a top edge strip rather than a fill or side-tab */
   .tln-card--scene {
     border-top: 2px solid var(--scene);
   }
-
-  .tln-card--flashback {
-    border-top: 2px solid var(--flashback);
+  .tln-card__head {
+    gap: 8px;
   }
-
+  .tln-card__title {
+    font: 740 12.5px var(--font-sans);
+    letter-spacing: -0.01em;
+  }
+  .tln-card__badge {
+    margin-left: auto;
+    font: 500 10px var(--font-sans);
+    letter-spacing: 0.02em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+  .tln-card--t-scene {
+    --type: var(--scene);
+  }
+  .tln-card--t-episode {
+    --type: var(--episode);
+  }
+  .tln-card--t-character {
+    --type: var(--character);
+  }
+  .tln-card--t-location {
+    --type: var(--location);
+  }
+  .tln-card--t-theme {
+    --type: var(--theme);
+  }
+  .tln-card--t-project {
+    --type: var(--accent);
+  }
+  .tln-card--t-seed {
+    --type: var(--warn);
+  }
+  [class*="tln-card--t-"] {
+    --type-bg: color-mix(in srgb, var(--type) 12%, var(--card));
+  }
+  .tln-card--pill {
+    width: auto;
+    max-width: 198px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font: 600 11px var(--font-sans);
+    background: var(--type-bg, var(--card));
+    border: 1px solid var(--type, var(--line));
+    box-shadow: var(--shadow-sm);
+    .tln-card__title {
+      color: var(--type, var(--ink));
+    }
+  }
   .tln-card__syn {
     margin-top: 6px;
-    font-size: 11.5px;
-    line-height: 1.45;
-    color: var(--ink-2);
+    font: 11.5px/1.45 var(--font-sans);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-}
-
-@layer views {
-  .tln-map {
-    --map-pad: clamp(12px, 2.5vw, 31px);
-    color: var(--ink);
-  }
-  .tln-map button,
-  .tln-map input {
-    font-family: inherit;
-  }
-  .tln-map button {
-    -webkit-tap-highlight-color: transparent;
-  }
-  .tln-map button:focus-visible,
-  .tln-map input:focus-visible,
-  .tln-map .tln-flow:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  .tln-map button:disabled {
-    opacity: 0.48;
-    cursor: default;
-  }
   .map-hero {
     margin: 15px var(--map-pad) 0;
   }
-
   .map-toolbar {
-    position: relative;
     z-index: 5;
     display: grid;
     gap: 7px;
     padding: 10px var(--map-pad);
   }
-  .map-toolbar__row,
-  .map-chips,
-  .map-canvas-controls {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .map-toolbar__row--filters {
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-  .map-chips,
-  .map-canvas-controls {
-    flex-wrap: wrap;
-  }
   .map-control,
-  .map-toggle button,
-  .map-chips button {
+  :is(.map-toggle, .map-chips) button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -385,34 +339,29 @@
     min-height: 33px;
     padding: 5px 8px;
     background: var(--card);
-    color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 7px;
-    font-size: 11px;
-    font-weight: 640;
+    font: 640 11px var(--font-sans);
     white-space: nowrap;
     cursor: pointer;
   }
-  .map-control:hover:not(:disabled),
-  .map-chips button:hover,
-  .map-toggle button:hover {
+  :is(.map-control:hover:not(:disabled), .map-control[aria-pressed="true"]),
+  :is(.map-chips, .map-toggle) button:hover {
     background: var(--tint);
     color: var(--ink);
   }
   .map-control[aria-pressed="true"] {
-    background: var(--tint);
     border-color: var(--accent);
-    color: var(--ink);
   }
   .map-control--primary {
     background: var(--accent);
     color: var(--accent-fg);
     min-height: 37px;
     font-size: 12px;
-  }
-  .map-control--primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-    color: var(--accent-fg);
+    &:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--accent-fg);
+    }
   }
   .map-toggle {
     flex: none;
@@ -421,78 +370,61 @@
     padding: 3px;
     border: 1px solid var(--line);
     border-radius: 9px;
-    background: var(--panel);
-  }
-  .map-toggle button {
-    border-color: transparent;
-    background: none;
-    min-height: 29px;
-  }
-  .map-toggle button[aria-pressed="true"] {
-    border-color: var(--line-strong);
-    background: var(--card);
+    button {
+      border-color: transparent;
+      background: none;
+      &[aria-pressed="true"] {
+        border-color: var(--line-strong);
+        background: var(--card);
+      }
+    }
   }
   .map-search {
-    display: flex;
-    align-items: center;
     gap: 6px;
-    min-width: 0;
     min-height: 37px;
-    flex: 1;
     padding: 0 9px;
-    background: var(--card);
-    color: var(--ink-2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .map-search svg {
-    flex-shrink: 0;
-  }
-  .map-search input {
-    min-width: 0;
-    width: 100%;
-    min-height: 34px;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font-size: 13px;
-  }
-  .map-search input::placeholder {
-    color: var(--ink-2);
-    opacity: 1;
-  }
-  .map-search button {
-    border: 0;
-    background: none;
-    color: var(--ink-2);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    flex: 0 0 28px;
-    min-height: 28px;
-    padding: 0;
+    input {
+      width: 100%;
+      min-height: 34px;
+      border: 0;
+      background: transparent;
+      font-size: 13px;
+      &::placeholder {
+        color: var(--ink-2);
+        opacity: 1;
+      }
+    }
+    button {
+      border: 0;
+      background: none;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex: 0 0 28px;
+      min-height: 28px;
+      padding: 0;
+    }
   }
   @media (pointer: coarse) {
     .map-search {
       min-height: 46px;
       padding-inline-end: 0;
-    }
-    .map-search input {
-      min-height: 44px;
-    }
-    .map-search button {
-      flex-basis: 44px;
-      min-height: 44px;
+      input {
+        min-height: 44px;
+      }
+      button {
+        flex-basis: 44px;
+        min-height: 44px;
+      }
     }
   }
   .map-chips button {
-    min-height: 29px;
     padding: 3px 7px;
-  }
-  .map-chips button[aria-pressed="false"] {
-    background: transparent;
-    color: var(--ink-2);
-    text-decoration: line-through;
+    &[aria-pressed="false"] {
+      background: transparent;
+      color: var(--ink-2);
+      text-decoration: line-through;
+    }
   }
   .map-dot {
     width: 6px;
@@ -500,78 +432,36 @@
     border-radius: 50%;
   }
   .map-chip-count {
-    color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
-  .map-canvas-controls .map-control {
-    min-height: 29px;
-  }
   .map-stage {
-    position: relative;
-    flex: 1;
-    min-height: 0;
     border-top: 1px solid var(--line);
   }
   .map-canvas {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .map-canvas.is-hidden {
-    visibility: hidden;
-    opacity: 0;
-    pointer-events: none;
+    &.is-hidden {
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .tln-map-node--context {
+      opacity: 0.27;
+    }
   }
   .map-canvas__caption {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     gap: 6px;
     padding: 7px var(--map-pad);
     min-height: 30px;
-    background: var(--panel);
     border-bottom: 1px solid var(--line);
+    strong {
+      font: 700 13px/1.3 var(--font-display);
+    }
+    span {
+      font-size: 10px;
+      text-align: right;
+    }
   }
-  .map-canvas__caption strong {
-    font: 700 13px/1.3 var(--font-display);
-    overflow-wrap: anywhere;
-  }
-  .map-canvas__caption span {
-    font-size: 10px;
-    color: var(--ink-2);
-    text-align: right;
-  }
-  .map-canvas .tln-map-node--context {
-    opacity: 0.27;
-  }
-  .map-canvas .tln-card--pill {
-    max-width: 198px;
-  }
-  .map-canvas .tln-card__head {
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
-  .map-canvas .tln-card__title {
-    font-weight: 740;
-  }
-  .map-canvas .tln-card__badge {
-    flex-shrink: 0;
-  }
-  .map-canvas .react-flow__node.selected .tln-card {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 24%, transparent);
-  }
-  .map-canvas .react-flow__edge.selected .react-flow__edge-path {
-    stroke: var(--accent) !important;
-    stroke-width: 3px !important;
-  }
-  .map-canvas .react-flow__controls-button {
-    width: 31px;
-    height: 31px;
-  }
-
   .map-index {
     height: 100%;
     overflow: auto;
@@ -579,69 +469,51 @@
     scrollbar-width: thin;
   }
   .map-index__top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
     gap: 10px;
     margin-bottom: 14px;
+    > span {
+      padding: 4px 7px;
+      border-radius: 20px;
+      font-size: 11px;
+    }
   }
-  .map-index__top h3,
-  .map-index__empty h3 {
-    margin: 0 0 4px;
-    font: 730 19px/1.1 var(--font-display);
-    letter-spacing: -0.03em;
-  }
-  .map-index__top p,
-  .map-index__empty p {
-    margin: 0;
-    font-size: 12px;
-    color: var(--ink-2);
-  }
-  .map-index__top > span {
-    flex-shrink: 0;
-    padding: 4px 7px;
-    border-radius: 20px;
-    background: var(--panel);
-    color: var(--ink-2);
-    font-size: 11px;
+  :is(.map-index__top, .map-index__empty) {
+    h3 {
+      margin: 0 0 4px;
+      font: 730 19px/1.1 var(--font-display);
+      letter-spacing: -0.03em;
+    }
+    p {
+      margin: 0;
+      font-size: 12px;
+    }
   }
   .map-index__group {
     margin: 0 0 15px;
-  }
-  .map-index__group h4 {
-    display: flex;
-    justify-content: space-between;
-    margin: 0 0 6px;
-    padding: 6px 8px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    font: 700 13px/1.2 var(--font-display);
-  }
-  .map-index__group h4 span {
-    color: var(--ink-2);
-  }
-  .map-index__group ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-    gap: 6px;
-  }
-  .map-index__group li {
-    min-width: 0;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .map-index__group li.is-active {
-    border-color: var(--accent);
-    grid-column: 1 / -1;
+    h4 {
+      display: flex;
+      justify-content: space-between;
+      margin: 0 0 6px;
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      font: 700 13px/1.2 var(--font-display);
+    }
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 6px;
+    }
+    li.is-active {
+      border-color: var(--accent);
+      grid-column: 1 / -1;
+    }
   }
   .map-index__item {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     gap: 5px;
     width: 100%;
@@ -650,90 +522,74 @@
     text-align: left;
     background: none;
     border: 0;
-    color: var(--ink);
     cursor: pointer;
-  }
-  .map-index__item > span {
-    display: grid;
-    gap: 3px;
-    overflow-wrap: anywhere;
-  }
-  .map-index__item strong {
-    font: 700 14px/1.15 var(--font-display);
-  }
-  .map-index__item > span > span {
-    font-size: 11px;
-    color: var(--ink-2);
-  }
-  .map-index__item > svg {
-    flex-shrink: 0;
-    color: var(--accent);
+    > span {
+      display: grid;
+      gap: 3px;
+      > span {
+        font-size: 11px;
+      }
+    }
+    strong {
+      font: 700 14px/1.15 var(--font-display);
+    }
   }
   .map-index__selected {
     padding: 0 9px 8px;
-  }
-  .map-index__selected p {
-    margin: 0 0 8px;
-    color: var(--ink-2);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-  }
-  .map-index__selected > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
+    p {
+      margin: 0 0 8px;
+      font-size: 13px;
+    }
+    > div {
+      display: flex;
+      gap: 5px;
+    }
   }
   .map-index__empty {
     text-align: center;
     padding: 23px 10px;
     border: 1px dashed var(--line-strong);
     border-radius: 8px;
+    svg {
+      margin-bottom: 5px;
+    }
+    .map-control {
+      margin-top: 10px;
+    }
   }
-  .map-index__empty svg {
-    color: var(--accent);
-    margin-bottom: 5px;
-  }
-  .map-index__empty .map-control {
-    margin-top: 10px;
-  }
-
   @container (max-width: 570px) {
     .map-hero {
       margin-top: 8px;
       padding: 8px 10px;
-    }
-    .map-hero p {
-      display: none;
+      p {
+        display: none;
+      }
     }
     .map-toolbar {
-      padding-top: 6px;
-      padding-bottom: 6px;
+      padding-block: 6px;
       gap: 5px;
+      .tln-addmenu {
+        margin-left: auto;
+        order: 1;
+      }
     }
     .map-toolbar__row {
       gap: 4px;
       flex-wrap: wrap;
     }
-    .map-toggle {
-      order: 0;
-    }
     .map-search {
       order: 2;
       flex-basis: 100%;
-    }
-    .map-search input {
-      font-size: 16px;
-    }
-    .map-toolbar .tln-addmenu {
-      margin-left: auto;
-      order: 1;
+      input {
+        font-size: 16px;
+      }
     }
     .map-chips {
       gap: 4px;
-    }
-    .map-chips button {
-      min-height: 30px;
-      padding-inline: 6px;
+      button {
+        min-height: 30px;
+        padding-inline: 6px;
+      }
     }
     .map-index__group ul {
       grid-template-columns: minmax(0, 1fr);
@@ -742,7 +598,6 @@
       font-size: 11px;
     }
   }
-
   @media (prefers-reduced-motion: reduce) {
     .tln-map *,
     .tln-map *::before,
