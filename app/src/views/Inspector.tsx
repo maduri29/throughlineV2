@@ -1,5 +1,3 @@
-// Inspector dock (T5 §1): Enter focuses it; edits commit on blur via patchNode
-// so each field blur is one undo entry (ADR-0003).
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { availableConnectionTypes, connectionTypeLabel } from "../data/connections";
@@ -7,6 +5,14 @@ import { CHAR_ROLE_SUGGESTIONS, TODS } from "../types";
 import type { EdgeType, GraphEdge, GraphNode, Tod } from "../types";
 import { useGraphStore } from "../store";
 import "./inspector.css";
+
+const INT_EXTS = [
+  ["", "INT."],
+  ["INT.", "INT."],
+  ["EXT.", "EXT."],
+  ["EST.", "EST."],
+  ["INT./EXT.", "I/E"],
+] as const;
 
 export default function Inspector() {
   const { nodeId, node, selectedEdge, edges, nodes, patchNode } = useGraphStore(
@@ -25,18 +31,14 @@ export default function Inspector() {
 
   const [draft, setDraft] = useState<Partial<GraphNode>>({});
   const titleRef = useRef<HTMLInputElement | null>(null);
-
-  // Reset stale edits when the inspected node changes — React's
-  // derive-during-render pattern (no effect cascade).
   const [prevNodeId, setPrevNodeId] = useState(nodeId);
   if (prevNodeId !== nodeId) {
     setPrevNodeId(nodeId);
     setDraft({});
   }
 
-  /* T5 keyboard contract: Enter jumps into the Inspector's title field. */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
+    const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.key !== "Enter" || e.defaultPrevented || !node) return;
       if (
@@ -52,15 +54,12 @@ export default function Inspector() {
   }, [node]);
 
   if (!node || !nodeId) {
-    if (selectedEdge) {
-      return (
-        <aside className="tln-inspector">
-          <h3 className="tln-inspector__type">Connection</h3>
-          <ConnectionRow key={selectedEdge.id} edge={selectedEdge} nodes={nodes} edges={edges} />
-        </aside>
-      );
-    }
-    return (
+    return selectedEdge ? (
+      <aside className="tln-inspector">
+        <h3 className="tln-inspector__type">Connection</h3>
+        <ConnectionRow key={selectedEdge.id} edge={selectedEdge} nodes={nodes} edges={edges} />
+      </aside>
+    ) : (
       <aside className="tln-inspector tln-inspector--empty">
         <div className="tln-inspector__hint">Select a card to inspect it</div>
       </aside>
@@ -69,16 +68,29 @@ export default function Inspector() {
 
   const val = <K extends keyof GraphNode>(k: K): GraphNode[K] =>
     k in draft ? (draft[k] as GraphNode[K]) : node[k];
-
-  const edit = (patch: Partial<GraphNode>): void => setDraft((d) => ({ ...d, ...patch }));
-
-  const save = (): void => {
+  const edit = (patch: Partial<GraphNode>) => setDraft((d) => ({ ...d, ...patch }));
+  const save = () => {
     if (Object.keys(draft).length > 0) patchNode(nodeId, draft);
     setDraft({});
   };
-
   const st = val("storyTime") ?? { storyDay: null, tod: null, eraLabel: null };
   const touching = Object.values(edges).filter((e) => e.from === nodeId || e.to === nodeId);
+
+  const textArea = (
+    label: string,
+    key: "synopsis" | "turningPoint" | "contact" | "backstory",
+    rows: number,
+  ) => (
+    <label className="tln-inspector__field">
+      {label}
+      <textarea
+        value={val(key) ?? ""}
+        rows={rows}
+        onChange={(e) => edit({ [key]: e.target.value })}
+        onBlur={save}
+      />
+    </label>
+  );
 
   return (
     <aside className="tln-inspector">
@@ -94,27 +106,10 @@ export default function Inspector() {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
       />
-      <label className="tln-inspector__field">
-        Synopsis
-        <textarea
-          value={val("synopsis") ?? ""}
-          rows={3}
-          onChange={(e) => edit({ synopsis: e.target.value })}
-          onBlur={save}
-        />
-      </label>
-
-      {node.type === "scene" ? (
+      {textArea("Synopsis", "synopsis", 3)}
+      {node.type === "scene" && (
         <>
-          <label className="tln-inspector__field">
-            What changes by the end?
-            <textarea
-              value={val("turningPoint") ?? ""}
-              rows={2}
-              onChange={(e) => edit({ turningPoint: e.target.value })}
-              onBlur={save}
-            />
-          </label>
+          {textArea("What changes by the end?", "turningPoint", 2)}
           <label className="tln-inspector__field">
             <span>Needs work</span>
             <input
@@ -134,11 +129,11 @@ export default function Inspector() {
                   patchNode(nodeId, { intExt });
                 }}
               >
-                <option value="">INT.</option>
-                <option value="INT.">INT.</option>
-                <option value="EXT.">EXT.</option>
-                <option value="EST.">EST.</option>
-                <option value="INT./EXT.">I/E</option>
+                {INT_EXTS.map(([v, text]) => (
+                  <option key={v || "default"} value={v}>
+                    {text}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="tln-inspector__field">
@@ -162,10 +157,9 @@ export default function Inspector() {
               <select
                 value={st.tod ?? ""}
                 onChange={(e) => {
-                  const tod = (e.target.value || null) as Tod | null;
-                  const nextStoryTime = { ...st, tod };
-                  edit({ storyTime: nextStoryTime });
-                  patchNode(nodeId, { storyTime: nextStoryTime });
+                  const storyTime = { ...st, tod: (e.target.value || null) as Tod | null };
+                  edit({ storyTime });
+                  patchNode(nodeId, { storyTime });
                 }}
               >
                 <option value="">—</option>
@@ -178,9 +172,8 @@ export default function Inspector() {
             </label>
           </div>
         </>
-      ) : null}
-
-      {node.type === "project" ? (
+      )}
+      {node.type === "project" && (
         <>
           <label className="tln-inspector__field">
             Author
@@ -190,19 +183,10 @@ export default function Inspector() {
               onBlur={save}
             />
           </label>
-          <label className="tln-inspector__field">
-            Contact
-            <textarea
-              value={val("contact") ?? ""}
-              rows={2}
-              onChange={(e) => edit({ contact: e.target.value })}
-              onBlur={save}
-            />
-          </label>
+          {textArea("Contact", "contact", 2)}
         </>
-      ) : null}
-
-      {node.type === "character" ? (
+      )}
+      {node.type === "character" && (
         <>
           <label className="tln-inspector__field">
             Role
@@ -214,30 +198,21 @@ export default function Inspector() {
               onBlur={save}
             />
           </label>
-          <label className="tln-inspector__field">
-            Backstory
-            <textarea
-              value={val("backstory") ?? ""}
-              rows={4}
-              onChange={(e) => edit({ backstory: e.target.value })}
-              onBlur={save}
-            />
-          </label>
+          {textArea("Backstory", "backstory", 4)}
           <datalist id="tln-role-suggestions">
             {CHAR_ROLE_SUGGESTIONS.map((r) => (
               <option key={r} value={r} />
             ))}
           </datalist>
         </>
-      ) : null}
-
+      )}
       <div className="tln-inspector__field">
         Connections ({touching.length})
         <div className="tln-inspector__edges">
           {touching.map((edge) => (
             <ConnectionRow key={edge.id} edge={edge} nodes={nodes} edges={edges} />
           ))}
-          {touching.length === 0 ? <span className="tln-inspector__none">None yet</span> : null}
+          {!touching.length && <span className="tln-inspector__none">None yet</span>}
         </div>
       </div>
     </aside>
@@ -264,10 +239,7 @@ function ConnectionRow({
   const editRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (editing) {
-      const field = selectRef.current?.disabled ? labelRef.current : selectRef.current;
-      field?.focus();
-    }
+    if (editing) (selectRef.current?.disabled ? labelRef.current : selectRef.current)?.focus();
   }, [editing]);
 
   const close = () => {
@@ -289,7 +261,7 @@ function ConnectionRow({
               ref={editRef}
               type="button"
               className="tln-conncadd__btn"
-              aria-label={"Edit connection from " + from + " to " + to}
+              aria-label={`Edit connection from ${from} to ${to}`}
               onClick={() => {
                 setType(edge.type);
                 setLabel(edge.label ?? "");
@@ -303,7 +275,7 @@ function ConnectionRow({
               type="button"
               className="tln-inspector__edel"
               title="Remove connection"
-              aria-label={"Remove connection from " + from + " to " + to}
+              aria-label={`Remove connection from ${from} to ${to}`}
               onClick={() => deleteEdge(edge.id)}
             >
               ✕
@@ -318,14 +290,14 @@ function ConnectionRow({
       {editing && (
         <form
           className="tln-conn-form"
-          onSubmit={(event) => {
-            event.preventDefault();
+          onSubmit={(e) => {
+            e.preventDefault();
             if (editConnection(edge.id, type, label)) close();
             else setError(true);
           }}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.stopPropagation();
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
             close();
           }}
         >
@@ -334,9 +306,9 @@ function ConnectionRow({
             <select
               ref={selectRef}
               value={type}
-              disabled={options.length === 0 || (options.length === 1 && options[0] === type)}
-              onChange={(event) => {
-                setType(event.target.value as EdgeType);
+              disabled={!options.length || (options.length === 1 && options[0] === type)}
+              onChange={(e) => {
+                setType(e.target.value as EdgeType);
                 setError(false);
               }}
             >
@@ -357,11 +329,7 @@ function ConnectionRow({
           )}
           <label>
             Relationship label (optional)
-            <input
-              ref={labelRef}
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-            />
+            <input ref={labelRef} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
           {error && <p role="alert">This change is no longer available.</p>}
           <div className="tln-conncadd__row">

@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
+import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -13,13 +13,16 @@ import {
 } from "lucide-react";
 import { describeUsage } from "../data/durability";
 import { selectStories, type StorySort } from "../data/library";
-import { useStoryLibrary } from "./library/useStoryLibrary";
-import { StoryCard } from "./library/StoryCard";
-import { CreateStoryForm } from "./library/CreateStoryForm";
-import { DeleteStoryDialog } from "./library/DeleteStoryDialog";
-import { StoryTitleDialog, type StoryTitleAction } from "./library/StoryTitleDialog";
 import { suggestedCopyTitle } from "../data/storyCopies";
 import type { GraphNode } from "../types";
+import {
+  CreateStoryForm,
+  DeleteStoryDialog,
+  StoryTitleDialog,
+  type StoryTitleAction,
+} from "./library/LibraryDialogs";
+import { StoryCard } from "./library/StoryCard";
+import { useStoryLibrary } from "./library/useStoryLibrary";
 
 export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
   const library = useStoryLibrary(onOpen);
@@ -42,10 +45,6 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     () => selectStories(library.projects, query, sort, library.stats),
     [library.projects, query, sort, library.stats],
   );
-  function cancelCreate() {
-    setNaming(false);
-    newStoryButton.current?.focus();
-  }
 
   function beginTitleAction(
     action: StoryTitleAction,
@@ -60,10 +59,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
 
   function closeTitleAction() {
     setTitleAction(null);
-    requestAnimationFrame(() => {
-      const trigger = titleActionTrigger.current;
-      (trigger?.isConnected ? trigger : newStoryButton.current)?.focus();
-    });
+    requestAnimationFrame(() =>
+      (titleActionTrigger.current?.isConnected
+        ? titleActionTrigger.current
+        : newStoryButton.current
+      )?.focus(),
+    );
   }
 
   async function confirmTitleAction(title: string) {
@@ -75,15 +76,16 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     } else {
       const result = await library.duplicate(story.id, title);
       if (!result) return;
-      const missing = result.missingFiles;
+      const m = result.missingFiles;
       setNotice(
-        `Created “${title}”.${missing ? ` ${missing} attachment ${missing === 1 ? "file was" : "files were"} not on this device; the copy retains ${missing === 1 ? "its name" : "their names"} only.` : ""}`,
+        `Created “${title}”.${m ? ` ${m} attachment ${m === 1 ? "file was" : "files were"} not on this device; the copy retains ${m === 1 ? "its name" : "their names"} only.` : ""}`,
       );
     }
-    // A filter matching the former title may hide the changed or new card.
     setQuery("");
     closeTitleAction();
   }
+
+  const usage = library.durability ? describeUsage(library.durability) : "";
 
   return (
     <main className="tln-library">
@@ -132,9 +134,9 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
               accept=".json,application/json"
               hidden
               aria-label="Import backup file"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
                 if (file) void library.importBackup(file);
               }}
             />
@@ -152,7 +154,10 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         {naming && (
           <CreateStoryForm
             pending={library.pending}
-            onCancel={cancelCreate}
+            onCancel={() => {
+              setNaming(false);
+              newStoryButton.current?.focus();
+            }}
             onCreate={library.create}
           />
         )}
@@ -221,7 +226,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                     aria-label="Search stories"
                     placeholder="Find a story…"
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(e) => setQuery(e.target.value)}
                   />
                   {query && (
                     <button aria-label="Clear search" onClick={() => setQuery("")}>
@@ -232,7 +237,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                 <select
                   aria-label="Sort stories"
                   value={sort}
-                  onChange={(event) => setSort(event.target.value as StorySort)}
+                  onChange={(e) => setSort(e.target.value as StorySort)}
                 >
                   <option value="library">Library order</option>
                   <option value="title">Title A–Z</option>
@@ -296,7 +301,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             {library.durability === null
               ? "Checking local storage…"
               : library.durability.persisted
-                ? `Stored in this browser, protected from automatic cleanup${describeUsage(library.durability) ? ` · ${describeUsage(library.durability)}` : ""}`
+                ? `Stored in this browser, protected from automatic cleanup${usage ? ` · ${usage}` : ""}`
                 : "Stored in this browser. Keep a backup of your work."}
           </p>
         </footer>
@@ -305,14 +310,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   );
 }
 
-// React Bits SpotlightCard interaction, adapted for a single paper stack.
 function DraftSheets({ story }: { story?: GraphNode }) {
   const reduced = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
-  const spring = { stiffness: 240, damping: 28 };
-  const lightX = useSpring(x, spring);
-  const lightY = useSpring(y, spring);
+  const lightX = useSpring(x, { stiffness: 240, damping: 28 });
+  const lightY = useSpring(y, { stiffness: 240, damping: 28 });
 
   return (
     <div
@@ -321,11 +324,11 @@ function DraftSheets({ story }: { story?: GraphNode }) {
       onPointerMove={
         reduced
           ? undefined
-          : (event) => {
-              if (event.pointerType !== "mouse") return;
-              const bounds = event.currentTarget.getBoundingClientRect();
-              x.set(event.clientX - bounds.left);
-              y.set(event.clientY - bounds.top);
+          : (e) => {
+              if (e.pointerType !== "mouse") return;
+              const bounds = e.currentTarget.getBoundingClientRect();
+              x.set(e.clientX - bounds.left);
+              y.set(e.clientY - bounds.top);
             }
       }
     >

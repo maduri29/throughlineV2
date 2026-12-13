@@ -10,15 +10,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { slugFor } from "../../data/fountain";
-import type { GraphNode } from "../../types";
-import { sceneLocation } from "./scriptWorkspace";
+import { bem, btn, groupSequence, sceneLocation, type SequenceItem } from "./scriptWorkspace";
 
-type SequenceItem = {
-  container: GraphNode | null;
-  scene: GraphNode;
-};
-
-type ScriptSequenceRailProps = {
+type Props = {
   sequence: SequenceItem[];
   effectiveSceneId: string | null;
   locationBySceneId: Map<string, string>;
@@ -28,409 +22,221 @@ type ScriptSequenceRailProps = {
   onDeleteScene?: (sceneId: string) => void;
   onCloseMobileRail?: () => void;
 };
+type Entry = { item: SequenceItem; overallIndex: number; episodeIndex: number };
+type Group = { id: string; title: string; items: Entry[] };
 
-export default function ScriptSequenceRail({
-  sequence,
-  effectiveSceneId,
-  locationBySceneId,
-  onSelectScene,
-  onAddScene,
-  onMoveScene,
-  onDeleteScene,
-  onCloseMobileRail,
-}: ScriptSequenceRailProps) {
-  const [filterQuery, setFilterQuery] = useState("");
-  const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>("all");
-  const [collapsedEpisodes, setCollapsedEpisodes] = useState<Record<string, boolean>>({});
-
-  // Extract distinct episodes / containers
-  const episodes = useMemo(() => {
-    const map = new Map<string, { id: string; title: string; count: number }>();
-    for (const item of sequence) {
-      const id = item.container?.id ?? "standalone";
-      const title = item.container?.title ?? "Ungrouped Scenes";
-      const existing = map.get(id);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(id, { id, title, count: 1 });
-      }
-    }
-    return Array.from(map.values());
-  }, [sequence]);
-
-  // Group scenes by episode, applying episode pill filter & text search query
-  const groupedSections = useMemo(() => {
-    const q = filterQuery.trim().toLowerCase();
-    const groups: Array<{
-      id: string;
-      title: string;
-      items: Array<{ item: SequenceItem; overallIndex: number; episodeIndex: number }>;
-    }> = [];
-
-    const map = new Map<
-      string,
-      {
-        id: string;
-        title: string;
-        items: Array<{ item: SequenceItem; overallIndex: number; episodeIndex: number }>;
-      }
-    >();
-
-    // Index tracking within each container
-    const containerIndices = new Map<string, number>();
-
-    sequence.forEach((item, index) => {
-      const containerId = item.container?.id ?? "standalone";
-      const containerTitle = item.container?.title ?? "Ungrouped Scenes";
-
-      const currentEpIdx = containerIndices.get(containerId) ?? 0;
-      containerIndices.set(containerId, currentEpIdx + 1);
-
-      // Episode pill filter
-      if (activeEpisodeId !== "all" && containerId !== activeEpisodeId) {
-        return;
-      }
-
-      // Text query search
-      if (q) {
-        const titleMatch = item.scene.title.toLowerCase().includes(q);
-        const epMatch = containerTitle.toLowerCase().includes(q);
-        const todMatch = Boolean(item.scene.storyTime?.tod?.toLowerCase().includes(q));
-        const intExtMatch = Boolean(item.scene.intExt?.toLowerCase().includes(q));
-        const loc = locationBySceneId.get(item.scene.id)?.toLowerCase() ?? "";
-        const locMatch = loc.includes(q);
-        if (!titleMatch && !epMatch && !todMatch && !intExtMatch && !locMatch) {
-          return;
-        }
-      }
-
-      let grp = map.get(containerId);
-      if (!grp) {
-        grp = { id: containerId, title: containerTitle, items: [] };
-        map.set(containerId, grp);
-        groups.push(grp);
-      }
-      grp.items.push({ item, overallIndex: index, episodeIndex: currentEpIdx });
-    });
-
-    return groups;
-  }, [sequence, activeEpisodeId, filterQuery, locationBySceneId]);
-
-  const toggleEpisodeCollapse = (epId: string) => {
-    setCollapsedEpisodes((prev) => ({
-      ...prev,
-      [epId]: !prev[epId],
-    }));
-  };
-
-  const handleMoveUp = (
-    e: React.MouseEvent,
-    sceneId: string,
-    containerId: string,
-    epIdx: number,
-    groupItems: Array<{ item: SequenceItem }>,
-  ) => {
+export default function ScriptSequenceRail(props: Props) {
+  const { sequence, effectiveSceneId, locationBySceneId, onAddScene } = props;
+  const [query, setQuery] = useState("");
+  const [activeEp, setActiveEp] = useState<string | null>("all");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const episodes = useMemo(() => groupSequence(sequence, "Ungrouped Scenes", (x) => x), [sequence]);
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return groupSequence<Entry>(
+      sequence,
+      "Ungrouped Scenes",
+      (item, overallIndex, episodeIndex, id, title) => {
+        if (activeEp !== "all" && id !== activeEp) return null;
+        const s = item.scene;
+        if (
+          q &&
+          ![s.title, title, s.storyTime?.tod, s.intExt, locationBySceneId.get(s.id)].some((f) =>
+            f?.toLowerCase().includes(q),
+          )
+        )
+          return null;
+        return { item, overallIndex, episodeIndex };
+      },
+    );
+  }, [sequence, activeEp, query, locationBySceneId]);
+  const move = (e: React.MouseEvent, sceneId: string, g: Group, i: number, dir: -1 | 1) => {
     e.stopPropagation();
-    if (epIdx <= 0 || !onMoveScene) return;
-    const beforeId = groupItems[epIdx - 1]?.item.scene.id;
-    if (beforeId) {
-      onMoveScene(sceneId, containerId, beforeId);
-    }
+    if (!props.onMoveScene || i + dir < 0 || i + dir >= g.items.length) return;
+    const beforeId = dir < 0 ? g.items[i - 1]?.item.scene.id : g.items[i + 2]?.item.scene.id;
+    if (dir < 0 && !beforeId) return;
+    props.onMoveScene(sceneId, g.id, beforeId);
+  };
+  const addTarget = activeEp && activeEp !== "all" ? activeEp : undefined;
+  const searching = Boolean(query.trim());
+  const clearQuery = () => setQuery("");
+  const pills = [
+    { id: "all", label: `All (${sequence.length})`, title: undefined },
+    ...episodes.map((ep) => ({
+      id: ep.id,
+      label: `${ep.title} (${ep.items.length})`,
+      title: ep.title,
+    })),
+  ];
+  const addBtn = (kind: "top" | "bottom" | Group) => {
+    if (!onAddScene) return null;
+    const top = kind === "top";
+    const bot = kind === "bottom";
+    const cls = top
+      ? "tln-script__rail-add-top"
+      : bot
+        ? "tln-script__add-btn"
+        : "tln-script__ep-add-btn";
+    const target = top || bot ? addTarget : kind.id !== "standalone" ? kind.id : undefined;
+    const tip = top || bot ? "Add a new scene" : `Add scene to ${kind.title}`;
+    return (
+      <button {...btn(cls, () => onAddScene(target), tip)} aria-label={bot ? undefined : tip}>
+        <Plus size={top ? 13 : bot ? 14 : 12} aria-hidden="true" />
+        <span>{top ? "New Scene" : bot ? "Add scene" : "Scene"}</span>
+      </button>
+    );
+  };
+  const moveBtn = (g: Group, scId: string, i: number, dir: -1 | 1) => {
+    const lbl = dir < 0 ? "Move scene up" : "Move scene down";
+    const Icon = dir < 0 ? ChevronUp : ChevronDown;
+    const dis = dir < 0 ? i === 0 : i === g.items.length - 1;
+    const onMove = (e: React.MouseEvent) => move(e, scId, g, i, dir);
+    return (
+      <button {...btn("tln-script__item-action-btn", onMove, lbl, dis)}>
+        <Icon size={13} aria-hidden="true" />
+      </button>
+    );
+  };
+  const renderRow =
+    (g: Group, canReorder: boolean) =>
+    ({ item: { scene: sc }, overallIndex, episodeIndex }: Entry) => {
+      const sel = sc.id === effectiveSceneId;
+      const slug = slugFor(sc, sceneLocation(sc, locationBySceneId));
+      const onDel = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        props.onDeleteScene?.(sc.id);
+      };
+      const delCls = bem("tln-script__item-action-btn", true, "--delete");
+      return (
+        <div key={sc.id} className={bem("tln-script__item-wrap", sel)}>
+          <button
+            {...btn(bem("tln-script__item", sel, "--on"), () => props.onSelectScene(sc.id))}
+            title={slug}
+            aria-current={sel ? "true" : undefined}
+          >
+            <div className="tln-script__item-top">
+              <span className="tln-script__item-num">#{overallIndex + 1}</span>
+              {(sc.storyTime?.storyDay ?? 0) < 0 && (
+                <span className="tln-script__item-tag">⟲ Flashback</span>
+              )}
+              <span className="tln-script__item-slug-preview">{slug}</span>
+            </div>
+            <span className="tln-script__ttl">{sc.title || "Untitled Scene"}</span>
+          </button>
+          <div className="tln-script__item-actions" role="toolbar" aria-label="Scene actions">
+            {canReorder && (
+              <>
+                {moveBtn(g, sc.id, episodeIndex, -1)}
+                {moveBtn(g, sc.id, episodeIndex, 1)}
+              </>
+            )}
+            {props.onDeleteScene && (
+              <button {...btn(delCls, onDel, "Delete scene")}>
+                <Trash2 size={12} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    };
+  const renderGroup = (g: Group) => {
+    const isCol = !searching && Boolean(collapsed[g.id]);
+    const canReorder =
+      Boolean(props.onMoveScene) && !searching && g.id !== "standalone" && g.items.length > 1;
+    const ToggleIcon = isCol ? ChevronRight : ChevronDown;
+    const tip = searching
+      ? "Clear search to collapse"
+      : isCol
+        ? "Expand episode"
+        : "Collapse episode";
+    const toggle = () => setCollapsed((p) => ({ ...p, [g.id]: !p[g.id] }));
+    return (
+      <section key={g.id} className="tln-script__ep-group" aria-label={g.title}>
+        <div className="tln-script__ep-group-header">
+          <button
+            {...btn("tln-script__ep-toggle-btn", toggle, undefined, searching)}
+            aria-expanded={!isCol}
+            title={tip}
+          >
+            <ToggleIcon size={13} aria-hidden="true" />
+            <span className="tln-script__ep-group-title">{g.title}</span>
+            <span className="tln-script__ep-group-badge">{g.items.length}</span>
+          </button>
+          {addBtn(g)}
+        </div>
+        {!isCol && (
+          <div className="tln-script__ep-group-items">{g.items.map(renderRow(g, canReorder))}</div>
+        )}
+      </section>
+    );
   };
 
-  const handleMoveDown = (
-    e: React.MouseEvent,
-    sceneId: string,
-    containerId: string,
-    epIdx: number,
-    groupItems: Array<{ item: SequenceItem }>,
-  ) => {
-    e.stopPropagation();
-    if (epIdx >= groupItems.length - 1 || !onMoveScene) return;
-    const beforeId =
-      epIdx + 2 < groupItems.length ? groupItems[epIdx + 2]?.item.scene.id : undefined;
-    onMoveScene(sceneId, containerId, beforeId);
-  };
-
-  const handleDelete = (e: React.MouseEvent, sceneId: string) => {
-    e.stopPropagation();
-    onDeleteScene?.(sceneId);
-  };
-
+  const countText = `${sequence.length}${episodes.length > 1 ? ` · ${episodes.length} episodes` : ""}`;
   return (
     <aside className="tln-script__rail" aria-label="Script sequence and scenes">
-      {/* Mobile top close bar */}
-      {onCloseMobileRail && (
+      {props.onCloseMobileRail && (
         <div className="tln-script__mobile-rail-bar">
-          <button
-            type="button"
-            className="tln-script__mobile-rail-close"
-            onClick={onCloseMobileRail}
-          >
+          <button {...btn("tln-script__mobile-rail-close", props.onCloseMobileRail)}>
             <ChevronLeft size={16} aria-hidden="true" />
             <span>Return to Editor</span>
           </button>
         </div>
       )}
-
-      {/* Rail Header with Quick Add */}
       <div className="tln-script__rail-head">
         <div className="tln-script__rail-head-meta">
           <Layers size={13} className="tln-script__rail-head-icon" aria-hidden="true" />
           <span className="tln-script__rail-title">SCENES</span>
-          <span className="tln-script__rail-count">
-            {sequence.length}
-            {episodes.length > 1 ? ` · ${episodes.length} episodes` : ""}
-          </span>
+          <span className="tln-script__rail-count">{countText}</span>
         </div>
-
-        {onAddScene && (
-          <button
-            type="button"
-            className="tln-script__rail-add-top"
-            onClick={() =>
-              onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
-            }
-            title="Add a new scene"
-            aria-label="Add a new scene"
-          >
-            <Plus size={13} aria-hidden="true" />
-            <span>New Scene</span>
-          </button>
-        )}
+        {addBtn("top")}
       </div>
-
-      {/* Quick Search */}
       <div className="tln-script__rail-search">
         <Search size={13} className="tln-script__search-icon" aria-hidden="true" />
         <input
           type="search"
           placeholder="Search scene, slugline, episode..."
           aria-label="Search scenes"
-          value={filterQuery}
-          onChange={(e) => setFilterQuery(e.target.value)}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
         />
-        {filterQuery && (
-          <button
-            type="button"
-            className="tln-script__search-clear"
-            onClick={() => setFilterQuery("")}
-            aria-label="Clear search"
-          >
+        {query && (
+          <button {...btn("tln-script__search-clear", clearQuery)} aria-label="Clear search">
             ×
           </button>
         )}
       </div>
-
-      {/* Episode Filter Pills (shown when multiple containers exist) */}
       {episodes.length > 1 && (
         <div className="tln-script__ep-pills" role="tablist" aria-label="Filter by episode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeEpisodeId === "all"}
-            className={`tln-script__ep-pill${activeEpisodeId === "all" ? " tln-script__ep-pill--active" : ""}`}
-            onClick={() => setActiveEpisodeId("all")}
-          >
-            All ({sequence.length})
-          </button>
-          {episodes.map((ep) => (
+          {pills.map((p) => (
             <button
-              key={ep.id}
-              type="button"
+              key={p.id}
+              {...btn(bem("tln-script__ep-pill", activeEp === p.id), () => setActiveEp(p.id))}
               role="tab"
-              aria-selected={activeEpisodeId === ep.id}
-              className={`tln-script__ep-pill${activeEpisodeId === ep.id ? " tln-script__ep-pill--active" : ""}`}
-              onClick={() => setActiveEpisodeId(ep.id)}
-              title={ep.title}
+              aria-selected={activeEp === p.id}
+              title={p.title}
             >
-              {ep.title} ({ep.count})
+              {p.label}
             </button>
           ))}
         </div>
       )}
-
-      {/* Grouped Episode Sections */}
       <div className="tln-script__rail-scenes">
-        {groupedSections.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="tln-script__rail-empty">
-            {filterQuery ? (
-              <>
-                <p>No scenes match "{filterQuery}"</p>
-                <button
-                  type="button"
-                  className="tln-script__rail-empty-btn"
-                  onClick={() => setFilterQuery("")}
-                >
-                  Clear search
-                </button>
-              </>
-            ) : (
-              <>
-                <p>No scenes in this story yet</p>
-                {onAddScene && (
-                  <button
-                    type="button"
-                    className="tln-script__rail-empty-btn"
-                    onClick={() => onAddScene()}
-                  >
-                    Add first scene
-                  </button>
-                )}
-              </>
+            <p>{query ? `No scenes match "${query}"` : "No scenes in this story yet"}</p>
+            {(query || onAddScene) && (
+              <button
+                {...btn("tln-script__rail-empty-btn", query ? clearQuery : () => onAddScene?.())}
+              >
+                {query ? "Clear search" : "Add first scene"}
+              </button>
             )}
           </div>
         ) : (
-          groupedSections.map((group) => {
-            const searching = Boolean(filterQuery.trim());
-            const isCollapsed = !searching && Boolean(collapsedEpisodes[group.id]);
-
-            return (
-              <section key={group.id} className="tln-script__ep-group" aria-label={group.title}>
-                {/* Episode header with collapse toggle and inline + button */}
-                <div className="tln-script__ep-group-header">
-                  <button
-                    type="button"
-                    className="tln-script__ep-toggle-btn"
-                    onClick={() => toggleEpisodeCollapse(group.id)}
-                    aria-expanded={!isCollapsed}
-                    disabled={searching}
-                    title={
-                      searching
-                        ? "Clear search to collapse"
-                        : isCollapsed
-                          ? "Expand episode"
-                          : "Collapse episode"
-                    }
-                  >
-                    {isCollapsed ? (
-                      <ChevronRight size={13} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={13} aria-hidden="true" />
-                    )}
-                    <span className="tln-script__ep-group-title">{group.title}</span>
-                    <span className="tln-script__ep-group-badge">{group.items.length}</span>
-                  </button>
-
-                  {onAddScene && (
-                    <button
-                      type="button"
-                      className="tln-script__ep-add-btn"
-                      onClick={() => onAddScene(group.id !== "standalone" ? group.id : undefined)}
-                      title={`Add scene to ${group.title}`}
-                      aria-label={`Add scene to ${group.title}`}
-                    >
-                      <Plus size={12} aria-hidden="true" />
-                      <span>Scene</span>
-                    </button>
-                  )}
-                </div>
-
-                {!isCollapsed && (
-                  <div className="tln-script__ep-group-items">
-                    {group.items.map(({ item: { scene: sc }, overallIndex, episodeIndex }) => {
-                      const isSelected = sc.id === effectiveSceneId;
-                      const itemSlug = slugFor(sc, sceneLocation(sc, locationBySceneId));
-                      const isFlashback = (sc.storyTime?.storyDay ?? 0) < 0;
-
-                      return (
-                        <div
-                          key={sc.id}
-                          className={`tln-script__item-wrap${isSelected ? " tln-script__item-wrap--active" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className={`tln-script__item${isSelected ? " tln-script__item--on" : ""}`}
-                            onClick={() => onSelectScene(sc.id)}
-                            title={itemSlug}
-                            aria-current={isSelected ? "true" : undefined}
-                          >
-                            <div className="tln-script__item-top">
-                              <span className="tln-script__item-num">#{overallIndex + 1}</span>
-                              {isFlashback && (
-                                <span className="tln-script__item-tag">⟲ Flashback</span>
-                              )}
-                              <span className="tln-script__item-slug-preview">{itemSlug}</span>
-                            </div>
-
-                            <span className="tln-script__ttl">{sc.title || "Untitled Scene"}</span>
-                          </button>
-
-                          {/* Quick item actions (reorder & delete) */}
-                          <div
-                            className="tln-script__item-actions"
-                            role="toolbar"
-                            aria-label="Scene actions"
-                          >
-                            {onMoveScene &&
-                              !searching &&
-                              group.id !== "standalone" &&
-                              group.items.length > 1 && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="tln-script__item-action-btn"
-                                    disabled={episodeIndex === 0}
-                                    onClick={(e) =>
-                                      handleMoveUp(e, sc.id, group.id, episodeIndex, group.items)
-                                    }
-                                    title="Move scene up"
-                                    aria-label="Move scene up"
-                                  >
-                                    <ChevronUp size={13} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="tln-script__item-action-btn"
-                                    disabled={episodeIndex === group.items.length - 1}
-                                    onClick={(e) =>
-                                      handleMoveDown(e, sc.id, group.id, episodeIndex, group.items)
-                                    }
-                                    title="Move scene down"
-                                    aria-label="Move scene down"
-                                  >
-                                    <ChevronDown size={13} aria-hidden="true" />
-                                  </button>
-                                </>
-                              )}
-
-                            {onDeleteScene && (
-                              <button
-                                type="button"
-                                className="tln-script__item-action-btn tln-script__item-action-btn--delete"
-                                onClick={(e) => handleDelete(e, sc.id)}
-                                title="Delete scene"
-                                aria-label="Delete scene"
-                              >
-                                <Trash2 size={12} aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            );
-          })
+          groups.map(renderGroup)
         )}
       </div>
-
-      {onAddScene && (
-        <button
-          type="button"
-          className="tln-script__add-btn"
-          onClick={() =>
-            onAddScene(activeEpisodeId && activeEpisodeId !== "all" ? activeEpisodeId : undefined)
-          }
-          title="Add a new scene"
-        >
-          <Plus size={14} aria-hidden="true" />
-          <span>Add scene</span>
-        </button>
-      )}
+      {addBtn("bottom")}
     </aside>
   );
 }

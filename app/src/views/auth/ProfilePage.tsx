@@ -24,18 +24,18 @@ export default function ProfilePage({
   const [invitations, setInvitations] = useState<Invitations | null>(null);
   const [loadError, setLoadError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+
   useEffect(() => {
     let active = true;
     void authenticatedFetch("/api/auth/access")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load your profile.");
-        const data = await response.json();
-        if (active) {
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (active)
           setProfile({
             status: "ready",
             username: typeof data.username === "string" ? data.username.trim() : undefined,
           });
-        }
       })
       .catch(() => {
         if (active) {
@@ -44,10 +44,10 @@ export default function ProfilePage({
         }
       });
     void authenticatedFetch("/api/auth/invitations")
-      .then(async (response) => {
-        if (response.status === 403) return;
-        if (!response.ok) throw new Error("Could not load invitations.");
-        const data = await response.json();
+      .then(async (res) => {
+        if (res.status === 403) return;
+        if (!res.ok) throw new Error();
+        const data = await res.json();
         if (active && data.owner) setInvitations(data);
       })
       .catch(() => {
@@ -57,6 +57,14 @@ export default function ProfilePage({
       active = false;
     };
   }, []);
+
+  const usernameText =
+    profile.status === "ready"
+      ? profile.username || "Not set"
+      : profile.status === "loading"
+        ? "Loading…"
+        : "Unavailable";
+
   return (
     <main className="auth-page profile-page">
       <section className="auth-card profile-card" aria-labelledby="profile-heading">
@@ -69,13 +77,7 @@ export default function ProfilePage({
         <dl className="profile-details">
           <div>
             <dt>Username</dt>
-            <dd>
-              {profile.status === "ready"
-                ? profile.username || "Not set"
-                : profile.status === "loading"
-                  ? "Loading…"
-                  : "Unavailable"}
-            </dd>
+            <dd>{usernameText}</dd>
           </div>
           <div>
             <dt>Email</dt>
@@ -116,12 +118,12 @@ export default function ProfilePage({
                 <button
                   className="tln-btn"
                   disabled={invitations.remaining === 0}
-                  onClick={() => {
+                  onClick={() =>
                     void navigator.clipboard
                       .writeText(invitations.code!)
                       .then(() => setCopyStatus("Invitation code copied."))
-                      .catch(() => setCopyStatus("Select the invitation code above and copy it."));
-                  }}
+                      .catch(() => setCopyStatus("Select the invitation code above and copy it."))
+                  }
                 >
                   Copy invitation code
                 </button>

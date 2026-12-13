@@ -1,19 +1,13 @@
 import type { ToastItem } from "./mapLayout";
 
-type MapToastOverlayProps = {
-  toasts: ToastItem[];
-  onUndo: (key: number) => void;
-};
-
-export default function MapToastOverlay({ toasts, onUndo }: MapToastOverlayProps) {
-  if (toasts.length === 0) return null;
-
+export default function MapToastOverlay(p: { toasts: ToastItem[]; onUndo: (key: number) => void }) {
+  if (!p.toasts.length) return null;
   return (
     <div className="tln-toast-wrap">
-      {toasts.map((t) => (
+      {p.toasts.map((t) => (
         <div key={t.key} className="tln-toast">
           <span>{t.label}</span>
-          <button onClick={() => onUndo(t.key)}>Undo</button>
+          <button onClick={() => p.onUndo(t.key)}>Undo</button>
         </div>
       ))}
     </div>

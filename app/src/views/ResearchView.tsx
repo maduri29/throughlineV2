@@ -1,31 +1,74 @@
-// Research: material collected about the work rather than part of it.
-//
-// Two kinds live here and the distinction is the whole design. Material tied to
-// one story sits under it; beat sheets, style notes and anything reusable sits
-// loose and is shared by every story.
+import { useRef, useState } from "react";
 import {
-  ChevronDown,
+  BookOpen,
   Clapperboard,
   Compass,
+  ExternalLink,
   FolderOpen,
   Layers,
+  Plus,
   Search,
   Sparkles,
   X,
 } from "lucide-react";
-import { BEAT_SHEETS } from "../data/beatsheets";
-import { GuideReader } from "./research/GuideReader";
+import { BEAT_SHEETS, beatSheetRows } from "../data/beatsheets";
+import { GUIDES } from "../data/guides";
 import { ReferenceCard } from "./research/ReferenceCard";
-import { ReferenceComposer } from "./research/ReferenceComposer";
-import { ResearchShelf, SHELF_ITEMS } from "./research/ResearchShelf";
-import { useResearchWorkspace, type ResearchTypeFilter } from "./research/useResearchWorkspace";
+import {
+  ExtLink,
+  ResearchShelf,
+  SHELF_ITEMS,
+  ScopeSelect,
+  ShelfHead,
+} from "./research/ResearchShelf";
+import {
+  newRefId,
+  sourceUrl,
+  useResearchWorkspace,
+  type ResearchTypeFilter,
+} from "./research/useResearchWorkspace";
+
+const TYPE_FILTERS: ReadonlyArray<readonly [ResearchTypeFilter, string]> = [
+  ["all", "All"],
+  ["beats", "Beat Sheets"],
+  ["notes", "Notes"],
+  ["links", "Links"],
+  ["files", "Files"],
+];
+const EMPTY_COMPOSE = { title: "", note: "", open: false };
 
 export default function ResearchView() {
   const ws = useResearchWorkspace();
+  const [section, setSection] = useState<"collection" | "telugu">("collection");
+  const [guideId, setGuideId] = useState<string | null>(null);
+  const [compose, setCompose] = useState(EMPTY_COMPOSE);
+  const composerRef = useRef<HTMLInputElement>(null);
+  const activeGuide = GUIDES.find((g) => g.id === guideId) ?? null;
+  const composerOpen = compose.open || compose.title.trim().length > 0;
 
-  const currentScopeTitle = ws.titleOf(
-    ws.scope === "all" || ws.scope === "shared" ? undefined : ws.scope,
-  );
+  const submitNote = () => {
+    const title = compose.title.trim();
+    if (!title) {
+      setCompose((c) => ({ ...c, open: true }));
+      composerRef.current?.focus();
+      return;
+    }
+    const note = compose.note.trim();
+    const url = sourceUrl(note);
+    ws.createRef(title, url ? { url } : { synopsis: note || undefined }, () =>
+      setCompose(EMPTY_COMPOSE),
+    );
+  };
+
+  const applySheet = (sheetId: string) => {
+    const sheet = BEAT_SHEETS.find((b) => b.id === sheetId);
+    if (!sheet) return;
+    try {
+      ws.createRef(sheet.name, { beats: beatSheetRows(sheet, newRefId) });
+    } catch (err) {
+      ws.setProblem(String(err));
+    }
+  };
 
   return (
     <main className="tln-library rs-page">
@@ -41,72 +84,58 @@ export default function ResearchView() {
             </p>
           </div>
           <div className="tln-library__actions rs-head__actions">
-            <div className="rs-scope-filter" title="Filter research by story scope">
-              <FolderOpen size={15} className="rs-scope-filter__icon" aria-hidden="true" />
-              <select
-                className="rs-scope-filter__select"
-                aria-label="Which story"
-                value={ws.scope}
-                onChange={(e) => {
-                  ws.setChosen(true);
-                  ws.setScope(e.target.value);
-                }}
-              >
-                <option value="all">All Stories</option>
-                <option value="shared">Shared across stories</option>
-                {ws.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="rs-scope-filter__arrow" aria-hidden="true" />
-            </div>
+            <ScopeSelect
+              title="Filter research by story scope"
+              ariaLabel="Which story"
+              icon={<FolderOpen size={15} className="rs-scope-filter__icon" aria-hidden="true" />}
+              value={ws.scope}
+              onChange={ws.setScope}
+            >
+              <option value="all">All Stories</option>
+              <option value="shared">Shared across stories</option>
+              {ws.projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </ScopeSelect>
           </div>
         </header>
 
-        {/* Sub-tabs: the writer's own collection vs the Telugu study shelf. */}
         <div className="rs-tabs" role="tablist" aria-label="Research sections">
-          <button
-            role="tab"
-            aria-selected={ws.section === "collection"}
-            className={`rs-filter-btn${ws.section === "collection" ? " rs-filter-btn--active" : ""}`}
-            onClick={() => ws.setSection("collection")}
-          >
-            <span>My research</span>
-            <span className="rs-filter-count">{ws.inScope.length}</span>
-          </button>
-          <button
-            role="tab"
-            aria-selected={ws.section === "telugu"}
-            className={`rs-filter-btn${ws.section === "telugu" ? " rs-filter-btn--active" : ""}`}
-            onClick={() => ws.setSection("telugu")}
-          >
-            <Clapperboard size={13} aria-hidden="true" />
-            <span>Shelf</span>
-            <span className="rs-filter-count">{SHELF_ITEMS.length}</span>
-          </button>
+          {(
+            [
+              ["collection", "My research", ws.inScope.length, false],
+              ["telugu", "Shelf", SHELF_ITEMS.length, true],
+            ] as const
+          ).map(([id, label, count, icon]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={section === id}
+              className={`rs-filter-btn${section === id ? " rs-filter-btn--active" : ""}`}
+              onClick={() => setSection(id)}
+            >
+              {icon && <Clapperboard size={13} aria-hidden="true" />}
+              <span>{label}</span>
+              <span className="rs-filter-count">{count}</span>
+            </button>
+          ))}
         </div>
 
-        {ws.section === "collection" && (
+        {section === "collection" ? (
           <>
-            {/* Beat sheet scaffolds */}
             <div className="tln-sheets rs-blueprints">
-              <div className="rs-blueprints__head">
-                <span className="tln-sheets__label rs-blueprints__label">
-                  <Sparkles size={14} aria-hidden="true" /> Start from a beat sheet
-                </span>
-                <span className="rs-blueprints__hint">
-                  Prompts, not doctrine. Choose a structure to start scaffolding.
-                </span>
-              </div>
+              <ShelfHead hint="Prompts, not doctrine. Choose a structure to start scaffolding.">
+                <Sparkles size={14} aria-hidden="true" /> Start from a beat sheet
+              </ShelfHead>
               <div className="rs-blueprints__cards">
                 {BEAT_SHEETS.map((b) => (
                   <button
                     key={b.id}
                     className="tln-btn rs-blueprint-card"
                     title={b.source}
-                    onClick={() => ws.applySheet(b.id)}
+                    onClick={() => applySheet(b.id)}
                   >
                     <Layers size={14} className="rs-blueprint-card__icon" aria-hidden="true" />
                     <span className="rs-blueprint-card__name">{b.name}</span>
@@ -118,34 +147,126 @@ export default function ResearchView() {
               </div>
             </div>
 
-            {/* Field guides reader */}
-            <GuideReader
-              guideId={ws.guideId}
-              onToggleGuide={ws.setGuideId}
-              onSaveGuide={ws.saveGuide}
-              scopeTitle={currentScopeTitle}
-            />
+            <div className="tln-sheets rs-guides">
+              <ShelfHead hint="Open one to read, or save it as a note to keep beside the draft.">
+                <BookOpen size={14} aria-hidden="true" /> Field guides
+              </ShelfHead>
+              <div className="rs-blueprints__cards">
+                {GUIDES.map((g) => (
+                  <button
+                    key={g.id}
+                    className={`tln-btn rs-blueprint-card${guideId === g.id ? " rs-blueprint-card--active" : ""}`}
+                    title={g.blurb}
+                    aria-expanded={guideId === g.id}
+                    onClick={() => setGuideId(guideId === g.id ? null : g.id)}
+                  >
+                    <BookOpen size={14} className="rs-blueprint-card__icon" aria-hidden="true" />
+                    <span className="rs-blueprint-card__name">{g.name}</span>
+                  </button>
+                ))}
+              </div>
+              {activeGuide && (
+                <div className="rs-guide-panel">
+                  <p className="rs-guide-panel__blurb">{activeGuide.blurb}</p>
+                  <div className="rs-guide-panel__body">{activeGuide.body}</div>
+                  <div className="rs-guide-panel__actions">
+                    <button
+                      className="tln-btn tln-btn--accent"
+                      onClick={() =>
+                        ws.createRef(activeGuide.name, { synopsis: activeGuide.body }, () =>
+                          setGuideId(null),
+                        )
+                      }
+                      title={`Save “${activeGuide.name}” as a note you can annotate`}
+                    >
+                      <Plus size={14} aria-hidden="true" /> Save as note
+                    </button>
+                    {(activeGuide.links ?? []).map((l) => (
+                      <ExtLink key={l.url} href={l.url}>
+                        <ExternalLink size={13} aria-hidden="true" /> {l.label}
+                      </ExtLink>
+                    ))}
+                    <span className="rs-guide-panel__file-hint">
+                      Filing to: <strong>{ws.scopeTitle}</strong>
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
 
-            {/* Reference quick-capture composer */}
-            <ReferenceComposer
-              inputRef={ws.composerInputRef}
-              draft={ws.draft}
-              draftNote={ws.draftNote}
-              captureActive={ws.captureActive}
-              scopeTitle={currentScopeTitle}
-              isScoped={ws.scope !== "all" && ws.scope !== "shared"}
-              onDraftChange={ws.setDraft}
-              onDraftNoteChange={ws.setDraftNote}
-              onCaptureActiveChange={ws.setCaptureActive}
-              onSubmit={ws.add}
-              onClear={() => {
-                ws.setDraft("");
-                ws.setDraftNote("");
-                ws.setCaptureActive(false);
-              }}
-            />
+            <div className={`tln-jot rs-capture${composerOpen ? " rs-capture--active" : ""}`}>
+              <div className="rs-capture__top">
+                <div className="rs-capture__input-wrap">
+                  <span className="rs-capture__icon-wrap">
+                    <Plus size={16} aria-hidden="true" />
+                  </span>
+                  <input
+                    ref={composerRef}
+                    className="tln-jot__input rs-capture__input"
+                    placeholder={
+                      ws.isScoped
+                        ? `Title or topic for “${ws.scopeTitle}”…`
+                        : "Title or topic to research (e.g. 1970s dial telephones, Detective interview)…"
+                    }
+                    aria-label="New research item"
+                    value={compose.title}
+                    onChange={(e) => setCompose((c) => ({ ...c, title: e.target.value }))}
+                    onFocus={() => setCompose((c) => ({ ...c, open: true }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        submitNote();
+                      }
+                    }}
+                  />
+                </div>
+                <button
+                  className="tln-btn tln-btn--accent rs-capture__btn"
+                  onClick={submitNote}
+                  title={
+                    compose.title.trim()
+                      ? "Add research note (Enter)"
+                      : "Click to type and add note"
+                  }
+                >
+                  <Plus size={15} aria-hidden="true" /> Add note
+                </button>
+              </div>
+              {composerOpen && (
+                <div className="rs-capture__expanded">
+                  <textarea
+                    className="rs-capture__textarea"
+                    placeholder="Notes or a single source URL (optional)…"
+                    aria-label="Notes or source URL"
+                    rows={2}
+                    value={compose.note}
+                    onChange={(e) => setCompose((c) => ({ ...c, note: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        submitNote();
+                      }
+                    }}
+                  />
+                  <div className="rs-capture__meta-row">
+                    <span className="rs-capture__scope-tag">
+                      Filing to: <strong>{ws.scopeTitle}</strong>
+                    </span>
+                    <div className="rs-capture__hints">
+                      <span className="rs-capture__hint">Press Enter to add</span>
+                      <button
+                        type="button"
+                        className="tln-btn tln-btn--quiet rs-capture__cancel"
+                        onClick={() => setCompose(EMPTY_COMPOSE)}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
-            {/* Search and type filters */}
             {ws.references.length > 0 && (
               <div className="rs-toolbar">
                 <div className="rs-search">
@@ -168,22 +289,14 @@ export default function ResearchView() {
                   )}
                 </div>
                 <div className="rs-filters">
-                  {(
-                    [
-                      { id: "all", label: "All", count: ws.counts.all },
-                      { id: "beats", label: "Beat Sheets", count: ws.counts.beats },
-                      { id: "notes", label: "Notes", count: ws.counts.notes },
-                      { id: "links", label: "Links", count: ws.counts.links },
-                      { id: "files", label: "Files", count: ws.counts.files },
-                    ] as const
-                  ).map((f) => (
+                  {TYPE_FILTERS.map(([id, label]) => (
                     <button
-                      key={f.id}
-                      className={`rs-filter-btn${ws.typeFilter === f.id ? " rs-filter-btn--active" : ""}`}
-                      onClick={() => ws.setTypeFilter(f.id as ResearchTypeFilter)}
+                      key={id}
+                      className={`rs-filter-btn${ws.typeFilter === id ? " rs-filter-btn--active" : ""}`}
+                      onClick={() => ws.setTypeFilter(id)}
                     >
-                      <span>{f.label}</span>
-                      <span className="rs-filter-count">{f.count}</span>
+                      <span>{label}</span>
+                      <span className="rs-filter-count">{ws.counts[id]}</span>
                     </button>
                   ))}
                 </div>
@@ -215,7 +328,7 @@ export default function ResearchView() {
                   <div className="rs-welcome__actions">
                     <button
                       className="tln-btn tln-btn--accent"
-                      onClick={() => ws.applySheet("save-the-cat")}
+                      onClick={() => applySheet("save-the-cat")}
                     >
                       <Sparkles size={14} aria-hidden="true" /> Start with Save the Cat
                     </button>
@@ -246,36 +359,17 @@ export default function ResearchView() {
                 {ws.shown.map((r) => (
                   <ReferenceCard
                     key={r.id}
-                    reference={r}
+                    r={r}
                     open={ws.openId === r.id}
-                    onToggleOpen={() => ws.setOpenId(ws.openId === r.id ? null : r.id)}
-                    projects={ws.projects}
-                    scenes={r.parentId ? (ws.scenesByProject[r.parentId] ?? []) : []}
-                    presenceMap={ws.present}
-                    onPatch={ws.patchReference}
-                    onDelete={ws.deleteReference}
-                    onAttach={ws.attach}
+                    onToggle={() => ws.setOpenId(ws.openId === r.id ? null : r.id)}
+                    ws={ws}
                   />
                 ))}
               </ul>
             )}
           </>
-        )}
-
-        {ws.section === "telugu" && (
-          <ResearchShelf
-            shelfWhat={ws.shelfWhat}
-            shelfLang={ws.shelfLang}
-            onShelfWhatChange={ws.setShelfWhat}
-            onShelfLangChange={ws.setShelfLang}
-            activeScriptId={ws.teluguId}
-            activeBookId={ws.bookId}
-            onToggleScript={ws.setTeluguId}
-            onToggleBook={ws.setBookId}
-            onSaveScript={ws.saveTelugu}
-            onSaveBook={ws.saveBook}
-            scopeTitle={currentScopeTitle}
-          />
+        ) : (
+          <ResearchShelf scopeTitle={ws.scopeTitle} onSave={ws.createRef} />
         )}
       </div>
     </main>

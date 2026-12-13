@@ -1,59 +1,37 @@
 import { useCallback, useRef, useState } from "react";
 
-const MIN_PCT = 15;
-const MAX_PCT = 85;
+const MIN = 15;
+const MAX = 85;
+const KEYS: Record<string, (v: number) => number> = {
+  ArrowLeft: (v) => Math.max(MIN, v - 5),
+  ArrowRight: (v) => Math.min(MAX, v + 5),
+  Home: () => MIN,
+  End: () => MAX,
+};
 
-/**
- * Manages split pane resizing and collapsing for the Script view.
- */
 export function useSplitPane(initialPct = 50) {
   const [splitPct, setSplitPct] = useState(initialPct);
   const [collapsed, setCollapsed] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-
-  const onDividerKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    switch (event.key) {
-      case "ArrowLeft":
-        setSplitPct((value) => Math.max(MIN_PCT, value - 5));
-        break;
-      case "ArrowRight":
-        setSplitPct((value) => Math.min(MAX_PCT, value + 5));
-        break;
-      case "Home":
-        setSplitPct(MIN_PCT);
-        break;
-      case "End":
-        setSplitPct(MAX_PCT);
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
+  const onDividerKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    const op = KEYS[e.key];
+    if (!op) return;
+    setSplitPct(op);
+    e.preventDefault();
   }, []);
-
-  /* Divider drag clamped to 15–85%. */
   const onDividerDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    const move = (ev: MouseEvent): void => {
-      const rect = wrapRef.current?.getBoundingClientRect();
-      if (!rect || rect.width === 0) return;
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPct(Math.min(MAX_PCT, Math.max(MIN_PCT, pct)));
+    const move = (ev: MouseEvent) => {
+      const r = wrapRef.current?.getBoundingClientRect();
+      if (r?.width)
+        setSplitPct(Math.min(MAX, Math.max(MIN, ((ev.clientX - r.left) / r.width) * 100)));
     };
-    const up = (): void => {
+    const up = () => {
       removeEventListener("mousemove", move);
       removeEventListener("mouseup", up);
     };
     addEventListener("mousemove", move);
     addEventListener("mouseup", up);
   }, []);
-
-  return {
-    splitPct,
-    collapsed,
-    setCollapsed,
-    wrapRef,
-    onDividerDown,
-    onDividerKeyDown,
-  };
+  return { splitPct, collapsed, setCollapsed, wrapRef, onDividerDown, onDividerKeyDown };
 }

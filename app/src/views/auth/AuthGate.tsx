@@ -2,44 +2,43 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  onIdTokenChanged,
   createUserWithEmailAndPassword,
   deleteUser,
+  onIdTokenChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   type User,
 } from "firebase/auth";
-import { firebaseAuth, prepareAuth } from "../../lib/auth-client";
-import { ArrowRight, Feather, Eye, EyeOff } from "lucide-react";
-import { openLocalStudio, getWorkspaceAccount, setWorkspaceAccount } from "../../data/account";
-import "./auth.css";
+import { ArrowRight, Eye, EyeOff, Feather } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { getWorkspaceAccount, openLocalStudio, setWorkspaceAccount } from "../../data/account";
+import { firebaseAuth, prepareAuth } from "../../lib/auth-client";
+import "./auth.css";
 import ProfilePage from "./ProfilePage";
 
+const AUTH_ERRORS: Record<string, string> = {
+  "auth/too-many-requests": "Too many attempts. Wait a little before trying again.",
+  "auth/network-request-failed": "Could not connect. Check your internet connection and try again.",
+  "auth/email-already-in-use": "An account with this email already exists. Sign in instead.",
+  "auth/weak-password": "Choose a stronger password with at least 8 characters.",
+};
+
 async function resolveEmail(login: string): Promise<string> {
-  const response = await fetch("/api/auth/login", {
+  const res = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ login }),
   });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? "Unable to sign in.");
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error ?? "Unable to sign in.");
   return body.email;
 }
 
 function loginError(error: unknown): string {
-  const code = typeof error === "object" && error && "code" in error ? error.code : "";
-  if (code === "auth/too-many-requests")
-    return "Too many attempts. Wait a little before trying again.";
-  if (code === "auth/network-request-failed")
-    return "Could not connect. Check your internet connection and try again.";
-  if (typeof code === "string" && code.startsWith("auth/"))
-    if (code === "auth/email-already-in-use")
-      return "An account with this email already exists. Sign in instead.";
-    else if (code === "auth/weak-password")
-      return "Choose a stronger password with at least 8 characters.";
-    else return "Check your username or email and password, then try again.";
+  const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+  if (code in AUTH_ERRORS) return AUTH_ERRORS[code]!;
+  if (code.startsWith("auth/")) return "Check your username or email and password, then try again.";
   return error instanceof Error ? error.message : "Unable to sign in. Please try again.";
 }
 
@@ -67,21 +66,23 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let generation = 0;
+    let disposed = false;
+    let stop: (() => void) | undefined;
     const channel =
       typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("throughline.auth");
-    if (channel)
-      channel.onmessage = (event: MessageEvent) => {
-        if (event.data?.type !== "signout" || !getWorkspaceAccount()) return;
+    if (channel) {
+      channel.onmessage = (e: MessageEvent) => {
+        if (e.data?.type !== "signout" || !getWorkspaceAccount()) return;
         setPhase("checking");
         void signOut(firebaseAuth()).finally(() => window.location.assign("/stories"));
       };
-    let stop: (() => void) | undefined;
-    let disposed = false;
-    async function start() {
+    }
+
+    void (async () => {
       try {
-        const response = await fetch("/api/auth/login", { cache: "no-store" });
-        if (!response.ok) throw new Error("Could not check login setup. Reload to try again.");
-        const config = await response.json();
+        const res = await fetch("/api/auth/login", { cache: "no-store" });
+        if (!res.ok) throw new Error("Could not check login setup. Reload to try again.");
+        const config = await res.json();
         if (disposed) return;
         if (!config.configured) {
           if (allowStudio && sessionStorage.getItem(studioKey)) {
@@ -95,13 +96,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const auth = await prepareAuth();
         if (disposed) return;
         stop = onIdTokenChanged(auth, async (current) => {
-          if (disposed) return;
-          if (registering.current) return;
-          const sequence = ++generation;
+          if (disposed || registering.current) return;
+          const seq = ++generation;
           if (!current) {
             setUser(null);
             setPhase(getWorkspaceAccount() ? "checking" : "login");
-            // Dispose the editor store, timers and undo history when any tab signs out.
             if (getWorkspaceAccount()) {
               channel?.postMessage({ type: "signout" });
               window.location.assign("/stories");
@@ -118,7 +117,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
               headers: { Authorization: `Bearer ${await current.getIdToken()}` },
               cache: "no-store",
             });
-            if (disposed || sequence !== generation) return;
+            if (disposed || seq !== generation) return;
             if (!access.ok) {
               const body = await access.json();
               setPhase("login");
@@ -131,7 +130,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             setPassword("");
             setPhase("ready");
           } catch {
-            if (disposed || sequence !== generation) return;
+            if (disposed || seq !== generation) return;
             setPhase("login");
             setError("Could not verify your account. Check your connection and try again.");
           }
@@ -142,8 +141,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           setPhase("login");
         }
       }
-    }
-    void start();
+    })();
+
     return () => {
       disposed = true;
       generation++;
@@ -152,23 +151,32 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function runBusy(fn: () => Promise<void>, keepBusyOnSuccess = false) {
     setBusy(true);
     setError("");
     setNotice("");
+    try {
+      await fn();
+      if (!keepBusyOnSuccess) setBusy(false);
+    } catch (failure) {
+      setError(loginError(failure));
+      setBusy(false);
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
     if (creating) {
+      setBusy(true);
+      setError("");
+      setNotice("");
       registering.current = true;
       let newUser: User | undefined;
-      let registrationRejected = false;
+      let rejected = false;
       try {
-        const credential = await createUserWithEmailAndPassword(
-          firebaseAuth(),
-          login.trim(),
-          password,
-        );
-        newUser = credential.user;
-        const response = await fetch("/api/auth/register", {
+        newUser = (await createUserWithEmailAndPassword(firebaseAuth(), login.trim(), password))
+          .user;
+        const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -176,33 +184,21 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           },
           body: JSON.stringify({ username, inviteCode }),
         });
-        const result = await response.json();
-        registrationRejected = [400, 403, 409].includes(response.status);
-        if (!response.ok) throw new Error(result.error ?? "Could not create your workspace.");
+        const result = await res.json();
+        rejected = [400, 403, 409].includes(res.status);
+        if (!res.ok) throw new Error(result.error ?? "Could not create your workspace.");
         window.location.reload();
       } catch (failure) {
-        // Roll back only an account just created by this form, never an existing user.
-        if (newUser && registrationRejected) {
-          try {
-            await deleteUser(newUser);
-          } catch {
-            await signOut(firebaseAuth());
-          }
+        if (newUser && rejected) {
+          await deleteUser(newUser).catch(() => signOut(firebaseAuth()));
         } else if (newUser) {
-          // A lost response can follow a committed registration. Keep the
-          // Firebase identity and check membership before recovering.
           try {
             const access = await fetch("/api/auth/access", {
               headers: { Authorization: `Bearer ${await newUser.getIdToken()}` },
               cache: "no-store",
             });
-            if (access.ok) {
-              window.location.reload();
-              return;
-            }
-          } catch {
-            /* Keep the identity intact if the network is unavailable. */
-          }
+            if (access.ok) return window.location.reload();
+          } catch {}
           await signOut(firebaseAuth());
         }
         registering.current = false;
@@ -211,63 +207,36 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       }
       return;
     }
-    try {
-      const email = await resolveEmail(login);
-      await signInWithEmailAndPassword(firebaseAuth(), email, password);
-      // If already authenticated after a temporary verification failure, reload
-      // starts the access check again without mounting stale editor state.
+    await runBusy(async () => {
+      await signInWithEmailAndPassword(firebaseAuth(), await resolveEmail(login), password);
       if (getWorkspaceAccount()) window.location.reload();
-    } catch (failure) {
-      setError(loginError(failure));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
-  async function resetPassword() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const email = await resolveEmail(login);
-      await sendPasswordResetEmail(firebaseAuth(), email);
+  const resetPassword = () =>
+    runBusy(async () => {
+      await sendPasswordResetEmail(firebaseAuth(), await resolveEmail(login));
       setNotice("Check your email for a password reset link.");
-    } catch (failure) {
-      setError(loginError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
-  async function leave() {
-    setBusy(true);
-    setError("");
-    try {
+  const leave = () =>
+    runBusy(async () => {
       const { useGraphStore } = await import("../../store");
       await useGraphStore.getState().forceSave();
-      if (useGraphStore.getState().status === "error")
+      if (useGraphStore.getState().status === "error") {
         throw new Error(
           "Your latest edits could not be saved. Export a backup before signing out.",
         );
+      }
       await signOut(firebaseAuth());
-    } catch (failure) {
-      setError(loginError(failure));
-      setBusy(false);
-    }
-  }
+    }, true);
 
-  async function importPrevious() {
-    setBusy(true);
-    setError("");
-    try {
+  const importPrevious = () =>
+    runBusy(async () => {
       const { importLegacyWorkspace } = await import("../../data/legacy-workspace");
       await importLegacyWorkspace();
       window.location.assign("/stories");
-    } catch (failure) {
-      setError(loginError(failure));
-      setBusy(false);
-    }
-  }
+    }, true);
 
   if (phase === "studio") {
     if (!pathname.startsWith("/profile")) return <div className="auth-workspace">{children}</div>;
@@ -297,19 +266,30 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (phase === "ready" && user) {
-    if (pathname.startsWith("/profile"))
-      return (
-        <ProfilePage
-          key={pathname}
-          user={user}
-          busy={busy}
-          error={error}
-          onSignOut={() => void leave()}
-          onImport={() => void importPrevious()}
-        />
-      );
-    return <div className="auth-workspace">{children}</div>;
+    return pathname.startsWith("/profile") ? (
+      <ProfilePage
+        key={pathname}
+        user={user}
+        busy={busy}
+        error={error}
+        onSignOut={() => void leave()}
+        onImport={() => void importPrevious()}
+      />
+    ) : (
+      <div className="auth-workspace">{children}</div>
+    );
   }
+
+  const heading =
+    phase === "checking"
+      ? "Opening your workspace"
+      : phase === "setup"
+        ? allowStudio
+          ? "Write your screenplay."
+          : "Set up your workspace"
+        : creating
+          ? "Make room for your story."
+          : "Back to your story.";
 
   return (
     <main className="auth-page doorway">
@@ -318,17 +298,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <div className="studio-brand">
           <Feather size={25} /> Story Lane
         </div>
-        <h1 id="login-heading">
-          {phase === "checking"
-            ? "Opening your workspace"
-            : phase === "setup"
-              ? allowStudio
-                ? "Write your screenplay."
-                : "Set up your workspace"
-              : creating
-                ? "Make room for your story."
-                : "Back to your story."}
-        </h1>
+        <h1 id="login-heading">{heading}</h1>
         {phase === "checking" ? (
           <p role="status">Checking your saved sign-in…</p>
         ) : phase === "setup" ? (
@@ -366,7 +336,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 ? "Create your own private workspace. Your stories and ideas stay separate from other users."
                 : "Sign in to your private stories, characters and Boneyard."}
             </p>
-            <form onSubmit={(event) => void submit(event)}>
+            <form onSubmit={(e) => void submit(e)}>
               {creating && (
                 <>
                   <label htmlFor="register-username">Username</label>
@@ -379,7 +349,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                     maxLength={32}
                     pattern="[a-zA-Z0-9_.\-]{2,32}"
                     value={username}
-                    onChange={(event) => setUsername(event.target.value)}
+                    onChange={(e) => setUsername(e.target.value)}
                     disabled={busy}
                   />
                 </>
@@ -395,7 +365,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 required
                 maxLength={254}
                 value={login}
-                onChange={(event) => setLogin(event.target.value)}
+                onChange={(e) => setLogin(e.target.value)}
                 disabled={busy}
               />
               <div className="password-row">
@@ -415,7 +385,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 minLength={creating ? 8 : undefined}
                 required
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(e) => setPassword(e.target.value)}
                 disabled={busy}
               />
               {creating && (
@@ -426,7 +396,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                     required
                     autoComplete="off"
                     value={inviteCode}
-                    onChange={(event) => setInviteCode(event.target.value)}
+                    onChange={(e) => setInviteCode(e.target.value)}
                     disabled={busy}
                   />
                   <p className="auth-help">

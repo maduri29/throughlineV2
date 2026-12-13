@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { characterDetails } from "../../data/characters";
 import { scriptSequence } from "../../data/fountain";
+import { useGraphStore } from "../../store";
 import type { GraphNode } from "../../types";
 import { characterRole, matchesCast, type AppearanceFilter, type RoleFilter } from "./castFilters";
-import { useGraphStore } from "../../store";
 import { processPosterImage } from "./posterImage";
-import type { CharacterDraft, CharacterField } from "./CharacterDossier";
 
-const FIELDS: CharacterField[] = [
+const FIELDS = [
   "title",
   "age",
   "role",
@@ -19,25 +18,34 @@ const FIELDS: CharacterField[] = [
   "posterImage",
   "backstory",
   "relationships",
-];
+] as const;
+
+export type CharacterField = (typeof FIELDS)[number];
+export type CharacterDraft = {
+  id: string;
+  isNew?: boolean;
+  values: Record<CharacterField, string>;
+} | null;
+
+const INIT_FILTER = {
+  query: "",
+  role: { kind: "all" } as RoleFilter,
+  appearance: "all" as AppearanceFilter,
+};
+const toValues = (src?: GraphNode) =>
+  Object.fromEntries(FIELDS.map((k) => [k, src?.[k] ?? ""])) as Record<CharacterField, string>;
 
 export function useCharacterWorkspace() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const projectId = useGraphStore((s) => s.projectId);
   const selection = useGraphStore((s) => s.selection);
-  const select = useGraphStore((s) => s.select);
-  const addNodeOfType = useGraphStore((s) => s.addNodeOfType);
-  const connect = useGraphStore((s) => s.connect);
-  const patchNode = useGraphStore((s) => s.patchNode);
+  const store = useGraphStore.getState();
 
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CharacterDraft>(null);
-  const [imageError, setImageError] = useState("");
-  const [imageBusy, setImageBusy] = useState(false);
-  const [castQuery, setCastQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>({ kind: "all" });
-  const [appearanceFilter, setAppearanceFilter] = useState<AppearanceFilter>("all");
+  const [image, setImage] = useState({ busy: false, error: "" });
+  const [filter, setFilter] = useState(INIT_FILTER);
 
   const characters = useMemo(
     () =>
@@ -46,7 +54,6 @@ export function useCharacterWorkspace() {
         .sort((a, b) => a.title.localeCompare(b.title)),
     [nodes],
   );
-
   const fromGraph = selection.find((id) => nodes[id]?.type === "character");
   const activeId =
     draft?.id ??
@@ -54,151 +61,79 @@ export function useCharacterWorkspace() {
     (chosenId && nodes[chosenId]?.type === "character" ? chosenId : null) ??
     characters[0]?.id ??
     null;
-
   const character: GraphNode | undefined = draft?.isNew
     ? { id: draft.id, type: "character", title: "New character" }
     : activeId
       ? nodes[activeId]
       : undefined;
   const project = projectId ? nodes[projectId] : undefined;
-
   const details = useMemo(
     () => (project ? characterDetails(project, nodes, edges) : null),
     [project, nodes, edges],
   );
-
   const context = activeId ? details?.get(activeId) : undefined;
-
-  const sceneOptions = useMemo(
-    () =>
-      project
-        ? scriptSequence(project, nodes, edges).map(({ scene, container }, index) => ({
-            id: scene.id,
-            title: scene.title,
-            sequence: container?.type === "episode" ? container.title : "",
-            number: index + 1,
-          }))
-        : [],
-    [project, nodes, edges],
-  );
   const availableScenes = useMemo(() => {
+    if (!project) return [];
     const linked = new Set(context?.sceneIds);
-    return sceneOptions.filter((scene) => !linked.has(scene.id));
-  }, [context, sceneOptions]);
+    return scriptSequence(project, nodes, edges)
+      .map(({ scene, container }, i) => ({
+        id: scene.id,
+        title: scene.title,
+        sequence: container?.type === "episode" ? container.title : "",
+        number: i + 1,
+      }))
+      .filter((s) => !linked.has(s.id));
+  }, [project, nodes, edges, context]);
 
-  const roleOptions = useMemo(() => {
-    const roles = new Map<string, string>();
-    for (const item of characters) {
-      const value = characterRole(item);
-      if (value && !roles.has(value)) roles.set(value, item.role!.trim());
-    }
-    return [...roles].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [characters]);
-
-  const [visibleCharacters, castWithScenes] = useMemo(() => {
-    const visible: GraphNode[] = [];
-    let linkedCount = 0;
-    for (const item of characters) {
-      const detail = details?.get(item.id);
-      if (detail?.sceneIds.length) linkedCount++;
-      if (matchesCast(item, castQuery, roleFilter, appearanceFilter, detail)) visible.push(item);
-    }
-    return [visible, linkedCount] as const;
-  }, [characters, castQuery, roleFilter, appearanceFilter, details]);
-
-  function clearFilters() {
-    setCastQuery("");
-    setRoleFilter({ kind: "all" });
-    setAppearanceFilter("all");
+  const roleMap = new Map<string, string>();
+  for (const c of characters) {
+    const k = characterRole(c);
+    if (k && !roleMap.has(k)) roleMap.set(k, c.role!.trim());
   }
+  const roleOptions = [...roleMap].sort((a, b) => a[1].localeCompare(b[1]));
+  const visibleCharacters = characters.filter((c) =>
+    matchesCast(c, filter.query, filter.role, filter.appearance, details?.get(c.id)),
+  );
+  const castWithScenes = characters.filter((c) => details?.get(c.id)?.sceneIds.length).length;
 
-  function linkScene(sceneId: string) {
-    if (!character || draft || !availableScenes.some((scene) => scene.id === sceneId)) return false;
-    return connect(character.id, sceneId, "appears_in");
-  }
+  const setDraftClean = (next: CharacterDraft) => {
+    setImage((s) => (s.error ? { ...s, error: "" } : s));
+    setDraft(next);
+  };
 
-  function edit(id = character?.id) {
-    setImageError("");
-    const source = id ? useGraphStore.getState().nodes[id] : undefined;
-    if (!id || !source) return;
-    const values = Object.fromEntries(FIELDS.map((key) => [key, source[key] ?? ""])) as Record<
-      CharacterField,
-      string
-    >;
-    setDraft({ id, values });
-  }
-
-  function save() {
-    if (imageBusy || !draft || !draft.values.title.trim()) return;
+  const save = () => {
+    if (image.busy || !draft || !draft.values.title.trim()) return;
     const values = { ...draft.values, title: draft.values.title.trim() };
-    const id = draft.isNew ? addNodeOfType("character", values.title) : draft.id;
-    const source = useGraphStore.getState().nodes[id];
-    if (!id || !source) return;
+    const id = draft.isNew ? store.addNodeOfType("character", values.title) : draft.id;
+    const src = useGraphStore.getState().nodes[id];
+    if (!id || !src) return;
     const patch = Object.fromEntries(
-      FIELDS.filter((key) => (source[key] ?? "") !== values[key]).map((key) => [key, values[key]]),
+      FIELDS.filter((k) => (src[k] ?? "") !== values[k]).map((k) => [k, values[k]]),
     );
-    if (Object.keys(patch).length) patchNode(id, patch);
+    if (Object.keys(patch).length) store.patchNode(id, patch);
     if (draft.isNew) {
-      clearFilters();
+      setFilter(INIT_FILTER);
       setChosenId(id);
-      select([id]);
+      store.select([id]);
     }
     setDraft(null);
-  }
+  };
 
-  function cancel() {
-    setImageError("");
-    setDraft(null);
-  }
-
-  function choose(id: string) {
-    if (draft) return;
-    setChosenId(id);
-    select([id]);
-  }
-
-  function create() {
-    if (draft) return;
-    setImageError("");
-    const values = Object.fromEntries(FIELDS.map((key) => [key, ""])) as Record<
-      CharacterField,
-      string
-    >;
-    setDraft({ id: "cast:new-profile", isNew: true, values });
-  }
-
-  function changeField(key: CharacterField, next: string) {
-    setDraft((current) =>
-      current ? { ...current, values: { ...current.values, [key]: next } } : current,
-    );
-  }
-
-  async function uploadPoster(file?: File) {
+  const uploadPoster = async (file?: File) => {
     if (!file || !draft) return;
     const draftId = draft.id;
-    setImageError("");
-    setImageBusy(true);
+    setImage({ busy: true, error: "" });
     try {
-      const dataUrl = await processPosterImage(file);
-      setDraft((current) =>
-        current?.id === draftId
-          ? { ...current, values: { ...current.values, posterImage: dataUrl } }
-          : current,
-      );
+      const posterImage = await processPosterImage(file);
+      setDraft((c) => (c?.id === draftId ? { ...c, values: { ...c.values, posterImage } } : c));
+      setImage({ busy: false, error: "" });
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : "This image could not be opened.");
-    } finally {
-      setImageBusy(false);
+      setImage({
+        busy: false,
+        error: err instanceof Error ? err.message : "This image could not be opened.",
+      });
     }
-  }
-
-  function remove(id = character?.id) {
-    if (!id) return;
-    setDraft(null);
-    const remaining = characters.filter((c) => c.id !== id);
-    setChosenId(remaining[0]?.id ?? null);
-    useGraphStore.getState().deleteNodes([id]);
-  }
+  };
 
   return {
     nodes,
@@ -206,32 +141,49 @@ export function useCharacterWorkspace() {
     fromGraph,
     characters,
     castWithScenes,
-    roleFilter,
-    setRoleFilter,
+    filter,
     roleOptions,
-    appearanceFilter,
-    setAppearanceFilter,
-    clearFilters,
     availableScenes,
-    linkScene,
     visibleCharacters,
     activeId,
     character,
     context,
     details,
     draft,
-    cancel,
-    imageBusy,
-    imageError,
-    castQuery,
-    setCastQuery,
-    edit,
+    image,
     save,
-    remove,
-    choose,
-    create,
-    changeField,
     uploadPoster,
-    select,
+    clearFilters: () => setFilter(INIT_FILTER),
+    patchFilter: (p: Partial<typeof INIT_FILTER>) => setFilter((f) => ({ ...f, ...p })),
+    linkScene: (sceneId: string) =>
+      Boolean(
+        character &&
+        !draft &&
+        availableScenes.some((s) => s.id === sceneId) &&
+        store.connect(character.id, sceneId, "appears_in"),
+      ),
+    edit: (id = character?.id) => {
+      const src = id ? useGraphStore.getState().nodes[id] : undefined;
+      if (id && src) setDraftClean({ id, values: toValues(src) });
+    },
+    cancel: () => setDraftClean(null),
+    choose: (id: string) => {
+      if (!draft) {
+        setChosenId(id);
+        store.select([id]);
+      }
+    },
+    create: () =>
+      !draft && setDraftClean({ id: "cast:new-profile", isNew: true, values: toValues() }),
+    changeField: (k: CharacterField, v: string) =>
+      setDraft((c) => (c ? { ...c, values: { ...c.values, [k]: v } } : c)),
+    remove: (id = character?.id) => {
+      if (!id) return;
+      setDraft(null);
+      setChosenId(characters.find((c) => c.id !== id)?.id ?? null);
+      store.deleteNodes([id]);
+    },
   };
 }
+
+export type CharacterWorkspace = ReturnType<typeof useCharacterWorkspace>;

@@ -2,51 +2,36 @@ import { ArrowUpRight, Crosshair, Network, ScrollText } from "lucide-react";
 import { useMemo } from "react";
 import type { GraphNode } from "../../types";
 import { mapLabel, matchesMapQuery } from "./mapLayout";
+import type { MapWorkspace } from "./useMapWorkspace";
+
+const GROUP_ORDER = "Scene Flashback Character Location Theme Sequence Idea Story".split(" ");
 
 type Props = {
+  ws: MapWorkspace;
   query: string;
-  nodes: GraphNode[];
-  nodeMap: Record<string, GraphNode>;
-  selected?: GraphNode;
-  onSelect: (id: string) => void;
   onShow: (id: string) => void;
-  onDetails: (id: string) => void;
-  onScript: (id: string) => void;
+  onDetails: () => void;
+  onScript: () => void;
   onReset: () => void;
 };
 
-export default function MapIndex({
-  query,
-  nodes,
-  nodeMap,
-  selected,
-  onSelect,
-  onShow,
-  onDetails,
-  onScript,
-  onReset,
-}: Props) {
+export default function MapIndex(p: Props) {
+  const { ws, query, onShow, onDetails, onScript, onReset } = p;
+  const { indexNodes: nodes, nodeMap, selectedNode: selected } = ws;
   const groups = useMemo(() => {
-    const result = new Map<string, GraphNode[]>();
-    for (const node of nodes) {
-      if (!matchesMapQuery(node, query, nodeMap[node.parentId ?? ""]?.title)) continue;
-      const label = mapLabel(node);
-      const group = result.get(label);
-      if (group) group.push(node);
-      else result.set(label, [node]);
+    const map = new Map<string, GraphNode[]>();
+    for (const n of nodes) {
+      if (!matchesMapQuery(n, query, nodeMap[n.parentId ?? ""]?.title)) continue;
+      const label = mapLabel(n);
+      const list = map.get(label);
+      if (list) list.push(n);
+      else map.set(label, [n]);
     }
-    return [
-      "Scene",
-      "Flashback",
-      "Character",
-      "Location",
-      "Theme",
-      "Sequence",
-      "Idea",
-      "Story",
-    ].flatMap((label) => (result.has(label) ? [{ label, items: result.get(label)! }] : []));
+    return GROUP_ORDER.flatMap((label) =>
+      map.has(label) ? [{ label, items: map.get(label)! }] : [],
+    );
   }, [nodes, nodeMap, query]);
-  const count = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const count = groups.reduce((sum, g) => sum + g.items.length, 0);
 
   return (
     <div className="map-index" aria-label="Story index" role="region">
@@ -59,7 +44,7 @@ export default function MapIndex({
           {count} {count === 1 ? "result" : "results"}
         </span>
       </header>
-      {groups.length === 0 ? (
+      {!groups.length ? (
         <div className="map-index__empty">
           <Network size={26} aria-hidden="true" />
           <h3>No matching elements</h3>
@@ -78,21 +63,20 @@ export default function MapIndex({
               {items.map((node) => {
                 const active = selected?.id === node.id;
                 const parent = node.parentId ? nodeMap[node.parentId] : undefined;
+                const sub = [node.role, parent?.type === "episode" ? parent.title : null]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
                   <li key={node.id} className={active ? "is-active" : undefined}>
                     <button
                       className="map-index__item"
-                      onClick={() => onSelect(node.id)}
+                      onClick={() => ws.revealNode(node.id)}
                       aria-expanded={active}
                       aria-label={node.title}
                     >
                       <span>
                         <strong>{node.title}</strong>
-                        <span>
-                          {[node.role, parent?.type === "episode" ? parent.title : null]
-                            .filter(Boolean)
-                            .join(" · ") || label}
-                        </span>
+                        <span>{sub || label}</span>
                       </span>
                       <ArrowUpRight size={15} aria-hidden="true" />
                     </button>
@@ -103,11 +87,17 @@ export default function MapIndex({
                           <button className="map-control" onClick={() => onShow(node.id)}>
                             <Crosshair size={15} aria-hidden="true" /> Show on canvas
                           </button>
-                          <button className="map-control" onClick={() => onDetails(node.id)}>
+                          <button
+                            className="map-control"
+                            onClick={() => (ws.revealNode(node.id), onDetails())}
+                          >
                             Edit details
                           </button>
                           {node.type === "scene" && (
-                            <button className="map-control" onClick={() => onScript(node.id)}>
+                            <button
+                              className="map-control"
+                              onClick={() => (ws.revealNode(node.id), onScript())}
+                            >
                               <ScrollText size={15} aria-hidden="true" /> Open script
                             </button>
                           )}

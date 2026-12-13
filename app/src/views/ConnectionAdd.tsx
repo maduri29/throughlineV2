@@ -1,4 +1,3 @@
-// The Inspector exposes a keyboard and touch alternative to drawing a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { connectionTargets, connectionTypeLabel } from "../data/connections";
@@ -7,8 +6,7 @@ import type { EdgeType } from "../types";
 
 export default function ConnectionAdd() {
   const nodeId = useGraphStore((s) => s.selection.find((id) => Boolean(s.nodes[id])));
-  if (!nodeId) return null;
-  return <ConnectionForm key={nodeId} nodeId={nodeId} />;
+  return nodeId ? <ConnectionForm key={nodeId} nodeId={nodeId} /> : null;
 }
 
 function ConnectionForm({ nodeId }: { nodeId: string }) {
@@ -58,15 +56,15 @@ function ConnectionForm({ nodeId }: { nodeId: string }) {
   return (
     <form
       className="tln-conncadd tln-conn-form"
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSubmit={(e) => {
+        e.preventDefault();
         if (!candidate || !type || !connect(nodeId, candidate.targetId, type, label))
           setError(true);
         else close();
       }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
         close();
       }}
     >
@@ -75,8 +73,8 @@ function ConnectionForm({ nodeId }: { nodeId: string }) {
         <select
           ref={targetField}
           value={candidate?.targetId ?? ""}
-          onChange={(event) => {
-            setTargetId(event.target.value);
+          onChange={(e) => {
+            setTargetId(e.target.value);
             setPickedType(null);
             setError(false);
           }}
@@ -97,8 +95,8 @@ function ConnectionForm({ nodeId }: { nodeId: string }) {
         Connection type
         <select
           value={type ?? ""}
-          onChange={(event) => {
-            setPickedType(event.target.value as EdgeType);
+          onChange={(e) => {
+            setPickedType(e.target.value as EdgeType);
             setError(false);
           }}
           disabled={!candidate}
@@ -112,7 +110,7 @@ function ConnectionForm({ nodeId }: { nodeId: string }) {
       </label>
       <label>
         Relationship label (optional)
-        <input value={label} onChange={(event) => setLabel(event.target.value)} />
+        <input value={label} onChange={(e) => setLabel(e.target.value)} />
       </label>
       {error && <p role="alert">This connection is no longer available.</p>}
       <div className="tln-conncadd__row">

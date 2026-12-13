@@ -1,11 +1,68 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useGraphStore } from "../../store";
 import { ideaLabel, revisionHeads } from "../../data/boneyard/repository";
-import type { Idea } from "../../data/boneyard/types";
+import type { Idea, Revision, Thought } from "../../data/boneyard/types";
 import type { BoneyardController } from "./useBoneyard";
-import { useDraft, DraftWarning, date } from "./Draft";
-import { ThoughtEditor } from "./ThoughtEditor";
+import { DraftWarning, RunBtn, date, useDraft } from "./Draft";
+
+const PROMPTS = [
+  "What interests you here?",
+  "What is missing?",
+  "What changes if the opposite is true?",
+];
+
+function ThoughtEditor({ entry, by }: { entry: Thought; by: BoneyardController }) {
+  const draft = useDraft(`throughline:thought:${entry.id}`, entry.body);
+  const [editing, setEditing] = useState(false);
+  const basis = useRef(revisionHeads(by.snapshot.revisions, entry.id).map((r) => r.id));
+  useEffect(() => {
+    if (!editing) basis.current = revisionHeads(by.snapshot.revisions, entry.id).map((r) => r.id);
+  }, [editing, entry.id, by.snapshot.revisions]);
+  const save = async () => {
+    if (await by.run(() => by.editThought(entry.id, draft.text, false, basis.current))) {
+      draft.markSaved();
+      setEditing(false);
+    }
+  };
+  return (
+    <article className="by-thought">
+      <p className="by-meta">
+        {date(entry.createdAt)} {entry.updatedAt > entry.createdAt ? "· edited" : ""}{" "}
+        {entry.deleted ? "· removed" : ""}
+      </p>
+      {editing ? (
+        <>
+          <textarea
+            aria-label="Edit thought"
+            value={draft.text}
+            onChange={(e) => draft.setText(e.target.value)}
+          />
+          <DraftWarning show={draft.draftError} />
+          <button
+            className="tln-btn"
+            disabled={by.pending || !draft.text.trim()}
+            onClick={() => void save()}
+          >
+            Save thought
+          </button>
+        </>
+      ) : (
+        <p className="by-prose">{entry.body}</p>
+      )}
+      <div className="by-actions">
+        {!entry.deleted && (
+          <button className="tln-btn" onClick={() => setEditing(!editing)}>
+            {editing ? "Cancel edit" : "Edit thought"}
+          </button>
+        )}
+        <RunBtn by={by} run={() => by.editThought(entry.id, entry.body, !entry.deleted)}>
+          {entry.deleted ? "Restore thought" : "Remove thought"}
+        </RunBtn>
+      </div>
+    </article>
+  );
+}
 
 export function IdeaDetail({
   idea,
@@ -26,8 +83,7 @@ export function IdeaDetail({
   const thought = useDraft(`throughline:idea:${idea.id}:thought`);
   const [title, setTitle] = useState(idea.title);
   const [tags, setTags] = useState(idea.tags.join(", "));
-  const [connectId, setConnectId] = useState("");
-  const [connectionNote, setConnectionNote] = useState("");
+  const [conn, setConn] = useState({ id: "", note: "" });
   const [showDeleted, setShowDeleted] = useState(false);
   const initialBody = useRef(idea.body);
   const basis = useRef(revisionHeads(by.snapshot.revisions, idea.id).map((r) => r.id));
@@ -35,21 +91,53 @@ export function IdeaDetail({
     if (idea.body === initialBody.current)
       basis.current = revisionHeads(by.snapshot.revisions, idea.id).map((r) => r.id);
   }, [idea.body, idea.id, by.snapshot.revisions]);
+
   const projects = useGraphStore((s) => s.projects);
-  const thoughts = by.snapshot.thoughts.filter(
-    (t) => t.ideaId === idea.id && (showDeleted || !t.deleted),
-  );
-  const connections = by.snapshot.connections.filter(
+  const snap = by.snapshot;
+  const thoughts = snap.thoughts.filter((t) => t.ideaId === idea.id && (showDeleted || !t.deleted));
+  const connections = snap.connections.filter(
     (c) => !c.deleted && (c.from === idea.id || c.to === idea.id),
   );
-  const history = by.snapshot.revisions
+  const history = snap.revisions
     .filter((r) => r.entityId === idea.id && r.kind === "idea")
     .sort((a, b) => b.at - a.at);
-  const conflicts = by.snapshot.conflicts.filter(
+  const conflicts = snap.conflicts.filter(
     (c) =>
       c.entityId === idea.id ||
-      by.snapshot.thoughts.some((t) => t.id === c.entityId && t.ideaId === idea.id),
+      snap.thoughts.some((t) => t.id === c.entityId && t.ideaId === idea.id),
   );
+  const activeCollections = snap.collections.filter((c) => !c.deleted);
+
+  const applyVersion = async (v: Revision, restore: boolean) => {
+    if (
+      !(await by.run(() => (restore ? by.restoreRevision(v) : by.resolve(v)))) ||
+      v.kind !== "idea"
+    )
+      return;
+    basis.current = await by.currentParents(idea.id);
+    initialBody.current = v.value.body;
+    body.setText(v.value.body);
+    body.markSaved();
+    setTitle(v.value.title);
+    setTags(v.value.tags.join(", "));
+  };
+
+  const saveIdea = async () => {
+    const list = tags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (
+      !(await by.run(() =>
+        by.editIdea(idea.id, { title, body: body.text, tags: [...new Set(list)] }, basis.current),
+      ))
+    )
+      return;
+    basis.current = await by.currentParents(idea.id);
+    initialBody.current = body.text;
+    body.markSaved();
+  };
+
   return (
     <section className="by-detail" aria-label="Idea details">
       <div className="by-detail__head">
@@ -63,28 +151,13 @@ export function IdeaDetail({
         <section key={conflict.entityId} className="by-conflict" role="alert">
           <h3>Two versions need your choice</h3>
           <p>Both versions are preserved. Choose one to continue, or copy text from both first.</p>
-          {conflict.versions.map((version) => (
-            <div key={version.id}>
-              <pre>
-                {"body" in version.value ? version.value.body : JSON.stringify(version.value)}
-              </pre>
+          {conflict.versions.map((v) => (
+            <div key={v.id}>
+              <pre>{"body" in v.value ? v.value.body : JSON.stringify(v.value)}</pre>
               <button
                 className="tln-btn"
                 disabled={by.pending}
-                onClick={() =>
-                  void by
-                    .run(() => by.resolve(version))
-                    .then(async (ok) => {
-                      if (ok && version.kind === "idea") {
-                        basis.current = await by.currentParents(idea.id);
-                        initialBody.current = version.value.body;
-                        body.setText(version.value.body);
-                        body.markSaved();
-                        setTitle(version.value.title);
-                        setTags(version.value.tags.join(", "));
-                      }
-                    })
-                }
+                onClick={() => void applyVersion(v, false)}
               >
                 Keep this version
               </button>
@@ -124,34 +197,7 @@ export function IdeaDetail({
         <button
           className="tln-btn tln-btn--accent"
           disabled={by.pending || !body.text.trim()}
-          onClick={() =>
-            void by
-              .run(() =>
-                by.editIdea(
-                  idea.id,
-                  {
-                    title,
-                    body: body.text,
-                    tags: [
-                      ...new Set(
-                        tags
-                          .split(",")
-                          .map((t) => t.trim())
-                          .filter(Boolean),
-                      ),
-                    ],
-                  },
-                  basis.current,
-                ),
-              )
-              .then(async (ok) => {
-                if (ok) {
-                  basis.current = await by.currentParents(idea.id);
-                  initialBody.current = body.text;
-                  body.markSaved();
-                }
-              })
-          }
+          onClick={() => void saveIdea()}
         >
           Save idea
         </button>
@@ -163,27 +209,14 @@ export function IdeaDetail({
         <summary>Original capture & saved versions</summary>
         <h3>Original capture</h3>
         <p className="by-prose">{idea.original}</p>
-        {history.slice(0, 20).map((version) => (
-          <div key={version.id}>
-            <span className="by-meta">{date(version.at)}</span>
-            <p className="by-prose">{version.kind === "idea" ? version.value.body : ""}</p>
+        {history.slice(0, 20).map((v) => (
+          <div key={v.id}>
+            <span className="by-meta">{date(v.at)}</span>
+            <p className="by-prose">{v.kind === "idea" ? v.value.body : ""}</p>
             <button
               className="tln-btn"
               disabled={by.pending}
-              onClick={() =>
-                void by
-                  .run(() => by.restoreRevision(version))
-                  .then(async (ok) => {
-                    if (ok && version.kind === "idea") {
-                      basis.current = await by.currentParents(idea.id);
-                      initialBody.current = version.value.body;
-                      body.setText(version.value.body);
-                      body.markSaved();
-                      setTitle(version.value.title);
-                      setTags(version.value.tags.join(", "));
-                    }
-                  })
-              }
+              onClick={() => void applyVersion(v, true)}
             >
               Restore this version
             </button>
@@ -200,19 +233,14 @@ export function IdeaDetail({
           rows={3}
         />
         <DraftWarning show={thought.draftError} />
-        <button
-          className="tln-btn"
-          disabled={by.pending || !thought.text.trim()}
-          onClick={() =>
-            void by
-              .run(() => by.addThought(idea.id, thought.text))
-              .then(async (ok) => {
-                if (ok) thought.setText("");
-              })
-          }
+        <RunBtn
+          by={by}
+          disabled={!thought.text.trim()}
+          run={() => by.addThought(idea.id, thought.text)}
+          after={() => thought.setText("")}
         >
           Add thought
-        </button>
+        </RunBtn>
         {thoughts.map((entry) => (
           <ThoughtEditor key={entry.id} entry={entry} by={by} />
         ))}
@@ -228,63 +256,53 @@ export function IdeaDetail({
       <details>
         <summary>Explore this idea</summary>
         <ul>
-          <li>What interests you here?</li>
-          <li>What is missing?</li>
-          <li>What changes if the opposite is true?</li>
+          {PROMPTS.map((q) => (
+            <li key={q}>{q}</li>
+          ))}
         </ul>
       </details>
       <section>
         <h3>Collections</h3>
-        {by.snapshot.collections
-          .filter((c) => !c.deleted)
-          .map((c) => (
-            <label className="by-select" key={c.id}>
-              <input
-                type="checkbox"
-                disabled={by.pending}
-                checked={by.snapshot.memberships.some(
-                  (m) => !m.deleted && m.ideaId === idea.id && m.collectionId === c.id,
-                )}
-                onChange={(e) =>
-                  void by.run(() => by.setMembership(idea.id, c.id, e.target.checked))
-                }
-              />{" "}
-              {c.title}
-            </label>
-          ))}
-        {!by.snapshot.collections.some((c) => !c.deleted) && (
+        {activeCollections.map((c) => (
+          <label className="by-select" key={c.id}>
+            <input
+              type="checkbox"
+              disabled={by.pending}
+              checked={snap.memberships.some(
+                (m) => !m.deleted && m.ideaId === idea.id && m.collectionId === c.id,
+              )}
+              onChange={(e) => void by.run(() => by.setMembership(idea.id, c.id, e.target.checked))}
+            />{" "}
+            {c.title}
+          </label>
+        ))}
+        {!activeCollections.length && (
           <p className="by-meta">Create a collection above to gather related fragments.</p>
         )}
       </section>
       <section>
         <h3>Connected ideas</h3>
         {connections.map((c) => {
-          const other = by.snapshot.ideas.find(
-            (i) => i.id === (c.from === idea.id ? c.to : c.from),
-          );
+          const other = snap.ideas.find((i) => i.id === (c.from === idea.id ? c.to : c.from));
           return (
             <div key={c.id} className="by-connection">
               <button className="by-text-button" onClick={() => onOpen(other?.id ?? "")}>
                 {other ? ideaLabel(other) : "Unavailable idea"}
               </button>
               <p>{c.note}</p>
-              <button
-                className="tln-btn"
-                disabled={by.pending}
-                onClick={() => void by.run(() => by.disconnect(c.id))}
-              >
+              <RunBtn by={by} run={() => by.disconnect(c.id)}>
                 Remove connection
-              </button>
+              </RunBtn>
             </div>
           );
         })}
         <select
           aria-label="Connect another idea"
-          value={connectId}
-          onChange={(e) => setConnectId(e.target.value)}
+          value={conn.id}
+          onChange={(e) => setConn((c) => ({ ...c, id: e.target.value }))}
         >
           <option value="">Choose an idea…</option>
-          {by.snapshot.ideas
+          {snap.ideas
             .filter((i) => i.id !== idea.id && i.disposition !== "trash")
             .map((i) => (
               <option key={i.id} value={i.id}>
@@ -295,29 +313,21 @@ export function IdeaDetail({
         <input
           aria-label="Connection reason"
           placeholder="What connects them? (optional)"
-          value={connectionNote}
-          onChange={(e) => setConnectionNote(e.target.value)}
+          value={conn.note}
+          onChange={(e) => setConn((c) => ({ ...c, note: e.target.value }))}
         />
-        <button
-          className="tln-btn"
-          disabled={!connectId || by.pending}
-          onClick={() =>
-            void by
-              .run(() => by.connect(idea.id, connectId, connectionNote))
-              .then(async (ok) => {
-                if (ok) {
-                  setConnectId("");
-                  setConnectionNote("");
-                }
-              })
-          }
+        <RunBtn
+          by={by}
+          disabled={!conn.id}
+          run={() => by.connect(idea.id, conn.id, conn.note)}
+          after={() => setConn({ id: "", note: "" })}
         >
           Connect ideas
-        </button>
+        </RunBtn>
       </section>
       <section>
         <h3>Stories this idea inspired</h3>
-        {by.snapshot.evolutions
+        {snap.evolutions
           .filter((e) => e.sourceIds.includes(idea.id))
           .map((e) => (
             <div className="by-connection" key={e.id}>
@@ -335,36 +345,26 @@ export function IdeaDetail({
           ))}
       </section>
       <div className="by-actions by-lifecycle">
-        <button
-          className="tln-btn"
-          disabled={by.pending}
-          onClick={() =>
-            void by.run(() =>
-              by.editIdea(idea.id, {
-                disposition: idea.disposition === "active" ? "aside" : "active",
-              }),
-            )
+        <RunBtn
+          by={by}
+          run={() =>
+            by.editIdea(idea.id, {
+              disposition: idea.disposition === "active" ? "aside" : "active",
+            })
           }
         >
           {idea.disposition === "active" ? "Set aside" : "Restore to ideas"}
-        </button>
-        <button
-          className="tln-btn"
-          disabled={by.pending}
-          onClick={() =>
-            void by.run(() => by.editIdea(idea.id, { snoozedUntil: Date.now() + 7 * 86400000 }))
-          }
+        </RunBtn>
+        <RunBtn
+          by={by}
+          run={() => by.editIdea(idea.id, { snoozedUntil: Date.now() + 7 * 86400000 })}
         >
           Snooze revisit for a week
-        </button>
+        </RunBtn>
         {idea.disposition !== "trash" && (
-          <button
-            className="tln-btn"
-            disabled={by.pending}
-            onClick={() => void by.run(() => by.editIdea(idea.id, { disposition: "trash" }))}
-          >
+          <RunBtn by={by} run={() => by.editIdea(idea.id, { disposition: "trash" })}>
             Move to trash
-          </button>
+          </RunBtn>
         )}
       </div>
     </section>

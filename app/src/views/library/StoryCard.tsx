@@ -6,7 +6,7 @@ const palettes = ["dusk", "lagoon", "night", "desert"];
 
 function StoryCover({ seed }: { seed: string }) {
   let hash = 0;
-  for (const character of seed) hash = (Math.imul(hash, 31) + character.charCodeAt(0)) | 0;
+  for (const ch of seed) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
   return (
     <span
       className="tln-storycover"
@@ -66,7 +66,7 @@ export function StoryCard({
           type="button"
           disabled={disabled}
           aria-label={`Rename story ${story.title}`}
-          onClick={(event) => onRename(event.currentTarget)}
+          onClick={(e) => onRename(e.currentTarget)}
         >
           <Pencil size={14} aria-hidden="true" /> Rename
         </button>
@@ -74,7 +74,7 @@ export function StoryCard({
           type="button"
           disabled={disabled}
           aria-label={`Duplicate story ${story.title}`}
-          onClick={(event) => onDuplicate(event.currentTarget)}
+          onClick={(e) => onDuplicate(e.currentTarget)}
         >
           <Copy size={14} aria-hidden="true" /> Duplicate
         </button>

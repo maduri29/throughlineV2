@@ -1,108 +1,64 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGraphStore } from "../../store";
 
-/**
- * Manages text buffers and debounced autosaves for the Fountain script editor.
- * Implements ADR-0003 coalescing: 1 undo entry per typing pause.
- */
+function commit(id: string, buffers: Record<string, string>) {
+  const buf = buffers[id];
+  const { nodes, patchNode } = useGraphStore.getState();
+  if (buf !== undefined && nodes[id] && nodes[id].fountain !== buf)
+    patchNode(id, { fountain: buf });
+}
+
 export function useScriptBuffers(sceneId: string | null) {
   const [buffers, setBuffers] = useState<Record<string, string>>({});
-  const buffersRef = useRef(buffers);
-  useEffect(() => {
-    buffersRef.current = buffers;
-  }, [buffers]);
-
+  const bufRef = useRef(buffers);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-
-  const patchNode = useCallback(
-    (id: string, text: string) => useGraphStore.getState().patchNode(id, { fountain: text }),
-    [],
-  );
-
-  /** One undo-entry per typing pause (ADR-0003 coalescing). */
-  const flushScene = useCallback(
-    (id: string) => {
-      const t = timers.current.get(id);
-      if (t) {
-        clearTimeout(t);
-        timers.current.delete(id);
-      }
-      const buf = buffersRef.current[id];
-      if (buf === undefined) return;
-      const cur = useGraphStore.getState().nodes[id];
-      if (cur && cur.fountain !== buf) patchNode(id, buf);
-      setBuffers((b) => {
-        if (!(id in b)) return b;
-        const next = { ...b };
-        delete next[id];
-        return next;
-      });
-    },
-    [patchNode],
-  );
-
+  useEffect(() => {
+    bufRef.current = buffers;
+  }, [buffers]);
+  const flushScene = useCallback((id: string) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    if (bufRef.current[id] === undefined) return;
+    commit(id, bufRef.current);
+    setBuffers((b) => {
+      if (!(id in b)) return b;
+      const next = { ...b };
+      delete next[id];
+      return next;
+    });
+  }, []);
   const scheduleScene = useCallback(
     (id: string, text: string) => {
-      buffersRef.current = { ...buffersRef.current, [id]: text };
+      bufRef.current = { ...bufRef.current, [id]: text };
       setBuffers((b) => ({ ...b, [id]: text }));
-      const prev = timers.current.get(id);
-      if (prev) clearTimeout(prev);
+      clearTimeout(timers.current.get(id));
       timers.current.set(
         id,
-        setTimeout(() => {
-          timers.current.delete(id);
-          const latest = buffersRef.current[id];
-          const cur = useGraphStore.getState().nodes[id];
-          if (latest !== undefined && cur && cur.fountain !== latest) patchNode(id, latest);
-          setBuffers((b) => {
-            if (!(id in b)) return b;
-            const next = { ...b };
-            delete next[id];
-            return next;
-          });
-        }, 600),
+        setTimeout(() => flushScene(id), 600),
       );
     },
-    [patchNode],
+    [flushScene],
   );
-
   useEffect(() => {
-    const flush = () => {
-      for (const id of Object.keys(buffersRef.current)) flushScene(id);
-    };
-    window.addEventListener("throughline:flush-script", flush);
-    return () => window.removeEventListener("throughline:flush-script", flush);
+    const flushAll = () => Object.keys(bufRef.current).forEach(flushScene);
+    window.addEventListener("throughline:flush-script", flushAll);
+    return () => window.removeEventListener("throughline:flush-script", flushAll);
   }, [flushScene]);
-
-  // Flush pending edits when switching scenes or unmounting (ref-stable).
-  const flushRef = useRef(flushScene);
-  useEffect(() => {
-    flushRef.current = flushScene;
-  }, [flushScene]);
-
-  useEffect(() => {
-    return () => {
-      if (sceneId) flushRef.current(sceneId);
-    };
-  }, [sceneId]);
-
+  useEffect(
+    () => () => {
+      if (sceneId) flushScene(sceneId);
+    },
+    [sceneId, flushScene],
+  );
   useEffect(() => {
     const pending = timers.current;
     return () => {
-      for (const [id, t] of pending) {
+      pending.forEach((t, id) => {
         clearTimeout(t);
-        const buf = buffersRef.current[id];
-        const cur = useGraphStore.getState().nodes[id];
-        if (buf !== undefined && cur && cur.fountain !== buf)
-          useGraphStore.getState().patchNode(id, { fountain: buf });
-      }
+        commit(id, bufRef.current);
+      });
       pending.clear();
     };
   }, []);
-
-  return {
-    buffers,
-    scheduleScene,
-    flushScene,
-  };
+  return { buffers, scheduleScene, flushScene };
 }

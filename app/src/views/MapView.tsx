@@ -5,10 +5,11 @@ import {
   ReactFlowProvider,
   SelectionMode,
   useReactFlow,
+  type NodeTypes,
 } from "@xyflow/react";
-import type { NodeTypes } from "@xyflow/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import GraphCard from "../GraphNode";
+import { useGraphStore } from "../store";
 import MapConnectPicker from "./map/MapConnectPicker";
 import MapIndex from "./map/MapIndex";
 import MapToastOverlay from "./map/MapToastOverlay";
@@ -18,8 +19,8 @@ import { useMapWorkspace } from "./map/useMapWorkspace";
 import "./map/map.css";
 
 const nodeTypes = { card: GraphCard } satisfies NodeTypes;
-const compactLayout = "(max-width: 700px) or (pointer: coarse)";
-const isCompact = () => typeof window !== "undefined" && window.matchMedia(compactLayout).matches;
+const compactQuery = "(max-width: 700px) or (pointer: coarse)";
+const isCompact = () => typeof window !== "undefined" && window.matchMedia(compactQuery).matches;
 
 type MapViewProps = { onDetails: () => void; onScript: () => void };
 
@@ -40,35 +41,34 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const flow = useReactFlow();
+
   const counts = useMemo(() => {
-    const result: Partial<Record<Chip, number>> = {};
-    for (const node of ws.graphNodes) {
-      const kind = chipOf(node);
-      if (kind) result[kind] = (result[kind] ?? 0) + 1;
+    const res: Partial<Record<Chip, number>> = {};
+    for (const n of ws.graphNodes) {
+      const k = chipOf(n);
+      if (k) res[k] = (res[k] ?? 0) + 1;
     }
-    return result;
+    return res;
   }, [ws.graphNodes]);
 
   useEffect(() => {
-    const media = window.matchMedia(compactLayout);
-    const update = () => setCompact(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    const m = window.matchMedia(compactQuery);
+    const update = () => setCompact(m.matches);
+    m.addEventListener("change", update);
+    return () => m.removeEventListener("change", update);
   }, []);
 
   const { rfNodes } = ws;
   useEffect(() => {
-    if (mode !== "canvas" || !centerId || !rfNodes.some((node) => node.id === centerId)) return;
+    if (mode !== "canvas" || !centerId || !rfNodes.some((n) => n.id === centerId)) return;
     const frame = requestAnimationFrame(() => {
       const node = flow.getInternalNode(centerId);
-      if (!node) return;
       const size = canvasRef.current?.getBoundingClientRect();
-      if (!size) return;
-      const zoom = Math.min(1.2, Math.max(0.75, size.width / 370));
+      if (!node || !size) return;
       void flow.setCenter(
         node.internals.positionAbsolute.x + (node.measured?.width ?? 228) / 2,
         node.internals.positionAbsolute.y + (node.measured?.height ?? 85) / 2,
-        { zoom, duration: 0 },
+        { zoom: Math.min(1.2, Math.max(0.75, size.width / 370)), duration: 0 },
       );
       canvasRef.current?.focus({ preventScroll: true });
       setCenterId(null);
@@ -81,16 +81,16 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
     setMode("canvas");
     setCenterId(id);
   };
+  const focusCanvas = () => canvasRef.current?.focus({ preventScroll: true });
   const fit = () => {
     void flow.fitView({
-      nodes: ws.focused ? ws.rfNodes.filter((node) => !node.className) : undefined,
+      nodes: ws.focused ? ws.rfNodes.filter((n) => !n.className) : undefined,
       padding: 0.16,
       duration: 0,
       maxZoom: 1.15,
     });
-    canvasRef.current?.focus({ preventScroll: true });
+    focusCanvas();
   };
-  const count = ws.visibleNodes.length;
 
   return (
     <section className="tln-map" aria-label="Story Map">
@@ -101,7 +101,7 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
         </div>
         <div className="lens-masthead__counts">
           <div>
-            <strong>{count}</strong>
+            <strong>{ws.visibleNodes.length}</strong>
             <span>Elements</span>
           </div>
           <div>
@@ -112,20 +112,12 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
       </header>
       <div ref={toolbarRef}>
         <MapToolbar
-          filters={ws.filters}
+          ws={ws}
           counts={counts}
           mode={mode}
           query={query}
-          selectedTitle={ws.selectedNode?.title}
-          focused={ws.focused}
-          structure={ws.structure}
           onMode={setMode}
-          onQuery={(value) => {
-            setQuery(value);
-            setMode("index");
-          }}
-          onReset={ws.resetFilters}
-          onToggleFilter={ws.toggleFilter}
+          onQuery={(v) => (setQuery(v), setMode("index"))}
           onAddNodeType={(type) => {
             const id = ws.create(type);
             if (!id) return;
@@ -135,11 +127,7 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
             toolbarRef.current?.querySelector<HTMLElement>(".map-control--primary")?.focus();
           }}
           onFit={fit}
-          onCenter={() => {
-            if (ws.selectedNode) showOnCanvas(ws.selectedNode.id);
-          }}
-          onFocus={() => ws.setLinkScope(ws.focused ? "all" : "selected")}
-          onStructure={() => ws.setStructure((value) => !value)}
+          onCenter={() => ws.selectedNode && showOnCanvas(ws.selectedNode.id)}
         />
       </div>
 
@@ -185,7 +173,7 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
               proOptions={{ hideAttribution: true }}
               onNodesChange={ws.onSelectionChanges}
               onEdgesChange={ws.onSelectionChanges}
-              onPaneClick={ws.onPaneClick}
+              onPaneClick={() => (useGraphStore.getState().select([]), ws.setLinkScope("all"))}
               onConnectEnd={ws.onConnectEnd}
             >
               <Background color="var(--line-strong)" gap={24} size={1} />
@@ -196,43 +184,17 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
 
         {mode === "index" && (
           <MapIndex
+            ws={ws}
             query={query}
-            nodes={ws.indexNodes}
-            nodeMap={ws.nodeMap}
-            selected={ws.selectedNode}
-            onSelect={ws.revealNode}
             onShow={showOnCanvas}
-            onDetails={(id) => {
-              ws.revealNode(id);
-              onDetails();
-            }}
-            onScript={(id) => {
-              ws.revealNode(id);
-              onScript();
-            }}
-            onReset={() => {
-              setQuery("");
-              ws.resetFilters();
-            }}
+            onDetails={onDetails}
+            onScript={onScript}
+            onReset={() => (setQuery(""), ws.resetFilters())}
           />
         )}
       </div>
 
-      {ws.pending && (
-        <MapConnectPicker
-          pending={ws.pending}
-          allowedTypes={ws.pendingTypes}
-          onPick={(type, label) => {
-            if (!ws.pickType(type, label)) return false;
-            canvasRef.current?.focus({ preventScroll: true });
-            return true;
-          }}
-          onCancel={() => {
-            ws.cancelPending();
-            canvasRef.current?.focus({ preventScroll: true });
-          }}
-        />
-      )}
+      {ws.pending && <MapConnectPicker ws={ws} onDone={focusCanvas} />}
       <MapToastOverlay toasts={ws.toasts} onUndo={ws.handleUndo} />
     </section>
   );

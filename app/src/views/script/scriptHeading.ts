@@ -1,144 +1,71 @@
-import { TODS } from "../../types";
-import type { GraphNode, Tod } from "../../types";
+import { TODS, type GraphNode, type Tod } from "../../types";
 
-type ParsedSceneHeading = {
-  title: string;
-  intExt?: "INT." | "EXT." | "EST." | "INT./EXT.";
-  tod?: Tod | null;
-  location?: string;
-};
+type IntExt = "INT." | "EXT." | "EST." | "INT./EXT.";
+type ParsedSceneHeading = { title: string; intExt?: IntExt; tod?: Tod | null; location?: string };
+const PREFIX_RE = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s+(.*)$/i;
+const PREFIX_ANY_RE = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s*(.*)$/i;
 
-/**
- * Parses user input from the scene heading editor into structured screenplay properties.
- * Supports standard Fountain prefixes (INT., EXT., EST., INT./EXT., I/E.),
- * time-of-day indicators (- DAY, - NIGHT, etc.), and freeform scene titles.
- */
+function splitTod(text: string): { location: string; tod?: Tod } {
+  const i = text.lastIndexOf(" - ");
+  const cand =
+    i >= 0
+      ? text
+          .slice(i + 3)
+          .trim()
+          .toUpperCase()
+      : "";
+  const tod = cand ? TODS.find((t) => t.toUpperCase() === cand) : undefined;
+  return tod ? { location: text.slice(0, i).trim(), tod } : { location: text };
+}
+
 export function parseSceneHeading(raw: string, currentScene?: GraphNode): ParsedSceneHeading {
   const trimmed = raw.trim();
-  if (!trimmed) {
-    return { title: currentScene?.title ?? "Untitled Scene" };
-  }
-
-  // 1. Standard Fountain heading prefix
-  const prefixMatch = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s+(.*)$/i.exec(trimmed);
-  if (prefixMatch) {
-    const rawPrefix = (prefixMatch[1] ?? "INT").toUpperCase().replace(/\.$/, "");
-    const intExt: "INT." | "EXT." | "EST." | "INT./EXT." =
-      rawPrefix === "EXT"
-        ? "EXT."
-        : rawPrefix === "EST"
-          ? "EST."
-          : rawPrefix === "I/E" ||
-              rawPrefix.startsWith("INT/EXT") ||
-              rawPrefix.startsWith("INT./EXT")
-            ? "INT./EXT."
-            : "INT.";
-
-    const rest = (prefixMatch[2] ?? "").trim();
-    const dashIndex = rest.lastIndexOf(" - ");
-    let location = rest;
-    let tod: Tod | null = currentScene?.storyTime?.tod ?? null;
-
-    if (dashIndex >= 0) {
-      const candidateTod = rest
-        .slice(dashIndex + 3)
-        .trim()
-        .toUpperCase();
-      for (const t of TODS) {
-        if (t.toUpperCase() === candidateTod) {
-          tod = t;
-          location = rest.slice(0, dashIndex).trim();
-          break;
-        }
-      }
-    }
-
+  if (!trimmed) return { title: currentScene?.title ?? "Untitled Scene" };
+  const m = PREFIX_RE.exec(trimmed);
+  const { location, tod } = splitTod(m ? (m[2] ?? "").trim() : trimmed);
+  const fallbackTod = currentScene?.storyTime?.tod ?? null;
+  if (m) {
+    const p = (m[1] ?? "INT").toUpperCase().replace(/\.$/, "");
+    const intExt: IntExt =
+      p === "EXT" ? "EXT." : p === "EST" ? "EST." : p.includes("/") ? "INT./EXT." : "INT.";
     return {
       title: location || currentScene?.title || "Scene",
       intExt,
-      tod,
+      tod: tod ?? fallbackTod,
       location,
     };
   }
-
-  // 2. No prefix, but ends with " - [TOD]"
-  const dashIndex = trimmed.lastIndexOf(" - ");
-  if (dashIndex >= 0) {
-    const candidateTod = trimmed
-      .slice(dashIndex + 3)
-      .trim()
-      .toUpperCase();
-    for (const t of TODS) {
-      if (t.toUpperCase() === candidateTod) {
-        const location = trimmed.slice(0, dashIndex).trim();
-        return {
-          title: location || trimmed,
-          intExt: currentScene?.intExt ?? "INT.",
-          tod: t,
-          location,
-        };
-      }
-    }
-  }
-
-  // 3. Freeform title or location name
   return {
-    title: trimmed,
-    intExt: currentScene?.intExt,
-    tod: currentScene?.storyTime?.tod ?? null,
-    location: trimmed,
+    title: tod ? location || trimmed : trimmed,
+    intExt: tod ? (currentScene?.intExt ?? "INT.") : currentScene?.intExt,
+    tod: tod ?? fallbackTod,
+    location: tod ? location : trimmed,
   };
 }
 
-/**
- * Applies a prefix preset (INT., EXT., INT./EXT.) to an existing slug string.
- */
 export function applyPrefixToSlug(prev: string, prefix: "INT." | "EXT." | "INT./EXT."): string {
   const trimmed = prev.trim();
-  if (!trimmed) {
-    return `${prefix} UNTITLED - DAY`;
-  }
-  const prefixMatch = /^(I\/E\.?|INT\.?\/EXT\.?|INT\.?|EXT\.?|EST\.?)\s*(.*)$/i.exec(trimmed);
-  if (prefixMatch) {
-    const rest = (prefixMatch[2] ?? "").trim();
-    return rest ? `${prefix} ${rest}` : `${prefix} UNTITLED - DAY`;
-  }
-  return `${prefix} ${trimmed}`;
+  if (!trimmed) return `${prefix} UNTITLED - DAY`;
+  const m = PREFIX_ANY_RE.exec(trimmed);
+  const rest = m ? (m[2] ?? "").trim() : trimmed;
+  return rest ? `${prefix} ${rest}` : `${prefix} UNTITLED - DAY`;
 }
 
-/**
- * Applies a time-of-day preset (DAY, NIGHT, DAWN, DUSK, etc.) to an existing slug string.
- */
 export function applyTodToSlug(prev: string, tod: string): string {
   const trimmed = prev.trim();
-  if (!trimmed) {
-    return `INT. UNTITLED - ${tod.toUpperCase()}`;
-  }
-  const dashIndex = trimmed.lastIndexOf(" - ");
-  if (dashIndex >= 0) {
-    const base = trimmed.slice(0, dashIndex).trim();
-    return `${base} - ${tod.toUpperCase()}`;
-  }
-  return `${trimmed} - ${tod.toUpperCase()}`;
+  const upper = tod.toUpperCase();
+  if (!trimmed) return `INT. UNTITLED - ${upper}`;
+  const i = trimmed.lastIndexOf(" - ");
+  return `${i >= 0 ? trimmed.slice(0, i).trim() : trimmed} - ${upper}`;
 }
 
-/**
- * Builds the default draft text when entering slug edit mode.
- */
 export function getInitialSlugDraft(slug: string, scene?: GraphNode): string {
-  if (slug && slug !== "INT. UNTITLED") {
-    return slug;
-  }
-  if (
-    scene?.title &&
-    !scene.title.toLowerCase().startsWith("new scene") &&
-    scene.title.toLowerCase() !== "untitled scene"
-  ) {
-    const p = scene.intExt ?? "INT.";
-    const t = scene.storyTime?.tod;
-    return t
-      ? `${p} ${scene.title.toUpperCase()} - ${t.toUpperCase()}`
-      : `${p} ${scene.title.toUpperCase()}`;
+  if (slug && slug !== "INT. UNTITLED") return slug;
+  const title = scene?.title;
+  const lower = title?.toLowerCase() ?? "";
+  if (title && !lower.startsWith("new scene") && lower !== "untitled scene") {
+    const base = `${scene.intExt ?? "INT."} ${title.toUpperCase()}`;
+    return scene.storyTime?.tod ? `${base} - ${scene.storyTime.tod.toUpperCase()}` : base;
   }
   return "INT. UNTITLED - DAY";
 }

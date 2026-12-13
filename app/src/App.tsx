@@ -1,5 +1,5 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGraphStore } from "./store";
 import { useWorkspaceTheme } from "./shell/useWorkspaceTheme";
@@ -23,21 +23,54 @@ const ScriptView = lazy(() => import("./views/ScriptView"));
 const Palette = lazy(() => import("./views/Palette"));
 const StoryDiagnosticsModal = lazy(() => import("./views/StoryDiagnosticsModal"));
 
+const Pane = ({
+  label,
+  kind = "clap",
+  cls = "tln-workspace",
+  children,
+}: {
+  label?: string;
+  kind?: "clap" | "slug";
+  cls?: string;
+  children: ReactNode;
+}) => (
+  <Suspense
+    fallback={
+      <div className={cls}>
+        <Loader kind={kind} label={label} />
+      </div>
+    }
+  >
+    {children}
+  </Suspense>
+);
+
 export default function App() {
-  const { status, canUndo, canRedo, undo, redo, forceSave, bootError, syncStatus, syncMessage } =
-    useGraphStore(
-      useShallow((s) => ({
-        status: s.status,
-        canUndo: s.canUndo,
-        canRedo: s.canRedo,
-        undo: s.undo,
-        redo: s.redo,
-        forceSave: s.forceSave,
-        bootError: s.bootError,
-        syncStatus: s.syncStatus,
-        syncMessage: s.syncMessage,
-      })),
-    );
+  const {
+    status,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    forceSave,
+    bootError,
+    syncStatus,
+    syncMessage,
+    projectTitle,
+  } = useGraphStore(
+    useShallow((s) => ({
+      status: s.status,
+      canUndo: s.canUndo,
+      canRedo: s.canRedo,
+      undo: s.undo,
+      redo: s.redo,
+      forceSave: s.forceSave,
+      bootError: s.bootError,
+      syncStatus: s.syncStatus,
+      syncMessage: s.syncMessage,
+      projectTitle: s.projectId ? s.nodes[s.projectId]?.title : undefined,
+    })),
+  );
 
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -49,7 +82,6 @@ export default function App() {
   const lens = LENSES.find((item) => item.id === requestedLens)?.id ?? "map";
 
   useAutoSync();
-
   useGlobalShortcuts({
     onSave: forceSave,
     onTogglePalette: () => setPaletteOpen((o) => !o),
@@ -60,15 +92,13 @@ export default function App() {
   const routeId = pathname.startsWith("/stories/")
     ? decodeURIComponent(pathname.slice("/stories/".length))
     : null;
-
-  const section: "stories" | "boneyard" | "research" | "story" = routeId
+  const section = routeId
     ? "story"
     : pathname.startsWith("/boneyard")
       ? "boneyard"
       : pathname.startsWith("/research")
         ? "research"
         : "stories";
-  const level: "library" | "workspace" = routeId ? "workspace" : "library";
 
   const selectLens = (nextLens: Lens) => {
     setDetailsOpen(false);
@@ -90,12 +120,11 @@ export default function App() {
   }, [pathname, status, router]);
 
   useEffect(() => {
-    if (!routeId) return;
-    const s = useGraphStore.getState();
-    if (s.projectId !== routeId) void s.switchProject(routeId);
+    if (routeId && useGraphStore.getState().projectId !== routeId)
+      void useGraphStore.getState().switchProject(routeId);
   }, [routeId]);
 
-  const jumpTo = (id: string, type: string): void => {
+  const jumpTo = (id: string, type: string) => {
     if (type === "character") selectLens("characters");
     else if (type === "scene" && (lens === "script" || lens === "timeline")) selectLens(lens);
     else {
@@ -105,9 +134,10 @@ export default function App() {
     useGraphStore.getState().select([id]);
   };
 
-  const projectTitle = useGraphStore((s) =>
-    s.projectId ? s.nodes[s.projectId]?.title : undefined,
-  );
+  const addQuick = (type: "scene" | "character", title: string) => {
+    const s = useGraphStore.getState();
+    if (s.projectId) jumpTo(s.addNode({ type, title, parentId: s.projectId }), type);
+  };
 
   return (
     <div className="tln-app" data-theme={theme}>
@@ -119,28 +149,15 @@ export default function App() {
         toggleTheme={toggleTheme}
         onOpenPalette={() => setPaletteOpen(true)}
       />
-
       {section === "boneyard" ? (
-        <Suspense
-          fallback={
-            <div className="tln-workspace">
-              <Loader kind="clap" label="Loading Boneyard…" />
-            </div>
-          }
-        >
+        <Pane label="Loading Boneyard…">
           <BoneyardView onGrown={(id) => router.push(`/stories/${id}`)} />
-        </Suspense>
+        </Pane>
       ) : section === "research" ? (
-        <Suspense
-          fallback={
-            <div className="tln-workspace">
-              <Loader kind="clap" label="Loading Study Shelf…" />
-            </div>
-          }
-        >
+        <Pane label="Loading Study Shelf…">
           <ResearchView />
-        </Suspense>
-      ) : level === "library" ? (
+        </Pane>
+      ) : !routeId ? (
         <LibraryView onOpen={(id) => router.push(`/stories/${id}`)} />
       ) : (
         <>
@@ -157,12 +174,11 @@ export default function App() {
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             onSelectLens={selectLens}
           />
-
           <div className="tln-workspace">
             <StoryOrigins
               onOpen={(id) => router.push(`/boneyard?idea=${encodeURIComponent(id)}`)}
             />
-            {lens !== "script" && lens !== "characters" && lens !== "timeline" && (
+            {lens === "map" && (
               <div className="tln-mobile-details-bar">
                 <button
                   className="tln-btn"
@@ -181,40 +197,22 @@ export default function App() {
               aria-labelledby={`story-lens-${lens}`}
               tabIndex={0}
             >
-              {lens === "map" ? (
-                <Suspense
-                  fallback={
-                    <div className="tln-workspace">
-                      <Loader kind="clap" label="Loading story map…" />
-                    </div>
-                  }
-                >
+              {lens === "map" && (
+                <Pane label="Loading story map…">
                   <MapView
                     key={routeId}
                     onDetails={() => setDetailsOpen(true)}
                     onScript={() => selectLens("script")}
                   />
-                </Suspense>
-              ) : null}
-              {lens === "timeline" ? (
-                <Suspense
-                  fallback={
-                    <div className="tln-workspace">
-                      <Loader kind="clap" label="Loading sequence board…" />
-                    </div>
-                  }
-                >
+                </Pane>
+              )}
+              {lens === "timeline" && (
+                <Pane label="Loading sequence board…">
                   <TimelineView onScript={() => selectLens("script")} />
-                </Suspense>
-              ) : null}
-              {lens === "characters" ? (
-                <Suspense
-                  fallback={
-                    <div className="tln-workspace">
-                      <Loader kind="clap" label="Loading character dossiers…" />
-                    </div>
-                  }
-                >
+                </Pane>
+              )}
+              {lens === "characters" && (
+                <Pane label="Loading character dossiers…">
                   <CharactersView
                     onOpenNode={(id) => {
                       const type = useGraphStore.getState().nodes[id]?.type;
@@ -222,30 +220,23 @@ export default function App() {
                       setDetailsOpen(type !== "scene");
                     }}
                   />
-                </Suspense>
-              ) : null}
-              {lens === "script" ? (
-                <Suspense
-                  fallback={
-                    <div className="tln-script">
-                      <Loader kind="slug" />
-                    </div>
-                  }
-                >
+                </Pane>
+              )}
+              {lens === "script" && (
+                <Pane kind="slug" cls="tln-script">
                   <ScriptView />
-                </Suspense>
-              ) : null}
+                </Pane>
+              )}
             </div>
-            {lens !== "script" && lens !== "characters" && lens !== "timeline" ? (
+            {lens === "map" && (
               <div id="story-details" className={`tln-dock${detailsOpen ? " tln-dock--open" : ""}`}>
                 <Inspector />
                 <ConnectionAdd />
               </div>
-            ) : null}
+            )}
           </div>
         </>
       )}
-
       {paletteOpen && (
         <Suspense fallback={null}>
           <Palette
@@ -256,32 +247,11 @@ export default function App() {
             onToggleTheme={toggleTheme}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             onSelectLens={selectLens}
-            onAddScene={() => {
-              const pid = useGraphStore.getState().projectId;
-              if (pid) {
-                const newId = useGraphStore.getState().addNode({
-                  type: "scene",
-                  title: "New Scene",
-                  parentId: pid,
-                });
-                jumpTo(newId, "scene");
-              }
-            }}
-            onAddCharacter={() => {
-              const pid = useGraphStore.getState().projectId;
-              if (pid) {
-                const newId = useGraphStore.getState().addNode({
-                  type: "character",
-                  title: "New Character",
-                  parentId: pid,
-                });
-                jumpTo(newId, "character");
-              }
-            }}
+            onAddScene={() => addQuick("scene", "New Scene")}
+            onAddCharacter={() => addQuick("character", "New Character")}
           />
         </Suspense>
       )}
-
       {diagnosticsOpen && (
         <Suspense fallback={null}>
           <StoryDiagnosticsModal

@@ -5,33 +5,25 @@ import { draftStatus } from "./timelineModel";
 
 const STATUS_LABEL = { review: "Needs work", drafted: "Drafted", outline: "Outline" };
 
-interface SequenceSceneCardProps {
+type Props = {
   scene: GraphNode;
   number: number;
   isSelected: boolean;
   isDragging?: boolean;
   isDropTarget?: boolean;
-  metadata: string[];
+  metadata: (string | null | undefined)[];
   onSelect: () => void;
   onStartDrag?: (event: PointerEvent<HTMLElement>) => void;
-}
+};
 
-export function SequenceSceneCard({
-  scene,
-  number,
-  isSelected,
-  isDragging,
-  isDropTarget,
-  metadata,
-  onSelect,
-  onStartDrag,
-}: SequenceSceneCardProps) {
+export function SequenceSceneCard(p: Props) {
+  const { scene, number, isSelected, isDragging, isDropTarget, onSelect, onStartDrag } = p;
   const status = draftStatus(scene);
+  const meta = p.metadata.filter(Boolean).join(" · ");
+  const cls = `sequence-board__card${isSelected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}${isDropTarget ? " is-drop-target" : ""}`;
+
   return (
-    <li
-      className={`sequence-board__card${isSelected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}${isDropTarget ? " is-drop-target" : ""}`}
-      data-scene-id={scene.id}
-    >
+    <li className={cls} data-scene-id={scene.id}>
       <span
         className="sequence-board__number"
         data-draggable={Boolean(onStartDrag)}
@@ -51,9 +43,7 @@ export function SequenceSceneCard({
           <strong className="sequence-board__title">{scene.title}</strong>
           <span className={`sb-status ${status}`}>{STATUS_LABEL[status]}</span>
         </span>
-        {metadata.length > 0 && (
-          <span className="sequence-board__location">{metadata.join(" · ")}</span>
-        )}
+        {meta && <span className="sequence-board__location">{meta}</span>}
         <span className={`sequence-board__synopsis${scene.synopsis ? "" : " is-empty"}`}>
           {scene.synopsis || "No outline yet"}
         </span>

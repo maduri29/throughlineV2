@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useGraphStore } from "../store";
 import { CharacterDossier } from "./characters/CharacterDossier";
 import { CharacterRoster } from "./characters/CharacterRoster";
 import { useCharacterWorkspace } from "./characters/useCharacterWorkspace";
@@ -15,10 +16,11 @@ export default function CharactersView({ onOpenNode }: { onOpenNode: (id: string
   };
   const back = () => {
     setClosedId(ws.fromGraph ?? null);
-    requestAnimationFrame(() => {
-      root.current?.querySelector<HTMLElement>(".characters-roster__item.is-selected")?.focus();
-    });
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLElement>(".characters-roster__item.is-selected")?.focus(),
+    );
   };
+
   return (
     <div
       ref={root}
@@ -41,46 +43,16 @@ export default function CharactersView({ onOpenNode }: { onOpenNode: (id: string
         </div>
       </header>
       <div className="cast-body">
-        <CharacterRoster
-          charactersCount={ws.characters.length}
-          visibleCharacters={ws.visibleCharacters}
-          activeId={ws.activeId}
-          draftActive={Boolean(ws.draft)}
-          castQuery={ws.castQuery}
-          onCastQueryChange={ws.setCastQuery}
-          roleFilter={ws.roleFilter}
-          onRoleFilterChange={ws.setRoleFilter}
-          roleOptions={ws.roleOptions}
-          appearanceFilter={ws.appearanceFilter}
-          onAppearanceFilterChange={ws.setAppearanceFilter}
-          onReset={ws.clearFilters}
-          onCreate={ws.create}
-          onChoose={choose}
-          details={ws.details}
-        />
+        <CharacterRoster ws={ws} onChoose={choose} />
         <CharacterDossier
-          key={ws.projectId + ":" + ws.character?.id}
-          character={ws.character}
-          draft={ws.draft}
-          context={ws.context}
-          nodes={ws.nodes}
-          availableScenes={ws.availableScenes}
-          onLinkScene={ws.linkScene}
-          imageBusy={ws.imageBusy}
-          imageError={ws.imageError}
+          key={`${ws.projectId}:${ws.character?.id}`}
+          ws={ws}
           onBack={back}
-          onEdit={() => ws.edit()}
-          onCancel={ws.cancel}
-          onSave={ws.save}
-          onCreate={ws.create}
           onChoose={choose}
           onOpenNode={(id) => {
-            ws.select([id]);
+            useGraphStore.getState().select([id]);
             onOpenNode(id);
           }}
-          onChangeField={ws.changeField}
-          onUploadPoster={(file) => void ws.uploadPoster(file)}
-          onDelete={() => ws.remove()}
         />
       </div>
     </div>

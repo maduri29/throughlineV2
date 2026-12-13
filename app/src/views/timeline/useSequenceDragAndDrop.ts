@@ -12,12 +12,15 @@ export function useSequenceDragAndDrop(enabled: boolean, board: RefObject<HTMLEl
   useEffect(() => {
     if (!enabled || !gesture) return;
     let moved = false;
-    const hit = (event: globalThis.PointerEvent): DropTarget | null => {
-      const el = document.elementFromPoint(event.clientX, event.clientY);
-      if (!el || !board.current?.contains(el)) return null;
-      const lane = el.closest<HTMLElement>("[data-sequence-id]");
+    const ac = new AbortController();
+    const on = <K extends keyof WindowEventMap>(t: K, fn: (e: WindowEventMap[K]) => void) =>
+      window.addEventListener(t, fn, { signal: ac.signal });
+    const hit = (e: globalThis.PointerEvent): DropTarget | null => {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const lane =
+        el && board.current?.contains(el) ? el.closest<HTMLElement>("[data-sequence-id]") : null;
       if (!lane?.dataset.sequenceId) return null;
-      const card = el.closest<HTMLElement>("[data-scene-id]");
+      const card = el!.closest<HTMLElement>("[data-scene-id]");
       if (card?.dataset.sceneId === gesture.id) return null;
       return { containerId: lane.dataset.sequenceId, beforeId: card?.dataset.sceneId };
     };
@@ -26,48 +29,36 @@ export function useSequenceDragAndDrop(enabled: boolean, board: RefObject<HTMLEl
       setDragging(null);
       setTarget(null);
     };
-    const move = (event: globalThis.PointerEvent) => {
-      if (event.pointerId !== gesture.pointerId) return;
-      moved ||= Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) >= 5;
+    on("pointermove", (e) => {
+      if (e.pointerId !== gesture.pointerId) return;
+      moved ||= Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) >= 5;
       if (!moved) return;
       setDragging(gesture.id);
-      setTarget(hit(event));
-    };
-    const finish = (event: globalThis.PointerEvent) => {
-      if (event.pointerId !== gesture.pointerId) return;
-      const drop = moved ? hit(event) : null;
+      setTarget(hit(e));
+    });
+    on("pointerup", (e) => {
+      if (e.pointerId !== gesture.pointerId) return;
+      const drop = moved ? hit(e) : null;
       if (drop) useGraphStore.getState().moveScene(gesture.id, drop.containerId, drop.beforeId);
       cancel();
-    };
-    const onCancel = (event: globalThis.PointerEvent) => {
-      if (event.pointerId === gesture.pointerId) cancel();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("keydown", key);
-    window.addEventListener("blur", cancel);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("blur", cancel);
-    };
+    });
+    on("pointercancel", (e) => e.pointerId === gesture.pointerId && cancel());
+    on("keydown", (e) => e.key === "Escape" && cancel());
+    on("blur", cancel);
+    return () => ac.abort();
   }, [board, enabled, gesture]);
 
   return {
     dragging: enabled ? dragging : null,
     target: enabled ? target : null,
-    start: (id: string, event: PointerEvent<HTMLElement>) => {
-      if (!enabled || !event.isPrimary || event.button !== 0) return;
-      event.preventDefault();
+    start: (id: string, e: PointerEvent<HTMLElement>) => {
+      if (!enabled || !e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
       setTarget(null);
       setDragging(null);
-      setGesture({ id, pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+      setGesture({ id, pointerId: e.pointerId, x: e.clientX, y: e.clientY });
     },
   };
 }
+
+export type SequenceDragAndDrop = ReturnType<typeof useSequenceDragAndDrop>;

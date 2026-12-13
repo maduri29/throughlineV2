@@ -1,25 +1,28 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { accountStorageKey } from "../../data/account";
-export const date = (timestamp: number | null) =>
-  timestamp
-    ? new Date(timestamp).toLocaleDateString(undefined, {
+import type { BoneyardController } from "./useBoneyard";
+
+export const date = (ts: number | null) =>
+  ts
+    ? new Date(ts).toLocaleDateString(undefined, {
         month: "short",
         day: "numeric",
         year: "numeric",
       })
     : "Earlier idea";
-function readDraft(key: string, fallback: string) {
-  try {
-    return localStorage.getItem(key) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
+
 export function useDraft(key: string, fallback = "") {
   const storageKey = accountStorageKey(key);
-  const [text, updateText] = useState(() => readDraft(storageKey, fallback));
+  const [text, updateText] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  });
   const [draftError, setDraftError] = useState(false);
   const latest = useRef(text);
+
   function setText(value: string) {
     latest.current = value;
     updateText(value);
@@ -43,10 +46,27 @@ export function useDraft(key: string, fallback = "") {
   }
   return { text, setText, draftError, markSaved, clearIfUnchanged };
 }
-export function DraftWarning({ show }: { show: boolean }) {
-  return show ? (
+
+export const DraftWarning = ({ show }: { show: boolean }) =>
+  show ? (
     <p role="alert" className="by-warning">
       Draft recovery is unavailable. Keep this page open until you save.
     </p>
   ) : null;
-}
+
+export const RunBtn = (p: {
+  by: BoneyardController;
+  run: () => Promise<unknown>;
+  after?: () => void;
+  disabled?: boolean;
+  accent?: boolean;
+  children: ReactNode;
+}) => (
+  <button
+    className={`tln-btn${p.accent ? " tln-btn--accent" : ""}`}
+    disabled={p.by.pending || p.disabled}
+    onClick={() => void p.by.run(p.run).then((ok) => ok && p.after?.())}
+  >
+    {p.children}
+  </button>
+);
