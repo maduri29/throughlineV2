@@ -187,10 +187,13 @@
   width: 310px;
   height: 310px;
   background: radial-gradient(circle, #fffdebc9, transparent 70%);
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
   z-index: -1;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition:
+    opacity 180ms ease,
+    transform 120ms ease-out;
 }
 .draft-title {
   display: grid;

@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { Activity, Cloud, CloudCheck, Laptop, Redo2, RefreshCw, Undo2 } from "lucide-react";
 import { isLocalStudio } from "../data/account";
@@ -38,7 +37,6 @@ export function StoryBar({
   onOpenDiagnostics: () => void;
   onSelectLens: (lens: Lens) => void;
 }) {
-  const reduced = useReducedMotion();
   const local = isLocalStudio();
   const saveLabel = SAVE_LABEL[status] ?? "Saved";
 
@@ -84,14 +82,7 @@ export function StoryBar({
               className={`tln-lens-tab${on ? " tln-lens-tab--on" : ""}`}
               onClick={() => onSelectLens(item.id)}
             >
-              {on && (
-                <motion.span
-                  aria-hidden="true"
-                  className="tln-lens-highlight"
-                  layoutId={reduced ? undefined : "active-story-lens"}
-                  transition={{ type: "spring", stiffness: 580, damping: 42 }}
-                />
-              )}
+              {on && <span aria-hidden="true" className="tln-lens-highlight" />}
               {item.icon}
               <span className="tln-lens-tab__label">{item.label}</span>
             </button>

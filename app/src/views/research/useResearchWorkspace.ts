@@ -15,10 +15,7 @@ const TYPE_MATCH: Record<ResearchTypeFilter, (r: GraphNode) => unknown> = {
   files: (r) => r.attachments?.length,
 };
 
-export const newRefId = (): string =>
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export const newRefId = (): string => crypto.randomUUID();
 
 export function sourceUrl(note: string): string | null {
   if (!/^https?:\/\/\S+$/i.test(note)) return null;

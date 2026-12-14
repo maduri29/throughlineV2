@@ -33,9 +33,9 @@ export default function MapView(props: MapViewProps) {
 }
 
 function MapInner({ onDetails, onScript }: MapViewProps) {
-  const ws = useMapWorkspace();
   const [compact, setCompact] = useState(isCompact);
   const [mode, setMode] = useState<MapMode>(() => (isCompact() ? "index" : "canvas"));
+  const ws = useMapWorkspace(mode === "index");
   const [query, setQuery] = useState("");
   const [centerId, setCenterId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);

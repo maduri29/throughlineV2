@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGraphStore } from "../../store";
 
+const flushers = new Set<() => void>();
+export const flushPendingScripts = () => flushers.forEach((fn) => fn());
+
 function commit(id: string, buffers: Record<string, string>) {
   const buf = buffers[id];
   const { nodes, patchNode } = useGraphStore.getState();
@@ -41,9 +44,9 @@ export function useScriptBuffers(sceneId: string | null) {
   useEffect(() => {
     const flushAll = () => Object.keys(bufRef.current).forEach(flushScene);
     const pending = timers.current;
-    window.addEventListener("throughline:flush-script", flushAll);
+    flushers.add(flushAll);
     return () => {
-      window.removeEventListener("throughline:flush-script", flushAll);
+      flushers.delete(flushAll);
       pending.forEach((t, id) => {
         clearTimeout(t);
         commit(id, bufRef.current);

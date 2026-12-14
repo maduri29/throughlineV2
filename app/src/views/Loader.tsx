@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 export default function Loader({
   label = "FADE IN:",
   inline = false,
@@ -9,8 +7,27 @@ export default function Loader({
   inline?: boolean;
   kind?: "clap" | "countdown" | "slug";
 }) {
-  if (kind === "countdown") return <Countdown label={label} />;
-  if (kind === "slug") return <Slug />;
+  if (kind === "countdown") {
+    return (
+      <div className="tln-loader" role="status" aria-label={label}>
+        <span className="tln-countdown" aria-hidden="true">
+          <span className="tln-countdown__hand" />
+          <span className="tln-countdown__num" />
+        </span>
+        <span className="tln-loader__label">{label}</span>
+      </div>
+    );
+  }
+  if (kind === "slug") {
+    return (
+      <div className="tln-loader" role="status" aria-label="Loading editor">
+        <span className="tln-slug" aria-hidden="true">
+          <span className="tln-slug__text">INT. KITCHEN - NIGHT</span>
+          <span className="tln-slug__caret" />
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={`tln-loader${inline ? " tln-loader--inline" : ""}`} role="status">
       <span className="tln-clap" aria-hidden="true">
@@ -18,35 +35,6 @@ export default function Loader({
         <span className="tln-clap__body" />
       </span>
       <span className="tln-loader__label">{label}</span>
-    </div>
-  );
-}
-
-function Countdown({ label }: { label: string }) {
-  const [n, setN] = useState(3);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setN((v) => (v <= 1 ? 3 : v - 1)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <div className="tln-loader" role="status" aria-label={label}>
-      <span className="tln-countdown" aria-hidden="true">
-        <span className="tln-countdown__hand" />
-        <span className="tln-countdown__num">{n}</span>
-      </span>
-      <span className="tln-loader__label">{label}</span>
-    </div>
-  );
-}
-
-function Slug() {
-  return (
-    <div className="tln-loader" role="status" aria-label="Loading editor">
-      <span className="tln-slug" aria-hidden="true">
-        <span className="tln-slug__text">INT. KITCHEN - NIGHT</span>
-        <span className="tln-slug__caret" />
-      </span>
     </div>
   );
 }

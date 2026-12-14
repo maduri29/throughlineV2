@@ -111,16 +111,37 @@ export default function Palette({
     };
   }, [open]);
 
+  const indexedStories = useMemo(
+    () =>
+      projects.map((s) => ({
+        story: s,
+        haystack: `${s.title} ${s.synopsis ?? ""} ${s.author ?? ""}`.toLowerCase().normalize("NFD"),
+      })),
+    [projects],
+  );
+
+  const indexedNodes = useMemo(
+    () =>
+      Object.values(nodes)
+        .filter((n) => n.type !== "project" && n.type !== "reference")
+        .map((n) => ({
+          node: n,
+          haystack:
+            `${n.title} ${n.synopsis ?? ""} ${n.type} ${n.fountain ?? ""} ${n.backstory ?? ""} ${n.role ?? ""} ${n.age ?? ""} ${n.traits ?? ""} ${n.motivation ?? ""} ${n.conflict ?? ""} ${n.appearance ?? ""} ${n.relationships ?? ""}`
+              .toLowerCase()
+              .normalize("NFD"),
+        })),
+    [nodes],
+  );
+
   const items = useMemo<Item[]>(() => {
     const terms = q
       .split(/\s+/)
       .filter(Boolean)
       .map((t) => t.normalize("NFD"));
-    const matches = (haystack: string) => {
-      if (!terms.length) return true;
-      const norm = haystack.toLowerCase().normalize("NFD");
-      return terms.every((t) => norm.includes(t));
-    };
+    const matchesNorm = (norm: string) => !terms.length || terms.every((t) => norm.includes(t));
+    const matches = (haystack: string) =>
+      !terms.length || matchesNorm(haystack.toLowerCase().normalize("NFD"));
     const cmd = (
       cid: string,
       label: string,
@@ -234,8 +255,9 @@ export default function Palette({
       });
     }
 
-    const stories: Item[] = projects
-      .filter((s) => matches(`${s.title} ${s.synopsis ?? ""} ${s.author ?? ""}`))
+    const stories: Item[] = indexedStories
+      .filter(({ haystack }) => matchesNorm(haystack))
+      .map(({ story }) => story)
       .sort(
         (a, b) =>
           Number(b.id === projectId) - Number(a.id === projectId) || a.title.localeCompare(b.title),
@@ -249,15 +271,9 @@ export default function Palette({
         href: `/stories/${encodeURIComponent(s.id)}`,
       }));
 
-    const storyNodes: Item[] = Object.values(nodes)
-      .filter(
-        (n) =>
-          n.type !== "project" &&
-          n.type !== "reference" &&
-          matches(
-            `${n.title} ${n.synopsis ?? ""} ${n.type} ${n.fountain ?? ""} ${n.backstory ?? ""} ${n.role ?? ""} ${n.age ?? ""} ${n.traits ?? ""} ${n.motivation ?? ""} ${n.conflict ?? ""} ${n.appearance ?? ""} ${n.relationships ?? ""}`,
-          ),
-      )
+    const storyNodes: Item[] = indexedNodes
+      .filter(({ haystack }) => matchesNorm(haystack))
+      .map(({ node }) => node)
       .sort(
         (a, b) =>
           Number(b.title.toLowerCase().startsWith(q)) -
@@ -284,8 +300,8 @@ export default function Palette({
       .flat();
   }, [
     q,
-    nodes,
-    projects,
+    indexedNodes,
+    indexedStories,
     projectId,
     onOpenDiagnostics,
     onToggleTheme,

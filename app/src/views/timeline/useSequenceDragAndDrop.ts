@@ -31,10 +31,15 @@ export function useSequenceDragAndDrop(enabled: boolean, board: RefObject<HTMLEl
     };
     on("pointermove", (e) => {
       if (e.pointerId !== gesture.pointerId) return;
-      moved ||= Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) >= 5;
-      if (!moved) return;
-      setDragging(gesture.id);
-      setTarget(hit(e));
+      if (!moved) {
+        if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < 5) return;
+        moved = true;
+        setDragging(gesture.id);
+      }
+      const next = hit(e);
+      setTarget((prev) =>
+        prev?.containerId === next?.containerId && prev?.beforeId === next?.beforeId ? prev : next,
+      );
     });
     on("pointerup", (e) => {
       if (e.pointerId !== gesture.pointerId) return;

@@ -14,7 +14,7 @@ import type { EdgeType, GraphNode } from "../../types";
 import * as M from "./mapLayout";
 import type { Chip, Filters, PendingConnect, ToastItem } from "./mapLayout";
 
-export function useMapWorkspace() {
+export function useMapWorkspace(includeIndex = true) {
   const nodeMap = useGraphStore((s) => s.nodes);
   const edgeMap = useGraphStore((s) => s.edges);
   const projectId = useGraphStore((s) => s.projectId);
@@ -106,6 +106,7 @@ export function useMapWorkspace() {
   }, [baseNodes, graphNodes, filters, selection, nodeMap, edgeMap, structure, linkScope]);
 
   const indexNodes = useMemo(() => {
+    if (!includeIndex) return view.visibleNodes;
     const project = projectId ? nodeMap[projectId] : undefined;
     if (!project) return view.visibleNodes;
     const sp = new Map(
@@ -118,7 +119,7 @@ export function useMapWorkspace() {
     return [...view.visibleNodes].sort((a, b) =>
       rank(a) === rank(b) ? a.title.localeCompare(b.title) : rank(a) - rank(b),
     );
-  }, [projectId, nodeMap, edgeMap, graphNodes, view.visibleNodes]);
+  }, [includeIndex, projectId, nodeMap, edgeMap, graphNodes, view.visibleNodes]);
 
   const revealNode = (id: string) => {
     const s = useGraphStore.getState();

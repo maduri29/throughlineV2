@@ -8,6 +8,7 @@ import {
   type ScriptTypographyState,
 } from "./script/scriptTypography";
 import { bem } from "./script/scriptWorkspace";
+import { flushPendingScripts } from "./script/useScriptBuffers";
 import "./script-downloads.css";
 
 const esc = (s: string) =>
@@ -43,7 +44,7 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
   }, []);
 
   function exportAs(format: "fountain" | "pdf" | "json") {
-    window.dispatchEvent(new Event("throughline:flush-script"));
+    flushPendingScripts();
     const s = useGraphStore.getState();
     const project = s.projectId ? s.nodes[s.projectId] : undefined;
     if (!project) return;

@@ -72,29 +72,43 @@ export function useCharacterWorkspace() {
     [project, nodes, edges],
   );
   const context = activeId ? details?.get(activeId) : undefined;
-  const availableScenes = useMemo(() => {
-    if (!project) return [];
-    const linked = new Set(context?.sceneIds);
-    return scriptSequence(project, nodes, edges)
-      .map(({ scene, container }, i) => ({
-        id: scene.id,
-        title: scene.title,
-        sequence: container?.type === "episode" ? container.title : "",
-        number: i + 1,
-      }))
-      .filter((s) => !linked.has(s.id));
-  }, [project, nodes, edges, context]);
-
-  const roleMap = new Map<string, string>();
-  for (const c of characters) {
-    const k = characterRole(c);
-    if (k && !roleMap.has(k)) roleMap.set(k, c.role!.trim());
-  }
-  const roleOptions = [...roleMap].sort((a, b) => a[1].localeCompare(b[1]));
-  const visibleCharacters = characters.filter((c) =>
-    matchesCast(c, filter.query, filter.role, filter.appearance, details?.get(c.id)),
+  const orderedScenes = useMemo(
+    () =>
+      project
+        ? scriptSequence(project, nodes, edges).map(({ scene, container }, i) => ({
+            id: scene.id,
+            title: scene.title,
+            sequence: container?.type === "episode" ? container.title : "",
+            number: i + 1,
+          }))
+        : [],
+    [project, nodes, edges],
   );
-  const castWithScenes = characters.filter((c) => details?.get(c.id)?.sceneIds.length).length;
+  const availableScenes = useMemo(() => {
+    const linked = new Set(context?.sceneIds);
+    return orderedScenes.filter((s) => !linked.has(s.id));
+  }, [orderedScenes, context]);
+
+  const roleOptions = useMemo(() => {
+    const roleMap = new Map<string, string>();
+    for (const c of characters) {
+      const k = characterRole(c);
+      if (k && !roleMap.has(k)) roleMap.set(k, c.role!.trim());
+    }
+    return [...roleMap].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [characters]);
+
+  const visibleCharacters = useMemo(
+    () =>
+      characters.filter((c) =>
+        matchesCast(c, filter.query, filter.role, filter.appearance, details?.get(c.id)),
+      ),
+    [characters, filter.query, filter.role, filter.appearance, details],
+  );
+  const castWithScenes = useMemo(
+    () => characters.filter((c) => details?.get(c.id)?.sceneIds.length).length,
+    [characters, details],
+  );
 
   const setDraftClean = (next: CharacterDraft) => {
     setImage((s) => (s.error ? { ...s, error: "" } : s));

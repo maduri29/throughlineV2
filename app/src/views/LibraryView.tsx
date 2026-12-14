@@ -1,4 +1,3 @@
-import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -311,28 +310,18 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
 }
 
 function DraftSheets({ story }: { story?: GraphNode }) {
-  const reduced = useReducedMotion();
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const lightX = useSpring(x, { stiffness: 240, damping: 28 });
-  const lightY = useSpring(y, { stiffness: 240, damping: 28 });
-
   return (
     <div
       className="draft-sheets"
       aria-hidden="true"
-      onPointerMove={
-        reduced
-          ? undefined
-          : (e) => {
-              if (e.pointerType !== "mouse") return;
-              const bounds = e.currentTarget.getBoundingClientRect();
-              x.set(e.clientX - bounds.left);
-              y.set(e.clientY - bounds.top);
-            }
-      }
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse") return;
+        const bounds = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty("--mx", `${e.clientX - bounds.left}px`);
+        e.currentTarget.style.setProperty("--my", `${e.clientY - bounds.top}px`);
+      }}
     >
-      {!reduced && <motion.div className="draft-sheets__light" style={{ x: lightX, y: lightY }} />}
+      <div className="draft-sheets__light" />
       <div className="draft-sheets__page">
         {story ? (
           <div className="draft-title">
