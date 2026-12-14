@@ -42,12 +42,17 @@
       padding: 10px 6% 12px 0;
     }
     & .tln-library__feature-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       font-weight: 800;
       letter-spacing: 0.13em;
+      line-height: 1;
     }
     & .tln-library__feature-label::before {
-      content: "✳ ";
-      font-size: 21px;
+      content: "✳";
+      font-size: 16px;
+      line-height: 1;
     }
     animation: desk-entrance 360ms ease-out both;
 
@@ -75,8 +80,8 @@
     background: #211753;
     color: white;
     border-radius: 999px;
-    padding: 0 24px;
-    min-height: 48px;
+    padding: 0 22px;
+    min-height: 46px;
     &:hover:not(:disabled) {
       background: #442d87;
     }
@@ -129,7 +134,15 @@
 }
 
 .tln-storycard__arrow {
-  inset: 14px 12px auto auto;
+  inset: 12px 12px auto auto;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #211753;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 }
 .tln-library__toolbar > div:first-child .tln-library__eyebrow {
   margin-bottom: 6px;
@@ -324,8 +337,9 @@
   .tln-app .tln-library__resume {
     min-height: 0;
   }
-  .tln-library__resume .tln-library__sample {
-    width: 100%;
+  .tln-library__resume-actions .tln-library__sample {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
 

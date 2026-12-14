@@ -602,9 +602,6 @@
   .tln-storycard > .tln-storycover {
     height: 126px;
   }
-  .tln-storycard__arrow {
-    top: 145px;
-  }
   .tln-library__new-fields {
     flex-wrap: wrap;
   }
@@ -626,24 +623,45 @@
   }
 }
 
+.tln-library__resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  & .tln-library__sample {
+    margin-top: 0;
+  }
+}
+
 .shelf-browse {
   display: inline-flex;
-  gap: 6px;
-  margin: 18px 12px 0 0;
-  vertical-align: middle;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   & button {
-    background: transparent;
-    border: 2px solid;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    background: color-mix(in srgb, white 22%, transparent);
+    border: 1.5px solid color-mix(in srgb, currentColor 38%, transparent);
     color: inherit;
     width: 46px;
     height: 46px;
-    font-size: 23px;
     border-radius: 50%;
     cursor: pointer;
+    transition:
+      background 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 120ms ease;
   }
   & button:hover {
     color: white;
     background: #211753;
     border-color: #211753;
+  }
+  & button:active {
+    transform: scale(0.95);
   }
 }

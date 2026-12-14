@@ -1,6 +1,7 @@
 import StudioCamera from "./StudioCamera";
 import { useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   LayoutGrid,
@@ -223,24 +224,30 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                     {recent.title}
                   </h2>
                   {recent.synopsis && <p>{recent.synopsis}</p>}
-                  {library.projects.length > 1 && (
-                    <div className="shelf-browse">
-                      <button type="button" aria-label="Previous story" onClick={() => browse(-1)}>
-                        ←
-                      </button>
-                      <button type="button" aria-label="Next story" onClick={() => browse(1)}>
-                        →
-                      </button>
-                    </div>
-                  )}
-                  <button
-                    className="tln-library__sample"
-                    disabled={library.pending}
-                    onClick={() => void library.open(recent.id)}
-                  >
-                    {recent.id === library.projectId ? "Resume story" : "Open story"}{" "}
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </button>
+                  <div className="tln-library__resume-actions">
+                    <button
+                      className="tln-library__sample"
+                      disabled={library.pending}
+                      onClick={() => void library.open(recent.id)}
+                    >
+                      {recent.id === library.projectId ? "Resume story" : "Open story"}{" "}
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                    </button>
+                    {library.projects.length > 1 && (
+                      <div className="shelf-browse" role="group" aria-label="Browse stories">
+                        <button
+                          type="button"
+                          aria-label="Previous story"
+                          onClick={() => browse(-1)}
+                        >
+                          <ArrowLeft size={18} aria-hidden="true" />
+                        </button>
+                        <button type="button" aria-label="Next story" onClick={() => browse(1)}>
+                          <ArrowRight size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
             )}
