@@ -31,33 +31,38 @@ export function AppHeader({
   return (
     <>
       <header className="tln-header" data-compact={compact}>
-        <Link
-          href="/stories"
-          className="tln-brand"
-          title="All stories"
-          aria-label="Story Lane, all stories"
-        >
-          <Logo />
-        </Link>
-        <button
-          type="button"
-          className="tln-nav-toggle"
-          title={toggleLabel}
-          aria-label={toggleLabel}
-          aria-expanded={!compact}
-          aria-controls="studio-sections"
-          onClick={() => {
-            setCompact(!compact);
-            try {
-              localStorage.setItem("throughline:compact-nav", String(!compact));
-            } catch {
-              // The in-memory preference still works without storage.
-            }
-          }}
-        >
-          {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          <span>{compact ? "Expand" : "Collapse"}</span>
-        </button>
+        <div className="tln-header__top">
+          <Link
+            href="/stories"
+            className="tln-brand"
+            title="All stories"
+            aria-label="Story Lane, all stories"
+          >
+            <Logo />
+          </Link>
+          <button
+            type="button"
+            className="tln-nav-toggle"
+            title={toggleLabel}
+            aria-label={toggleLabel}
+            aria-expanded={!compact}
+            aria-controls="studio-sections"
+            onClick={() => {
+              setCompact(!compact);
+              try {
+                localStorage.setItem("throughline:compact-nav", String(!compact));
+              } catch {
+                // The in-memory preference still works without storage.
+              }
+            }}
+          >
+            {compact ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <nav id="studio-sections" className="tln-nav" aria-label="Sections">
           {SECTIONS.map((sec) => {
             const current =
