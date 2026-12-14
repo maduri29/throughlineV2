@@ -686,3 +686,14 @@
     }
   }
 }
+
+/* Unlayered so these override @xyflow/react/dist/style.css's unlayered defaults */
+.tln-flow .react-flow__edge-textbg {
+  fill: var(--card);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.tln-flow .react-flow__edge-text {
+  fill: var(--ink);
+  font-weight: 500;
+}

@@ -181,14 +181,14 @@
       border-top: 1px solid var(--auth-line);
     }
     & > .tln-btn:not(.enter-studio) {
-      align-self: center;
-      width: auto;
+      width: min(100%, 480px);
+      margin-inline: auto;
     }
   }
   & h1 {
-    font: 760 clamp(43px, 5.75vw, 96px) / 0.99 var(--font-display);
+    font: 760 clamp(34px, 4.4vw, 68px) / 1.02 var(--font-display);
     letter-spacing: -0.055em;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     text-transform: uppercase;
     transform: rotate(-2deg);
   }

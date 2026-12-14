@@ -211,7 +211,7 @@
 }
 .sb-filter-select {
   max-width: min(37%, 158px);
-  padding-inline-end: 27px;
+  padding: 6px 28px 6px 10px;
   text-overflow: ellipsis;
 }
 .sb-search {

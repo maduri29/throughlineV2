@@ -221,8 +221,8 @@
   width: 100%;
   min-width: 0;
   min-height: 36px;
-  padding: 6px 7px;
-  font: 12px var(--font-sans);
+  padding: 6px 28px 6px 10px;
+  font: 12px/1.4 var(--font-sans);
 }
 .characters-roster__list {
   overflow: auto;
