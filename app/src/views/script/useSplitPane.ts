@@ -19,19 +19,22 @@ export function useSplitPane(initialPct = 50) {
     setSplitPct(op);
     e.preventDefault();
   }, []);
-  const onDividerDown = useCallback((e: React.MouseEvent) => {
+  const onDividerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect?.width) return;
     e.preventDefault();
-    const move = (ev: MouseEvent) => {
-      const r = wrapRef.current?.getBoundingClientRect();
-      if (r?.width)
-        setSplitPct(Math.min(MAX, Math.max(MIN, ((ev.clientX - r.left) / r.width) * 100)));
-    };
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) =>
+      setSplitPct(Math.min(MAX, Math.max(MIN, ((ev.clientX - rect.left) / rect.width) * 100)));
     const up = () => {
-      removeEventListener("mousemove", move);
-      removeEventListener("mouseup", up);
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      target.removeEventListener("pointercancel", up);
     };
-    addEventListener("mousemove", move);
-    addEventListener("mouseup", up);
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+    target.addEventListener("pointercancel", up);
   }, []);
   return { splitPct, collapsed, setCollapsed, wrapRef, onDividerDown, onDividerKeyDown };
 }

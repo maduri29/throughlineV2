@@ -1,4 +1,3 @@
-import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 
 export default function Loader({
@@ -24,13 +23,12 @@ export default function Loader({
 }
 
 function Countdown({ label }: { label: string }) {
-  const reduced = Boolean(useReducedMotion());
   const [n, setN] = useState(3);
   useEffect(() => {
-    if (reduced) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => setN((v) => (v <= 1 ? 3 : v - 1)), 1000);
     return () => clearInterval(t);
-  }, [reduced]);
+  }, []);
   return (
     <div className="tln-loader" role="status" aria-label={label}>
       <span className="tln-countdown" aria-hidden="true">
@@ -43,18 +41,10 @@ function Countdown({ label }: { label: string }) {
 }
 
 function Slug() {
-  const line = "INT. KITCHEN - NIGHT";
-  const reduced = Boolean(useReducedMotion());
-  const [ti, setTi] = useState(0);
-  useEffect(() => {
-    if (reduced) return;
-    const t = setInterval(() => setTi((v) => (v > line.length + 14 ? 0 : v + 1)), 110);
-    return () => clearInterval(t);
-  }, [reduced]);
   return (
     <div className="tln-loader" role="status" aria-label="Loading editor">
       <span className="tln-slug" aria-hidden="true">
-        {reduced ? line : line.slice(0, Math.min(ti, line.length))}
+        <span className="tln-slug__text">INT. KITCHEN - NIGHT</span>
         <span className="tln-slug__caret" />
       </span>
     </div>

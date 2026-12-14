@@ -4,7 +4,7 @@ import { useGraphStore } from "../../store";
 import type { GraphEdge, GraphNode } from "../../types";
 import { materialize, revisionHeads } from "./model";
 import { parseRevisions, validateHistory } from "./validation";
-import type { EntityMap, EvolutionInput, Idea, Kind, Revision } from "./types";
+import type { BoneyardSnapshot, EntityMap, EvolutionInput, Idea, Kind, Revision } from "./types";
 
 export const CHANGE_EVENT = "throughline:boneyard-changed";
 const notify = () => {
@@ -60,9 +60,9 @@ const withBoneyard = (
   );
 
 /** An append-only revision store preserves concurrent branches instead of replacing text. */
-export async function mergeRevisions(input: Revision[]): Promise<void> {
+export async function mergeRevisions(input: Revision[]): Promise<BoneyardSnapshot> {
   const incoming = parseRevisions(input);
-  let projected: Idea[] = [];
+  let snapshot: BoneyardSnapshot | undefined;
   await withBoneyard(["boneyard", "nodes"], (tx, existing) => {
     const all = new Map(existing.map((r) => [r.id, r]));
     for (const r of incoming) {
@@ -76,13 +76,15 @@ export async function mergeRevisions(input: Revision[]): Promise<void> {
     const store = tx.objectStore("boneyard");
     const existingIds = new Set(existing.map((r) => r.id));
     for (const r of incoming) if (!existingIds.has(r.id)) store.add(r);
-    projected = materialize(combined).ideas;
-    for (const idea of projected) tx.objectStore("nodes").put(seedNode(idea));
+    snapshot = materialize(combined);
+    for (const idea of snapshot.ideas) tx.objectStore("nodes").put(seedNode(idea));
   });
+  const result = snapshot ?? materialize([]);
   useGraphStore.setState({
-    seeds: projected.filter((i) => i.disposition !== "trash").map(seedNode),
+    seeds: result.ideas.filter((i) => i.disposition !== "trash").map(seedNode),
   });
   notify();
+  return result;
 }
 
 async function sha256Hex(value: unknown): Promise<string> {

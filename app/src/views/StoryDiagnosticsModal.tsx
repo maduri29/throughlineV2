@@ -12,8 +12,6 @@ import { useGraphStore } from "../store";
 import { analyzeStoryHealth, type DiagnosticSeverity } from "../data/diagnostics/storyDiagnostics";
 import "./diagnostics.css";
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const ICONS = { error: AlertCircle, warning: AlertTriangle, info: Info } as const;
 
 export default function StoryDiagnosticsModal({
@@ -28,30 +26,18 @@ export default function StoryDiagnosticsModal({
   const select = useGraphStore((s) => s.select);
   const [filter, setFilter] = useState<"all" | DiagnosticSeverity>("all");
   const report = useMemo(() => analyzeStoryHealth(nodes, edges), [nodes, edges]);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    const prevFocus = document.activeElement as HTMLElement | null;
-    dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
-      if (e.key !== "Tab" || !dialogRef.current) return;
-      const els = dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-      if (!els.length) return;
-      if (e.shiftKey && document.activeElement === els[0]) {
-        e.preventDefault();
-        els[els.length - 1]?.focus();
-      } else if (!e.shiftKey && document.activeElement === els[els.length - 1]) {
-        e.preventDefault();
-        els[0]?.focus();
-      }
-    };
-    window.addEventListener("keydown", handleKey);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const prev = document.activeElement;
+    if (!dialog.open) dialog.showModal();
     return () => {
-      window.removeEventListener("keydown", handleKey);
-      prevFocus?.focus?.();
+      if (dialog.open) dialog.close();
+      if (prev instanceof HTMLElement && prev.isConnected) prev.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const counts = useMemo(() => {
     const c = { error: 0, warning: 0, info: 0 };
@@ -80,15 +66,19 @@ export default function StoryDiagnosticsModal({
   ];
 
   return (
-    <div className="tln-dialog-scrim" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        className="tln-dialog tln-diag-dialog"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Story Architecture & Health Diagnostics"
-      >
+    <dialog
+      ref={dialogRef}
+      className="tln-dialog tln-diag-dialog"
+      aria-label="Story Architecture & Health Diagnostics"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="tln-diag-shell">
         <header className="tln-diag-head">
           <div className="tln-diag-title-row">
             <Activity size={18} className="tln-diag-issue-icon--info" />
@@ -191,6 +181,6 @@ export default function StoryDiagnosticsModal({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

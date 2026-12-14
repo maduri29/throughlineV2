@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Effect } from "effect";
-import {
-  checkAttachmentsPresenceEffect,
-  describeSize,
-  MAX_FILE_BYTES,
-  putFile,
-} from "../../data/files";
+import { checkAttachmentsPresence, describeSize, MAX_FILE_BYTES, putFile } from "../../data/files";
 import { dbGetAll } from "../../data/idb";
-import { scopedScenesByProjectEffect } from "../../data/library";
+import { scopedScenesByProject } from "../../data/library";
 import { useGraphStore } from "../../store";
 import type { Attachment, GraphEdge, GraphNode } from "../../types";
 
@@ -54,29 +48,29 @@ export function useResearchWorkspace() {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([dbGetAll<GraphNode>("nodes"), dbGetAll<GraphEdge>("edges")])
-      .then(([n, e]) => Effect.runPromise(scopedScenesByProjectEffect(projects, n, e)))
-      .then((next) => live && setScenesByProject(next));
+    void Promise.all([dbGetAll<GraphNode>("nodes"), dbGetAll<GraphEdge>("edges")]).then(
+      ([n, e]) => {
+        if (live) setScenesByProject(scopedScenesByProject(projects, n, e));
+      },
+    );
     return () => {
       live = false;
     };
   }, [projects]);
 
+  const attachmentIds = useMemo(
+    () => references.flatMap((r) => r.attachments?.map((a) => a.id) ?? []),
+    [references],
+  );
+
   useEffect(() => {
+    if (!attachmentIds.length) return;
     let live = true;
-    const ids = references.flatMap((r) => r.attachments?.map((a) => a.id) ?? []);
-    if (!ids.length) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setPresent({});
-      return;
-    }
-    void Effect.runPromise(checkAttachmentsPresenceEffect(ids)).then(
-      (next) => live && setPresent(next),
-    );
+    void checkAttachmentsPresence(attachmentIds).then((next) => live && setPresent(next));
     return () => {
       live = false;
     };
-  }, [references]);
+  }, [attachmentIds]);
 
   const inScope = useMemo(
     () =>
@@ -163,7 +157,7 @@ export function useResearchWorkspace() {
     setTypeFilter,
     problem,
     setProblem,
-    present,
+    present: attachmentIds.length ? present : {},
     scenesByProject,
     inScope,
     counts,

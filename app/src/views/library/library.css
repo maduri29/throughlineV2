@@ -78,7 +78,9 @@
   overflow: hidden;
 }
 :is(.tln-storycard__arrow, .tln-storycover__sun, .tln-storycover__ridge, .tln-sr-only),
-:is(.tln-storycover__foreground, .tln-library__welcome::after, .tln-storycover::after) {
+.tln-storycover__foreground,
+.tln-library__welcome::after,
+.tln-storycover::after {
   position: absolute;
 }
 :is(.tln-storycard__title, .tln-storycard__by, .tln-storycard__synopsis),

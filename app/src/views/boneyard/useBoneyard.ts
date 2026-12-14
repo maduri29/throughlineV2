@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGraphStore } from "../../store";
 import { uuidv7 } from "../../data/uuid";
+import { materialize } from "../../data/boneyard/model";
 import {
   CHANGE_EVENT,
   evolveIdeas,
@@ -49,6 +50,7 @@ export function useBoneyard() {
     let active = true;
     let gen = 0;
     const handle = () => {
+      if (busy.current) return;
       const cur = ++gen;
       void loadBoneyard()
         .then((next) => active && cur === gen && setSnapshot(next))
@@ -64,6 +66,9 @@ export function useBoneyard() {
     };
   }, [graphSeeds]);
 
+  const isSnapshot = (v: unknown): v is BoneyardSnapshot =>
+    typeof v === "object" && v !== null && "revisions" in v && "ideas" in v;
+
   const run = useCallback(
     async (action: () => Promise<unknown>, onActionError?: (message: string) => void) => {
       if (busy.current) return false;
@@ -71,18 +76,23 @@ export function useBoneyard() {
       setPending(true);
       setError(null);
       try {
+        let result: unknown;
         try {
-          await action();
+          result = await action();
         } catch (cause) {
           (onActionError ?? setError)(cause instanceof Error ? cause.message : String(cause));
           return false;
         }
-        try {
-          setSnapshot(await loadBoneyard());
-        } catch {
-          setError(
-            "Saved on this device, but the list could not refresh. Reopen Boneyard to reload it.",
-          );
+        if (isSnapshot(result)) {
+          setSnapshot(result);
+        } else {
+          try {
+            setSnapshot(await loadBoneyard());
+          } catch {
+            setError(
+              "Saved on this device, but the list could not refresh. Reopen Boneyard to reload it.",
+            );
+          }
         }
         return true;
       } finally {
@@ -95,8 +105,25 @@ export function useBoneyard() {
 
   const parents = (id: string) => revisionHeads(snapshot.revisions, id).map((r) => r.id);
   const idea = (id: string) => requireById(snapshot.ideas, id, "Idea");
-  const save = <K extends Kind>(kind: K, value: EntityMap[K], basis?: string[]) =>
-    saveEntity(kind, value, basis ?? parents(value.id));
+  const save = async <K extends Kind>(kind: K, value: EntityMap[K], basis?: string[]) => {
+    const prev = snapshot;
+    const revParents = basis ?? parents(value.id);
+    const optimistic = {
+      id: `opt:${uuidv7()}`,
+      entityId: value.id,
+      kind,
+      parents: revParents,
+      at: Date.now(),
+      value,
+    } as Revision;
+    setSnapshot(materialize([...prev.revisions, optimistic]));
+    try {
+      return await saveEntity(kind, value, revParents);
+    } catch (cause) {
+      setSnapshot(prev);
+      throw cause;
+    }
+  };
 
   return {
     snapshot,

@@ -147,7 +147,8 @@
 :is(.rs-card__toggle-icon, .rs-delete-btn, .rs-field__label, .tln-ref__hint, .rs-beats__pill),
 :is(.tln-beats__count, .rs-beat-row__note, .tln-beat__note, .rs-telugu__count, .rs-ticket__meta),
 :is(.rs-ticket__kicker, .rs-ticket__stub, .tln-ref__file--absent),
-:is(.rs-telugu__filter > label, .rs-ticket__title span, .rs-capture__input::placeholder) {
+:is(.rs-telugu__filter > label, .rs-ticket__title span),
+.rs-capture__input::placeholder {
   color: var(--dim);
 }
 :is(.rs-filter-btn, .tln-ref__file, .rs-beat-row__scene, .tln-beat__scene),

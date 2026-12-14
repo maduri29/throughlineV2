@@ -99,6 +99,9 @@ async function run<T>(
 export const dbGetAll = <T>(store: StoreName): Promise<T[]> =>
   run<T[]>(store, "readonly", (os) => os.getAll());
 
+export const dbGetAllKeys = (store: StoreName): Promise<string[]> =>
+  run<IDBValidKey[]>(store, "readonly", (os) => os.getAllKeys()).then((keys) => keys.map(String));
+
 export const dbGet = <T>(store: StoreName, key: string): Promise<T | undefined> =>
   run<T | undefined>(store, "readonly", (os) => os.get(key));
 

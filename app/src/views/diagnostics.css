@@ -32,6 +32,21 @@
 .tln-diag-dialog {
   width: min(680px, 92vw);
   max-height: 85vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+.tln-diag-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
 }
 .tln-diag-head {
   justify-content: space-between;

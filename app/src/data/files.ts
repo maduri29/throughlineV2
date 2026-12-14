@@ -1,5 +1,4 @@
-import { Effect } from "effect";
-import { dbDelete, dbGet, dbPut } from "./idb";
+import { dbDelete, dbGet, dbGetAllKeys, dbPut } from "./idb";
 import type { Attachment } from "../types";
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -14,18 +13,16 @@ const getFile = async (id: string): Promise<Blob | null> =>
 
 export const deleteFile = (id: string): Promise<void> => dbDelete("files", [id]);
 
-export function checkAttachmentsPresenceEffect(
+export async function checkAttachmentsPresence(
   attachmentIds: string[],
-): Effect.Effect<Record<string, boolean>> {
-  if (attachmentIds.length === 0) return Effect.succeed({});
-  return Effect.all(
-    attachmentIds.map((id) =>
-      Effect.tryPromise(async () => [id, (await getFile(id)) !== null] as const).pipe(
-        Effect.catchAll(() => Effect.succeed([id, false] as const)),
-      ),
-    ),
-    { concurrency: 16 },
-  ).pipe(Effect.map((entries) => Object.fromEntries(entries)));
+): Promise<Record<string, boolean>> {
+  if (attachmentIds.length === 0) return {};
+  try {
+    const existing = new Set(await dbGetAllKeys("files"));
+    return Object.fromEntries(attachmentIds.map((id) => [id, existing.has(id)]));
+  } catch {
+    return Object.fromEntries(attachmentIds.map((id) => [id, false]));
+  }
 }
 
 export async function openAttachment(a: Attachment): Promise<boolean> {

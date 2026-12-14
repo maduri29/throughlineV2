@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Effect } from "effect";
 import { useGraphStore } from "../../store";
 import { dbGetAll } from "../../data/idb";
-import { summarizeStoriesEffect, type StoryStats } from "../../data/library";
+import { summarizeStories, type StoryStats } from "../../data/library";
 import type { StoryCopyResult } from "../../data/storyCopies";
 import type { GraphEdge, GraphNode } from "../../types";
 
@@ -25,7 +24,7 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
           dbGetAll<GraphEdge>("edges"),
         ]);
         if (cancelled) return;
-        const nextStats = await Effect.runPromise(summarizeStoriesEffect(projects, nodes, edges));
+        const nextStats = summarizeStories(projects, nodes, edges);
         if (!cancelled) {
           setStats(nextStats);
           setStatsError(null);

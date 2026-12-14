@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
-import { projectDeletionIds, selectStories, summarizeStoriesEffect } from "../src/data/library";
+import { projectDeletionIds, selectStories, summarizeStories } from "../src/data/library";
 import type { GraphNode } from "../src/types";
 
 const projects: GraphNode[] = [
@@ -48,9 +47,9 @@ test("library counts isolate projects while including connected characters", () 
     { id: "s2", type: "scene", title: "Home", parentId: "a" },
     { id: "c", type: "character", title: "Ada" },
   ];
-  const stats = Effect.runSync(
-    summarizeStoriesEffect(projects, nodes, [{ id: "e", type: "appears_in", from: "c", to: "s1" }]),
-  );
+  const stats = summarizeStories(projects, nodes, [
+    { id: "e", type: "appears_in", from: "c", to: "s1" },
+  ]);
   expect(stats.b).toEqual({ scenes: 1, characters: 1 });
   expect(stats.a).toEqual({ scenes: 1, characters: 0 });
   expect(

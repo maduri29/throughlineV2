@@ -37,8 +37,9 @@ const idbSyncStorage: SyncStorageAdapter = {
   deleteNodes: (ids) => dbDelete("nodes", ids),
   deleteEdges: (ids) => dbDelete("edges", ids),
   getBoneyardRevisions: () => dbGetAll<Revision>("boneyard"),
-  mergeBoneyardRevisions: async (revisions) =>
-    (await import("./boneyard/repository")).mergeRevisions(revisions),
+  mergeBoneyardRevisions: async (revisions) => {
+    await (await import("./boneyard/repository")).mergeRevisions(revisions);
+  },
 };
 
 export class MemorySyncStorageAdapter implements SyncStorageAdapter {

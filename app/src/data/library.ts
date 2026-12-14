@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { CONTAINER_TYPES } from "./scopes";
 import type { GraphEdge, GraphNode } from "../types";
 
@@ -93,35 +92,32 @@ function collectProjectScope(
   return scoped;
 }
 
-const mapProjectsEffect = <T>(
+const mapProjects = <T>(
   projects: GraphNode[],
   nodes: GraphNode[],
   edges: GraphEdge[],
   collect: (scoped: GraphNode[]) => T,
-): Effect.Effect<Record<string, T>> =>
-  Effect.sync(() => {
-    const index = indexStoryGraph(nodes, edges);
-    return Object.fromEntries(
-      projects.map((p) => [p.id, collect(collectProjectScope(p.id, index))]),
-    );
-  });
+): Record<string, T> => {
+  const index = indexStoryGraph(nodes, edges);
+  return Object.fromEntries(projects.map((p) => [p.id, collect(collectProjectScope(p.id, index))]));
+};
 
-export const summarizeStoriesEffect = (
+export const summarizeStories = (
   projects: GraphNode[],
   nodes: GraphNode[],
   edges: GraphEdge[],
-): Effect.Effect<Record<string, StoryStats>> =>
-  mapProjectsEffect(projects, nodes, edges, (scoped) => ({
+): Record<string, StoryStats> =>
+  mapProjects(projects, nodes, edges, (scoped) => ({
     scenes: scoped.filter((n) => n.type === "scene").length,
     characters: scoped.filter((n) => n.type === "character").length,
   }));
 
-export const scopedScenesByProjectEffect = (
+export const scopedScenesByProject = (
   projects: GraphNode[],
   nodes: GraphNode[],
   edges: GraphEdge[],
-): Effect.Effect<Record<string, GraphNode[]>> =>
-  mapProjectsEffect(projects, nodes, edges, (scoped) => scoped.filter((n) => n.type === "scene"));
+): Record<string, GraphNode[]> =>
+  mapProjects(projects, nodes, edges, (scoped) => scoped.filter((n) => n.type === "scene"));
 
 export function selectStories(
   projects: GraphNode[],

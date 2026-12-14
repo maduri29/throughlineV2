@@ -377,7 +377,7 @@ export default function ScriptView() {
                   aria-valuemax={85}
                   aria-valuenow={Math.round(pane.splitPct)}
                   tabIndex={0}
-                  onMouseDown={pane.onDividerDown}
+                  onPointerDown={pane.onDividerDown}
                   onKeyDown={pane.onDividerKeyDown}
                 />
                 <section

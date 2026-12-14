@@ -320,23 +320,9 @@ export default function Palette({
       onKeyDown={(e) => {
         if (!((e.ctrlKey || e.metaKey) && ["k", "s"].includes(e.key.toLowerCase())))
           e.stopPropagation();
-        if (e.key !== "Tab") return;
-        const controls = e.currentTarget.querySelectorAll<HTMLElement>("input, button");
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last?.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first?.focus();
-        }
       }}
       onClick={(e) => {
-        if (e.target !== e.currentTarget) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-          onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="tln-palette__search-row">

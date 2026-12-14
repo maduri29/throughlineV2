@@ -35,9 +35,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <link href="/fonts/screenplay.css" rel="stylesheet" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{document.documentElement.dataset.theme=localStorage.getItem("throughline:theme")==="dark"?"dark":"light"}catch{}',
+          }}
+        />
       </head>
       <body>
         <div id="root">{children}</div>
