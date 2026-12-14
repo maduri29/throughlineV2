@@ -74,6 +74,7 @@ export default function App() {
 
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const hasSelection = useGraphStore((s) => s.selection.length > 0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { theme, toggleTheme } = useWorkspaceTheme();
   const router = useRouter();
@@ -178,7 +179,7 @@ export default function App() {
             <StoryOrigins
               onOpen={(id) => router.push(`/boneyard?idea=${encodeURIComponent(id)}`)}
             />
-            {lens === "map" && (
+            {lens === "map" && hasSelection && (
               <div className="tln-mobile-details-bar">
                 <button
                   className="tln-btn"
@@ -228,7 +229,7 @@ export default function App() {
                 </Pane>
               )}
             </div>
-            {lens === "map" && (
+            {lens === "map" && hasSelection && (
               <div id="story-details" className={`tln-dock${detailsOpen ? " tln-dock--open" : ""}`}>
                 <Inspector />
                 <ConnectionAdd />

@@ -116,12 +116,16 @@
   font: 600 14px/1 var(--font-sans);
   text-decoration: none;
   transition: color 150ms ease;
-  &:is(:hover, [aria-current]) {
+  &:hover {
     background: #304d3e;
     color: #efffd9;
   }
   &[aria-current] {
-    box-shadow: inset 0 -3px #c8eea3;
+    background: #304d3e;
+    color: #f5ffe9;
+    box-shadow:
+      inset 0 -3px #c8eea3,
+      0 0 0 1px color-mix(in srgb, #c8eea3 34%, transparent);
   }
   &.tln-nav__tab--on .tln-nav__icon {
     color: var(--accent);
@@ -300,7 +304,10 @@
     padding: 0 11px;
     border-radius: 5px;
     &[aria-current] {
-      box-shadow: inset 3px 0 #c8eea3;
+      background: #304d3e;
+      box-shadow:
+        inset 3px 0 #c8eea3,
+        0 0 0 1px color-mix(in srgb, #c8eea3 30%, transparent);
     }
   }
   .tln-header .tln-header__actions {
@@ -557,6 +564,44 @@
   }
   .tln-map .tln-addmenu__list {
     inset-inline: auto 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .tln-app:has(> .tln-story-bar) > .tln-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 4px 8px;
+
+    & .tln-nav {
+      grid-area: 1 / 2;
+      gap: 2px;
+    }
+    & .tln-nav__tab {
+      flex: 1 0 auto;
+      font-size: 12px;
+    }
+    & .tln-header__actions {
+      grid-area: 1 / 3;
+      gap: 2px;
+    }
+    @media (max-width: 560px) {
+      & .tln-logo-lockup__type,
+      & .tln-nav__icon {
+        display: none;
+      }
+    }
+    @media (max-width: 380px) {
+      grid-template-columns: 0 minmax(0, 1fr) auto;
+      padding-inline: 3px;
+      gap: 2px;
+      & .tln-brand {
+        display: none;
+      }
+      & .tln-nav__tab {
+        font-size: 11px;
+      }
+    }
   }
 }
 

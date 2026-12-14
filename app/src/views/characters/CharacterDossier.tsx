@@ -126,6 +126,36 @@ export function CharacterDossier({ ws, onBack, onChoose, onOpenNode }: Props) {
       >
         {ch.synopsis || "Add an introduction to bring this character into focus."}
       </p>
+      <section className="cast-story-preview" aria-label="Story appearances">
+        <div className="cast-story-preview__heading">
+          <div>
+            <span className="character-dossier__eyebrow">On the page</span>
+            <h3>Story appearances</h3>
+          </div>
+          <button type="button" onClick={() => setSection("story")}>
+            All story links <span aria-hidden="true">→</span>
+          </button>
+        </div>
+        {ctx?.sceneIds.length ? (
+          <div className="cast-story-preview__scenes">
+            {ctx.sceneIds.slice(0, 3).map((id, i) => (
+              <button key={id} type="button" onClick={() => onOpenNode(id)}>
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                <strong>{nodes[id]?.title ?? "Untitled scene"}</strong>
+                <span aria-hidden="true">↗</span>
+              </button>
+            ))}
+            {ctx.sceneIds.length > 3 && <small>+ {ctx.sceneIds.length - 3} more appearances</small>}
+          </div>
+        ) : (
+          <div className="cast-story-preview__empty">
+            <p>No scenes connected yet. Link an appearance to see this character in context.</p>
+            <button type="button" onClick={() => setSection("story")}>
+              Link a scene
+            </button>
+          </div>
+        )}
+      </section>
       {FIELDS.slice(4).some(([k]) => ch[k]?.trim()) && (
         <section className="character-dossier__read" aria-label="Character details">
           {GROUPS.map(([num, title]) => {

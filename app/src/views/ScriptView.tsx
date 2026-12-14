@@ -95,10 +95,10 @@ export default function ScriptView() {
   );
   const sceneId = seq[idx]?.scene.id ?? null;
   const { buffers, scheduleScene, flushScene } = useScriptBuffers(sceneId);
-  const { wrapRef, ...pane } = useSplitPane();
   const scene = sceneId ? nodeMap[sceneId] : undefined;
   const draftText = sceneId ? buffers[sceneId] : undefined;
   const isTemplate = draftText == null && scene?.fountain == null;
+  const { wrapRef, ...pane } = useSplitPane(isTemplate);
   const text = draftText ?? scene?.fountain ?? (scene ? skeletonBody(scene) : "");
   const slug = scene ? slugFor(scene, sceneLocation(scene, locMap)) : "";
   const drafted = seq.reduce(
@@ -163,9 +163,11 @@ export default function ScriptView() {
       </div>
     );
 
-  const previewHidden = pane.collapsed || focusMode;
+  // An empty formatted page adds little while a scene is still at its starter prompt.
+  // Let the writer explicitly reveal it, and remember that choice across scene changes.
+  const previewHidden = focusMode || pane.collapsed;
   const hiddenCls = previewHidden ? " tln-script__pane-hidden" : "";
-  const PreviewIcon = pane.collapsed ? Eye : EyeOff;
+  const PreviewIcon = previewHidden ? Eye : EyeOff;
   const FocusIcon = focusMode ? Minimize : Maximize;
   const vb = "tln-script__view-button";
   const shared = {
@@ -301,12 +303,14 @@ export default function ScriptView() {
                 </button>
               )}
               <button
-                {...btn(`${vb} tln-script__preview-toggle`, () => pane.setCollapsed((v) => !v))}
+                {...btn(`${vb} tln-script__preview-toggle`, () => {
+                  pane.setCollapsed((hidden) => !hidden);
+                })}
                 aria-controls="script-preview"
-                aria-expanded={!pane.collapsed}
+                aria-expanded={!previewHidden}
               >
                 <PreviewIcon size={15} aria-hidden />
-                {pane.collapsed ? "Show preview" : "Hide preview"}
+                {previewHidden ? "Show preview" : "Hide preview"}
               </button>
               <button
                 {...btn(`${vb} tln-script__focus-toggle`, () => setFocusMode((v) => !v))}

@@ -9,9 +9,9 @@ const KEYS: Record<string, (v: number) => number> = {
   End: () => MAX,
 };
 
-export function useSplitPane(initialPct = 50) {
-  const [splitPct, setSplitPct] = useState(initialPct);
-  const [collapsed, setCollapsed] = useState(false);
+export function useSplitPane(initiallyCollapsed: boolean) {
+  const [splitPct, setSplitPct] = useState(50);
+  const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const onDividerKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     const op = KEYS[e.key];

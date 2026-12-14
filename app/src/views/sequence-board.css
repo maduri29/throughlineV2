@@ -357,6 +357,9 @@
   border-radius: 6px;
   gap: 1px;
   font: 650 11px/1 var(--font-mono);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
   user-select: none;
   &[data-draggable="true"] {
     cursor: grab;
@@ -375,7 +378,20 @@
   gap: 4px 8px;
 }
 .sequence-board__title {
-  font: 720 15px/1.25 var(--font-display);
+  font: 740 15px/1.25 var(--font-display);
+  letter-spacing: -0.012em;
+}
+.sequence-board__group > header {
+  gap: 10px;
+  padding-inline: 10px;
+  border-left: 3px solid var(--accent);
+}
+.sb-group-index {
+  min-width: 30px;
+  padding: 5px 4px;
+  color: var(--accent);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
 }
 .sb-status {
   border-radius: 30px;

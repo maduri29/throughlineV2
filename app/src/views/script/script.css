@@ -977,6 +977,30 @@
 .tln-script__ta .cm-content {
   caret-color: var(--ink);
 }
+.tln-script__toolbar-bar {
+  gap: 9px 16px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+}
+.tln-script__tool-actions {
+  gap: 6px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.tln-script__edit {
+  line-height: 1.55;
+}
+.tln-script__metrics span + span {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+.tln-script__starter {
+  line-height: 1.45;
+}
 .tln-script--focus .tln-script__ta .cm-gutters {
   display: none;
 }

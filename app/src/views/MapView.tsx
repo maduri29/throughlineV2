@@ -7,7 +7,7 @@ import {
   useReactFlow,
   type NodeTypes,
 } from "@xyflow/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import GraphCard from "../GraphNode";
 import { useGraphStore } from "../store";
 import MapConnectPicker from "./map/MapConnectPicker";
@@ -82,15 +82,40 @@ function MapInner({ onDetails, onScript }: MapViewProps) {
     setCenterId(id);
   };
   const focusCanvas = () => canvasRef.current?.focus({ preventScroll: true });
-  const fit = () => {
+  const fitCanvas = () => {
     void flow.fitView({
       nodes: ws.focused ? ws.rfNodes.filter((n) => !n.className) : undefined,
       padding: 0.16,
       duration: 0,
       maxZoom: 1.15,
     });
+  };
+  const fit = () => {
+    fitCanvas();
     focusCanvas();
   };
+  const refit = useEffectEvent(fitCanvas);
+
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element || mode !== "canvas") return;
+    // React Flow handles the initial fit, including jumps from the story index.
+    let width = element.clientWidth;
+    let height = element.clientHeight;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (width === element.clientWidth && height === element.clientHeight) return;
+      width = element.clientWidth;
+      height = element.clientHeight;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => refit());
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [mode]);
 
   return (
     <section className="tln-map" aria-label="Story Map">
