@@ -2,22 +2,15 @@ import { ArrowUpRight, Copy, Film, Pencil, Trash2, Users } from "lucide-react";
 import type { GraphNode } from "../../types";
 import type { StoryStats } from "../../data/library";
 
-const palettes = ["dusk", "lagoon", "night", "desert"];
-
-function StoryCover({ seed }: { seed: string }) {
+export function coverForTitle(title: string) {
+  if (title.trim().toLowerCase() === "high water") return 0;
   let hash = 0;
-  for (const ch of seed) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
-  return (
-    <span
-      className="tln-storycover"
-      data-palette={palettes[Math.abs(hash) % palettes.length]}
-      aria-hidden="true"
-    >
-      <span className="tln-storycover__sun" />
-      <span className="tln-storycover__ridge" />
-      <span className="tln-storycover__foreground" />
-    </span>
-  );
+  for (const ch of title.trim().toLowerCase()) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) | 0;
+  return Math.abs(hash) % 4;
+}
+
+function StoryCover({ title }: { title: string }) {
+  return <span className="tln-storycover" data-cover={coverForTitle(title)} aria-hidden="true" />;
 }
 
 export function StoryCard({
@@ -40,9 +33,10 @@ export function StoryCard({
   return (
     <div className="tln-storycard-wrap">
       <button className="tln-storycard" disabled={disabled} onClick={onOpen}>
-        <StoryCover seed={story.id} />
+        <StoryCover title={story.title} />
         <span className="tln-storycard__body">
           <span className="tln-storycard__title">{story.title}</span>
+          {story.format === "movie" && <span className="tln-storycard__by">Movie screenplay</span>}
           {story.author && <span className="tln-storycard__by">by {story.author}</span>}
           {story.synopsis && <span className="tln-storycard__synopsis">{story.synopsis}</span>}
           <span className="tln-storycard__stats">

@@ -97,7 +97,7 @@
 :is(.sb-index button :is(span, svg), .sb-index p, .sequence-board__add) {
   color: var(--ink-2);
 }
-:is(.sb-group-index, .sb-status.drafted, .sequence-board__add:hover) {
+:is(.sb-status.drafted, .sequence-board__add:hover) {
   color: var(--accent);
 }
 :is(.sb-primary, .sb-quiet, .sb-close, .sb-filter-select, .sb-search, .sequence-board__card) {
@@ -383,13 +383,28 @@
 }
 .sequence-board__group > header {
   gap: 10px;
-  padding-inline: 10px;
+  padding-inline: 34px 10px;
   border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, #ffaccb 19%, var(--panel));
+  &:has(details[open]) {
+    z-index: 4;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    inset: 0 auto 0 0;
+    width: 24px;
+    background: url("/art/perf.webp") left top / 24px 48px repeat-y;
+    border-radius: 7px 0 0 7px;
+  }
 }
 .sb-group-index {
   min-width: 30px;
   padding: 5px 4px;
-  color: var(--accent);
+  background: #ffaccb;
+  color: #211753;
+  transform: rotate(-4deg);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }

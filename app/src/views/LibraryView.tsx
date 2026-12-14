@@ -1,3 +1,4 @@
+import StudioCamera from "./StudioCamera";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -20,7 +21,7 @@ import {
   StoryTitleDialog,
   type StoryTitleAction,
 } from "./library/LibraryDialogs";
-import { StoryCard } from "./library/StoryCard";
+import { coverForTitle, StoryCard } from "./library/StoryCard";
 import { useStoryLibrary } from "./library/useStoryLibrary";
 
 export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
@@ -39,7 +40,16 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   const importInput = useRef<HTMLInputElement>(null);
   const newStoryButton = useRef<HTMLButtonElement>(null);
   const empty = library.projects.length === 0;
-  const recent = library.projects.find(({ id }) => id === library.projectId);
+  const [pick, setPick] = useState<string>();
+  const recent =
+    library.projects.find(({ id }) => id === pick) ??
+    library.projects.find(({ id }) => id === library.projectId) ??
+    library.projects[0];
+  const index = recent ? library.projects.indexOf(recent) : 0;
+  function browse(step: number) {
+    const count = library.projects.length;
+    setPick(library.projects[(index + step + count) % count]?.id);
+  }
   const visible = useMemo(
     () => selectStories(library.projects, query, sort, library.stats),
     [library.projects, query, sort, library.stats],
@@ -176,9 +186,14 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
           </p>
         )}
         {empty ? (
-          <section className="tln-library__welcome" aria-labelledby="welcome-title">
-            <DraftSheets />
+          <section
+            className="tln-library__welcome"
+            data-cover={coverForTitle("High Water")}
+            aria-labelledby="welcome-title"
+          >
+            <StudioCamera />
             <div className="tln-library__feature-copy">
+              <p className="tln-library__feature-label">Take one</p>
               <h2 id="welcome-title">Start a screenplay</h2>
               <p>Write a screenplay, map your scenes, and build your cast in one workspace.</p>
               <button
@@ -195,19 +210,36 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             {recent && !query.trim() && (
               <section
                 className="tln-library__welcome tln-library__resume"
+                data-cover={coverForTitle(recent.title)}
                 aria-labelledby="resume-title"
               >
-                <DraftSheets story={recent} />
+                <StudioCamera />
                 <div className="tln-library__feature-copy">
-                  <p className="tln-library__feature-label">Last opened</p>
-                  <h2 id="resume-title">{recent.title}</h2>
+                  <p className="tln-library__feature-label">
+                    {recent.id === library.projectId ? "Last opened" : "On the shelf"} · {index + 1}{" "}
+                    / {library.projects.length}
+                  </p>
+                  <h2 id="resume-title" aria-live="polite">
+                    {recent.title}
+                  </h2>
                   {recent.synopsis && <p>{recent.synopsis}</p>}
+                  {library.projects.length > 1 && (
+                    <div className="shelf-browse">
+                      <button type="button" aria-label="Previous story" onClick={() => browse(-1)}>
+                        ←
+                      </button>
+                      <button type="button" aria-label="Next story" onClick={() => browse(1)}>
+                        →
+                      </button>
+                    </div>
+                  )}
                   <button
                     className="tln-library__sample"
                     disabled={library.pending}
                     onClick={() => void library.open(recent.id)}
                   >
-                    Resume story <ArrowUpRight size={16} aria-hidden="true" />
+                    {recent.id === library.projectId ? "Resume story" : "Open story"}{" "}
+                    <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
                 </div>
               </section>
@@ -306,50 +338,5 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
         </footer>
       </div>
     </main>
-  );
-}
-
-function DraftSheets({ story }: { story?: GraphNode }) {
-  return (
-    <div
-      className="draft-sheets"
-      aria-hidden="true"
-      onPointerMove={(e) => {
-        if (e.pointerType !== "mouse") return;
-        const bounds = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.setProperty("--mx", `${e.clientX - bounds.left}px`);
-        e.currentTarget.style.setProperty("--my", `${e.clientY - bounds.top}px`);
-      }}
-    >
-      <div className="draft-sheets__light" />
-      <div className="draft-sheets__page">
-        {story ? (
-          <div className="draft-title">
-            <strong>{story.title}</strong>
-            {story.author && (
-              <span>
-                Written by
-                <br />
-                {story.author}
-              </span>
-            )}
-          </div>
-        ) : (
-          <>
-            <strong>INT. WRITING ROOM — NIGHT</strong>
-            <i />
-            <i />
-            <i />
-            <div className="draft-sheets__dialogue">
-              <i />
-              <i />
-              <i />
-            </div>
-            <i />
-            <i />
-          </>
-        )}
-      </div>
-    </div>
   );
 }

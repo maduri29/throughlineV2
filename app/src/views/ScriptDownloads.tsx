@@ -56,13 +56,14 @@ export default function ScriptDownloads({ typography, iconOnly }: ScriptDownload
     if (format === "json") return s.exportProject();
     if (format === "fountain") return downloadFountain(project, s.nodes, s.edges);
     const parsed = parseFountain(assembleExport(project, s.nodes, s.edges));
-    const font = getFontOption((typography ?? loadScriptTypography()).fontId);
+    const movie = project.format === "movie";
+    const font = getFontOption(movie ? "courier" : (typography ?? loadScriptTypography()).fontId);
     const fontSheet = new URL("/fonts/screenplay.css", window.location.origin).href;
     const titleMeta = Object.entries(parsed.titlePage)
       .filter(([k]) => k.toLowerCase() !== "title")
       .map(([, lines]) => `<p>${lines.map(esc).join("<br>")}</p>`)
       .join("");
-    const bodyCss = `body{font:${typography?.fontSize ?? 12}pt/${typography?.lineHeight ?? 1.65} ${font.cssFamily};color:#111;max-width:6in;margin:40px auto;padding:24px;text-rendering:optimizeLegibility}`;
+    const bodyCss = `body{font:${movie ? 12 : (typography?.fontSize ?? 12)}pt/${movie ? 1 : (typography?.lineHeight ?? 1.65)} ${font.cssFamily};color:#111;max-width:6in;margin:40px auto;padding:24px;text-rendering:optimizeLegibility}`;
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(project.title)}</title><link rel="stylesheet" href="${esc(fontSheet)}"><style>${bodyCss}${PRINT_STYLES}</style></head><body><div class="print-help"><p>Choose Print, then select “Save as PDF”. Turn off browser headers and footers for a clean script.</p><button type="button" id="print-script" disabled>Preparing print…</button></div><section class="title-page"><h1>${esc(project.title)}</h1>${titleMeta}</section><main>${renderPreview(parsed.els)}</main><script>${PRINT_SCRIPT}</script></body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
     const popup = window.open(url, "_blank");

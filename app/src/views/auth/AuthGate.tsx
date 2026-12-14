@@ -1,4 +1,5 @@
 "use client";
+import StudioCamera from "../StudioCamera";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -293,7 +294,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   return (
     <main className="auth-page doorway">
-      <div className="lookout" aria-hidden="true" />
+      <StudioCamera />
       <section className="auth-card" aria-labelledby="login-heading">
         <div className="studio-brand">
           <Feather size={25} /> Story Lane

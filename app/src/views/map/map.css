@@ -242,12 +242,21 @@
     padding: 12px 14px;
     width: 228px;
     font-size: 12px;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    background-image: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--card-elevated) 34%, transparent),
+      transparent 58%
+    );
+    box-shadow:
+      0 2px 5px -2px color-mix(in srgb, var(--ink) 20%, transparent),
+      0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent);
     transition: 0.15s;
     &:hover {
       border-color: var(--line-strong);
       background: var(--card-elevated);
-      box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.15);
+      box-shadow:
+        0 8px 18px -5px color-mix(in srgb, var(--ink) 26%, transparent),
+        0 3px 7px -3px color-mix(in srgb, var(--ink) 14%, transparent);
       transform: translateY(-1px);
     }
   }

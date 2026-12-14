@@ -159,7 +159,12 @@ export default function App() {
           <ResearchView />
         </Pane>
       ) : !routeId ? (
-        <LibraryView onOpen={(id) => router.push(`/stories/${id}`)} />
+        <LibraryView
+          onOpen={(id) => {
+            const movie = useGraphStore.getState().nodes[id]?.format === "movie";
+            router.push(`/stories/${id}${movie ? "?view=script" : ""}`);
+          }}
+        />
       ) : (
         <>
           <StoryBar

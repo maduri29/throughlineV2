@@ -297,7 +297,7 @@ export function assembleExport(
 ): string {
   const meta: Array<[string, string[]]> = [
     ["Title:", [project.title]],
-    ["Credit:", ["Written by"]],
+    ["Credit:", project.format === "movie" && !project.author ? [] : ["Written by"]],
     ["Author:", project.author ? [project.author] : []],
     ["Draft date:", [new Date().toLocaleDateString()]],
     ["Contact:", project.contact ? project.contact.split("\n") : []],
@@ -312,10 +312,12 @@ export function assembleExport(
   const allEdges = Object.values(edges);
   let currentContainerId: string | null | undefined;
   for (const { container, scene } of scriptSequence(project, nodes, edges)) {
+    if (project.format === "movie" && !scene.fountain?.trim()) continue;
     const cid = container?.id ?? null;
     if (cid !== currentContainerId) {
       currentContainerId = cid;
-      if (container && hasEpisodes) parts.push(`# ${container.title}`);
+      if (project.format !== "movie" && container && hasEpisodes)
+        parts.push(`# ${container.title}`);
     }
     const locEdge = allEdges.find((e) => e.type === "takes_place_at" && e.from === scene.id);
     const locTitle = locEdge ? (nodes[locEdge.to]?.title ?? null) : null;

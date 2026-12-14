@@ -703,8 +703,21 @@
 .rs-ticket__poster {
   flex: 0 0 112px;
   border-radius: 11px 0 0 11px;
-  background: var(--panel);
-  font: 700 30px/1 var(--font-sans);
+  color: #211753;
+  background:
+    repeating-linear-gradient(-35deg, transparent 0 13px, #fff3 13px 20px),
+    var(--ticket-color, #ffda56);
+  font: 800 42px/1 var(--font-display);
+  text-shadow: 2px 3px #ffffff80;
+  .rs-ticket:nth-child(4n + 2) & {
+    --ticket-color: #ffb6cf;
+  }
+  .rs-ticket:nth-child(4n + 3) & {
+    --ticket-color: #94eadb;
+  }
+  .rs-ticket:nth-child(4n) & {
+    --ticket-color: #cbb8ff;
+  }
   & img {
     position: absolute;
     inset: 0;

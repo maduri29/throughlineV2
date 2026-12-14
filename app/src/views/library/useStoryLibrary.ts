@@ -76,9 +76,9 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
       run("Could not duplicate story", () => useGraphStore.getState().duplicateProject(id, title)),
     remove: (id: string) =>
       runOk("Could not delete project", () => useGraphStore.getState().deleteProject(id)),
-    create: (title: string) =>
+    create: (title: string, movie?: { author: string }) =>
       runOk("Could not create story", async () =>
-        onOpen(await useGraphStore.getState().createProject(title.trim())),
+        onOpen(await useGraphStore.getState().createProject(title.trim(), movie)),
       ),
     open: (id: string) =>
       runOk("Could not open story", async () => {

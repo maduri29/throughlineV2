@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import {
   BookOpen,
   Clapperboard,
-  Compass,
   ExternalLink,
   FolderOpen,
   Layers,
@@ -315,12 +314,7 @@ export default function ResearchView() {
                 aria-labelledby="rs-welcome-title"
               >
                 <div className="tln-library__welcome-copy">
-                  <Compass size={32} strokeWidth={1.25} aria-hidden="true" />
-                  <h2 id="rs-welcome-title">
-                    Every story is built
-                    <br />
-                    on research.
-                  </h2>
+                  <h2 id="rs-welcome-title">Start a collection</h2>
                   <p>
                     Collect field notes, interview quotes, articles, and photographs—or scaffold
                     your structure from proven screenplay beat sheets.

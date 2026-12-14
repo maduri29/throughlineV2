@@ -10,26 +10,50 @@ export function CreateStoryForm({
   onCancel,
 }: {
   pending: boolean;
-  onCreate: (title: string) => Promise<boolean>;
+  onCreate: (title: string, movie?: { author: string }) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState("");
+  const [movie, setMovie] = useState(false);
+  const [author, setAuthor] = useState("");
   return (
     <form
       className="tln-library__new"
       aria-label="Create a story"
       onSubmit={(e) => {
         e.preventDefault();
-        if (title.trim() && !pending) void onCreate(title);
+        if (title.trim() && !pending) void onCreate(title, movie ? { author } : undefined);
       }}
     >
-      <label htmlFor="story-title">Give your story a working title</label>
+      <div className="story-format" role="group" aria-label="Story format">
+        <button
+          type="button"
+          disabled={pending}
+          aria-pressed={!movie}
+          onClick={() => setMovie(false)}
+        >
+          Blank story
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          aria-pressed={movie}
+          onClick={() => setMovie(true)}
+        >
+          Movie screenplay
+        </button>
+      </div>
+      <label htmlFor="story-title">
+        {movie
+          ? "Start with one scene. Write in Fountain and export as a screenplay."
+          : "Give your story a working title"}
+      </label>
       <div className="tln-library__new-fields">
         <input
           id="story-title"
           className="tln-library__new-input"
           autoFocus
-          placeholder="Untitled, for now…"
+          placeholder={movie ? "Movie title" : "Untitled, for now…"}
           aria-label="New story title"
           value={title}
           disabled={pending}
@@ -38,12 +62,22 @@ export function CreateStoryForm({
             if (e.key === "Escape" && !pending) onCancel();
           }}
         />
+        {movie && (
+          <input
+            className="tln-library__new-input"
+            aria-label="Written by"
+            placeholder="Written by (optional)"
+            disabled={pending}
+            value={author}
+            onChange={(e) => setAuthor(e.target.value)}
+          />
+        )}
         <button
           className="tln-btn tln-btn--accent"
           disabled={!title.trim() || pending}
           type="submit"
         >
-          {pending ? "Creating…" : "Create"}
+          {pending ? "Creating…" : movie ? "Start writing" : "Create"}
         </button>
         <button className="tln-btn" disabled={pending} onClick={onCancel} type="button">
           Cancel

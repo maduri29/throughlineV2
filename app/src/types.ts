@@ -55,6 +55,7 @@ export type GraphNode = {
   pos?: { x: number; y: number } | null;
   fountain?: string;
   intExt?: "INT." | "EXT." | "EST." | "INT./EXT.";
+  format?: "movie";
   author?: string;
   contact?: string;
   role?: string;

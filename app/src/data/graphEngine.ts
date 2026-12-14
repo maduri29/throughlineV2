@@ -466,9 +466,27 @@ export class GraphEngine {
     });
   }
 
-  public async createProject(title: string): Promise<string> {
+  public async createProject(title: string, movie?: { author: string }): Promise<string> {
     const node: GraphNode = { id: uuidv7(), type: "project", title };
-    await this.storage.putNodes([node]);
+    if (movie) {
+      node.format = "movie";
+      if (movie.author.trim()) node.author = movie.author.trim();
+      const scene: GraphNode = {
+        id: uuidv7(),
+        type: "scene",
+        parentId: node.id,
+        title: "Opening scene",
+        storyTime: { storyDay: null, tod: "Day", eraLabel: null },
+      };
+      node.order = [scene.id];
+      // Write the entire starting graph in one transaction.
+      await this.storage.putStoryCopy({
+        project: node,
+        nodes: [node, scene],
+        edges: [containsEdge(node.id, scene.id)],
+        fileCopies: [],
+      });
+    } else await this.storage.putNodes([node]);
     this.emit({ projects: [...this.state.projects, node] });
     await this.switchProject(node.id);
     return node.id;

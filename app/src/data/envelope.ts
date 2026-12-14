@@ -82,6 +82,7 @@ function readNode(v: unknown, where: string): GraphNode {
   const node: GraphNode = { id, type: type as NodeType, title };
   for (const k of NODE_STRING_FIELDS)
     if (typeof v[k] === "string") Object.assign(node, { [k]: v[k] });
+  if (node.type === "project" && v.format === "movie") node.format = "movie";
   if (typeof v.needsWork === "boolean") node.needsWork = v.needsWork;
   if (Array.isArray(v.order) && v.order.every((x) => typeof x === "string")) node.order = v.order;
   if (isRecord(v.pos) && typeof v.pos.x === "number" && typeof v.pos.y === "number")

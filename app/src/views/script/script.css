@@ -719,16 +719,21 @@
     --accent: #6f4820;
     --character: #623848;
     --warn: #6f4820;
-    --card: #f4ead6;
-    --line: #d9cbb2;
-    --line-strong: #ac987c;
-    --tint: #f0ddba;
+    --card: #f8f6ef;
+    --line: #d9d5c9;
+    --line-strong: #aaa393;
+    --tint: #eee9dc;
     min-height: min(540px, 72vh);
     max-width: 710px;
     margin-inline: auto;
     padding: clamp(16px, 4vw, 58px);
     border-radius: 3px;
-    box-shadow: 0 12px 32px rgb(14 10 4 / 18%);
+    background-color: #f8f6ef;
+    background-image: url("/art/paper.webp");
+    background-repeat: repeat;
+    box-shadow:
+      0 12px 32px rgb(14 10 4 / 18%),
+      0 2px 5px rgb(14 10 4 / 12%);
     color: var(--ink);
     overflow-wrap: anywhere;
     & h2 {

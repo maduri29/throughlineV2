@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, Lightbulb, Pin, Search, Upload } from "lucide-react";
+import { ArrowLeft, Download, Pin, Search, Upload } from "lucide-react";
 import Loader from "./Loader";
 import { ideaLabel } from "../data/boneyard/repository";
 import type { Revision, Thought } from "../data/boneyard/types";
@@ -240,7 +240,6 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
           )}
           {!by.loading && !matches.length && (
             <div className="by-empty">
-              <Lightbulb size={28} />
               <h2>{ideas.length ? "No ideas here yet" : "It doesn’t have to be a story yet."}</h2>
               <p>
                 {term

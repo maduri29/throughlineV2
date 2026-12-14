@@ -13,6 +13,7 @@ import { slugFor } from "../../data/fountain";
 import { bem, btn, groupSequence, sceneLocation, type SequenceItem } from "./scriptWorkspace";
 
 type Props = {
+  movie?: boolean;
   sequence: SequenceItem[];
   effectiveSceneId: string | null;
   locationBySceneId: Map<string, string>;
@@ -27,6 +28,7 @@ type Group = { id: string; title: string; items: Entry[] };
 
 export default function ScriptSequenceRail(props: Props) {
   const { sequence, effectiveSceneId, locationBySceneId, onAddScene } = props;
+  const groupLabel = props.movie ? "sequence" : "episode";
   const [query, setQuery] = useState("");
   const [activeEp, setActiveEp] = useState<string | null>("all");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -147,8 +149,8 @@ export default function ScriptSequenceRail(props: Props) {
     const tip = searching
       ? "Clear search to collapse"
       : isCol
-        ? "Expand episode"
-        : "Collapse episode";
+        ? `Expand ${groupLabel}`
+        : `Collapse ${groupLabel}`;
     const toggle = () => setCollapsed((p) => ({ ...p, [g.id]: !p[g.id] }));
     return (
       <section key={g.id} className="tln-script__ep-group" aria-label={g.title}>
@@ -171,7 +173,7 @@ export default function ScriptSequenceRail(props: Props) {
     );
   };
 
-  const countText = `${sequence.length}${episodes.length > 1 ? ` · ${episodes.length} episodes` : ""}`;
+  const countText = `${sequence.length}${episodes.length > 1 ? ` · ${episodes.length} ${groupLabel}s` : ""}`;
   return (
     <aside className="tln-script__rail" aria-label="Script sequence and scenes">
       {props.onCloseMobileRail && (
@@ -194,7 +196,7 @@ export default function ScriptSequenceRail(props: Props) {
         <Search size={13} className="tln-script__search-icon" aria-hidden="true" />
         <input
           type="search"
-          placeholder="Search scene, slugline, episode..."
+          placeholder={`Search scene, slugline, ${groupLabel}…`}
           aria-label="Search scenes"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -206,7 +208,7 @@ export default function ScriptSequenceRail(props: Props) {
         )}
       </div>
       {episodes.length > 1 && (
-        <div className="tln-script__ep-pills" role="tablist" aria-label="Filter by episode">
+        <div className="tln-script__ep-pills" role="tablist" aria-label={`Filter by ${groupLabel}`}>
           {pills.map((p) => (
             <button
               key={p.id}

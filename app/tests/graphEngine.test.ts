@@ -1,5 +1,7 @@
 import { describe, expect, it, beforeEach } from "bun:test";
 import { GraphEngine, MemoryGraphStorageAdapter } from "../src/data/graphEngine";
+import { assembleExport, scriptSequence } from "../src/data/fountain";
+import { buildEnvelope, parseEnvelope } from "../src/data/envelope";
 import type { GraphEdge, GraphNode } from "../src/types";
 
 describe("GraphEngine (Headless & Decoupled Persistence Seam)", () => {
@@ -9,6 +11,34 @@ describe("GraphEngine (Headless & Decoupled Persistence Seam)", () => {
   beforeEach(() => {
     memoryStorage = new MemoryGraphStorageAdapter();
     engine = new GraphEngine(memoryStorage);
+  });
+
+  it("keeps a movie as one screenplay across saves and backups", async () => {
+    await engine.boot();
+    const id = await engine.createProject("The Last Ferry", { author: "A. Writer" });
+    const first = engine.getState().nodes[id]!.order![0]!;
+    engine.patchNode(first, { fountain: "A ferry leaves.\n\nELI\nWait!" });
+    engine.addScene(id);
+    const end = engine.addScene(id);
+    engine.patchNode(end, { fountain: "The dock is empty." });
+    await engine.forceSave();
+    const reopened = new GraphEngine(memoryStorage);
+    await reopened.boot();
+    const { nodes, edges } = reopened.getState();
+    const project = nodes[id]!;
+    expect(scriptSequence(project, nodes, edges).map((x) => x.scene.id)).toEqual([
+      first,
+      expect.any(String),
+      end,
+    ]);
+    const script = assembleExport(project, nodes, edges);
+    expect(script).toContain("A. Writer");
+    expect(script).toContain("ELI\nWait!");
+    expect(script.indexOf("The dock is empty.")).toBeGreaterThan(script.indexOf("Wait!"));
+    expect(script.match(/INT\./g)).toHaveLength(2);
+    expect(script).not.toContain("[ACTION");
+    const backup = parseEnvelope(JSON.stringify(buildEnvelope(project, nodes, edges)));
+    expect(backup.ok && backup.envelope.project.format).toBe("movie");
   });
 
   it("boots from storage and isolates project scope", async () => {

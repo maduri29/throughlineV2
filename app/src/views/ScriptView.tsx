@@ -97,9 +97,11 @@ export default function ScriptView() {
   const { buffers, scheduleScene, flushScene } = useScriptBuffers(sceneId);
   const scene = sceneId ? nodeMap[sceneId] : undefined;
   const draftText = sceneId ? buffers[sceneId] : undefined;
-  const isTemplate = draftText == null && scene?.fountain == null;
-  const { wrapRef, ...pane } = useSplitPane(isTemplate);
-  const text = draftText ?? scene?.fountain ?? (scene ? skeletonBody(scene) : "");
+  const isTemplate = project?.format !== "movie" && draftText == null && scene?.fountain == null;
+  const { wrapRef, ...pane } = useSplitPane(
+    isTemplate || (project?.format === "movie" && !scene?.fountain),
+  );
+  const text = draftText ?? scene?.fountain ?? (isTemplate && scene ? skeletonBody(scene) : "");
   const slug = scene ? slugFor(scene, sceneLocation(scene, locMap)) : "";
   const drafted = seq.reduce(
     (n, item) => n + Number(Boolean((buffers[item.scene.id] ?? item.scene.fountain)?.trim())),
@@ -202,6 +204,14 @@ export default function ScriptView() {
   const editorBody = scene ? (
     <>
       {focusMode && <p className="tln-script__focus-slug">{slug}</p>}
+      {!focusMode && project.format === "movie" && !text && (
+        <div className="tln-script__starter">
+          <span>
+            Edit the heading above. Write action here, then leave a blank line and put the speaker’s
+            name in CAPS above their dialogue.
+          </span>
+        </div>
+      )}
       {!focusMode && isTemplate && (
         <div className="tln-script__starter">
           <span>Starter text · Replace it to begin your draft.</span>
@@ -347,6 +357,7 @@ export default function ScriptView() {
           </nav>
           <div className="tln-script__workspace">
             <ScriptSequenceRail
+              movie={project.format === "movie"}
               {...shared}
               onAddScene={handleAddScene}
               onMoveScene={(t, c, b) => useGraphStore.getState().moveScene(t, c, b)}
