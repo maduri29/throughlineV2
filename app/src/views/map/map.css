@@ -8,7 +8,6 @@
       color: var(--ink);
     }
     button {
-      -webkit-tap-highlight-color: transparent;
       &:disabled {
         opacity: 0.48;
         cursor: default;
@@ -97,7 +96,7 @@
     border: 1px solid var(--line-strong);
     border-radius: 10px;
     box-shadow: var(--shadow-lg);
-    animation: tln-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: tln-pop 160ms var(--ease-out);
   }
   :is(.map-toggle button, .map-chips button, .map-canvas-controls .map-control) {
     min-height: 29px;
@@ -111,6 +110,7 @@
     z-index: 32;
     padding: 5px;
     min-width: 140px;
+    transform-origin: top right;
     backdrop-filter: blur(12px);
   }
   .tln-addmenu__opt {

@@ -174,12 +174,18 @@
   }
   :is(.tln-script__item-action-btn, .tln-script__rail-empty-btn, .tln-script__rail-add-top),
   :is(.tln-script__ep-add-btn, .tln-script__picker-row, .tln-script__ep-pill, .tln-slug-chip) {
-    transition: all 0.12s ease;
+    transition:
+      background-color 120ms var(--ease-out),
+      border-color 120ms var(--ease-out),
+      color 120ms var(--ease-out);
   }
   :is(.tln-script__mobile-rail-close, .tln-script__scene-picker-btn, .tln-slug-banner__edit-btn),
   :is(.tln-script__mobile-tab, .tln-script__item-wrap, .tln-script__add-btn, .tln-slug-edit__btn),
   :is(.tln-slug-banner, .tln-icon-btn) {
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
   }
   :is(.tln-script__item-slug-preview, .tln-script__scene-picker-ep, .tln-script__ep-group-title),
   :is(.tln-script__picker-name, .tln-script__picker-slug, .tln-slug-banner__title),
@@ -998,6 +1004,9 @@
 }
 .tln-script__edit {
   line-height: 1.55;
+}
+.tln-script__metrics {
+  font-variant-numeric: tabular-nums;
 }
 .tln-script__metrics span + span {
   padding-left: 12px;

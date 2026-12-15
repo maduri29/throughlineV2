@@ -14,6 +14,14 @@
   [data-theme="light"] {
     scrollbar-color: var(--line-strong) transparent;
   }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    overscroll-behavior: none;
+  }
   html,
   body,
   #root {
@@ -26,6 +34,18 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     letter-spacing: -0.011em;
+  }
+  :is(button, a, [role="button"]) {
+    touch-action: manipulation;
+  }
+  :is(button, [role="button"]) {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  @media (pointer: coarse) {
+    :is(input, textarea, select) {
+      font-size: 16px;
+    }
   }
   .tln-app {
     min-width: 0;
@@ -61,7 +81,10 @@
     background: var(--card);
     color: var(--ink-2);
     box-shadow: var(--shadow-sm);
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
     user-select: none;
     box-sizing: border-box;
     &:hover {
@@ -419,7 +442,11 @@
     cursor: pointer;
     color: var(--ink);
     box-shadow: var(--shadow-sm);
-    transition: all 0.15s ease;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out),
+      transform 140ms var(--ease-out);
     white-space: nowrap;
     user-select: none;
     &:hover:not(:disabled) {
@@ -428,7 +455,7 @@
       color: var(--ink);
     }
     &:active:not(:disabled) {
-      transform: scale(0.98);
+      transform: scale(0.97);
     }
     &:focus-visible {
       outline: 2px solid var(--accent);

@@ -75,6 +75,7 @@
 }
 :is(.sb-list, .sb-editor-body, .sb-index) {
   overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 :is(.sb-search svg, .sb-result-count, .sb-close) {
@@ -90,6 +91,7 @@
 :is(.sb-day header span, .sb-time p) {
   color: var(--ink-2);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 :is(.sb-search, .sb-mode button, .sb-chevron, .sb-status, .sequence-board__number, .sb-empty) {
   color: var(--ink-2);

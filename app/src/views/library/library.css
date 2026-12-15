@@ -126,6 +126,7 @@
   max-width: 100%;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: clamp(24px, 6vh, 66px) var(--shell-gutter);
   background: var(--bg);
   & .tln-btn {
@@ -209,7 +210,7 @@
   border-radius: 26px;
   background: var(--poster, #ffd542);
   color: #211753;
-  animation: desk-entrance 360ms ease-out both;
+  animation: desk-entrance 240ms var(--ease-out) both;
   &[data-cover="1"] {
     --poster: #ff9fc0;
   }
@@ -269,8 +270,14 @@
   margin-top: 23px;
   padding: 0 22px;
   font: 600 13px var(--font-sans);
+  transition:
+    background-color 150ms var(--ease-out),
+    transform 140ms var(--ease-out);
   &:hover:not(:disabled) {
     background: #442d87;
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.97);
   }
 }
 .tln-library__resume {
@@ -294,6 +301,7 @@
     white-space: nowrap;
     & span {
       font: 11px var(--font-mono);
+      font-variant-numeric: tabular-nums;
       padding: 4px 8px;
       border-radius: 20px;
     }
@@ -346,13 +354,18 @@
   background: var(--card);
   border-radius: 18px;
   overflow: hidden;
-  transition: 180ms;
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-  }
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
   &:focus-within {
     border-color: var(--accent);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .tln-storycard-wrap:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
   }
 }
 .tln-storycard {
@@ -393,6 +406,7 @@
   padding: 14px 34px 0 0;
   margin-top: auto;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   & > span {
     gap: 6px;
   }
