@@ -132,14 +132,14 @@
   border: 0;
 }
 :is(.rs-scope-filter__select, .rs-capture__input) {
-  border: none !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--ink) !important;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
 }
 :is(.rs-scope-filter__select, .rs-capture__input, .rs-capture__btn, .rs-capture__textarea) {
-  letter-spacing: -0.01em !important;
+  letter-spacing: -0.01em;
 }
 :is(.rs-scope-filter__arrow, .rs-blueprints__hint, .rs-blueprint-card__count, .rs-search__icon),
 :is(.rs-guide-panel__blurb, .rs-guide-panel__file-hint, .rs-capture__meta-row, .rs-capture__hint),
@@ -299,9 +299,9 @@
 .rs-scope-filter__select {
   appearance: none;
   -webkit-appearance: none;
-  background-image: none !important;
-  padding: 6px 32px 6px 34px !important;
-  font: 500 13px/1.4 var(--font-sans) !important;
+  background-image: none;
+  padding: 6px 32px 6px 34px;
+  font: 500 13px/1.4 var(--font-sans);
   & option {
     background: var(--card);
     color: var(--ink);
@@ -365,7 +365,7 @@
 }
 .rs-capture__input {
   padding: 8px 4px;
-  font: 400 13.5px/1.4 var(--font-sans) !important;
+  font: 400 13.5px/1.4 var(--font-sans);
   &::placeholder {
     font: 400 13px var(--font-sans);
   }
@@ -373,8 +373,8 @@
 .rs-capture__btn {
   min-height: 38px;
   padding: 0 16px;
-  font: 600 13px/1 var(--font-sans) !important;
-  color: var(--accent-fg) !important;
+  font: 600 13px/1 var(--font-sans);
+  color: var(--accent-fg);
   transition:
     all 0.15s ease,
     transform 0.1s ease;
@@ -389,7 +389,7 @@
 }
 .rs-capture__textarea {
   padding: 8px 12px;
-  font: 400 13.5px/1.5 var(--font-sans) !important;
+  font: 400 13.5px/1.5 var(--font-sans);
   resize: vertical;
   outline: none;
 }
@@ -795,7 +795,7 @@
     margin-left: auto;
   }
   :is(.rs-scope-filter__select, .rs-capture__btn) {
-    font-size: 13.5px !important;
+    font-size: 13.5px;
   }
   :is(.rs-capture__input-wrap, .rs-capture__btn) {
     min-height: 42px;
@@ -813,7 +813,7 @@
     height: 42px;
   }
   .rs-scope-filter__select {
-    padding: 0 34px 0 38px !important;
+    padding: 0 34px 0 38px;
   }
   .rs-blueprints__cards {
     display: grid;
@@ -888,5 +888,81 @@
   }
   .rs-telugu__count {
     align-self: flex-start;
+  }
+}
+
+.rs-page {
+  background: var(--bg);
+}
+.rs-head {
+  --poster: #94eadb;
+  --art: url("/art/book.webp");
+}
+.rs-welcome {
+  --poster: #cbb8ff;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: clamp(18px, 3vw, 40px);
+  gap: 12px;
+  &::before {
+    content: "";
+    grid-area: 1 / 2;
+    height: 180px;
+    background: url("/art/camera.webp") center/contain no-repeat;
+    transform: rotate(8deg);
+  }
+  & .tln-library__welcome-copy {
+    min-width: 0;
+  }
+  & h2 {
+    font-size: clamp(26px, 3.5vw, 49px);
+  }
+  & p {
+    color: inherit;
+  }
+}
+@media (max-width: 700px) {
+  .rs-welcome::before {
+    grid-area: 1 / 1;
+    height: 115px;
+  }
+}
+:is(.rs-capture, .rs-scope-filter, .rs-tabs) {
+  border-radius: 15px;
+}
+.rs-capture {
+  background: var(--panel);
+  & .tln-btn {
+    border-radius: 999px;
+  }
+}
+.rs-blueprints {
+  background: color-mix(in srgb, #8ae4dd 22%, var(--card));
+  border-radius: 14px;
+}
+.rs-guides {
+  background: color-mix(in srgb, #bfabff 25%, var(--card));
+  border-radius: 14px;
+}
+:is(.rs-blueprint-card, .rs-filter-btn) {
+  border-radius: 14px;
+}
+.rs-card {
+  border-radius: 14px;
+  border-inline-start: 5px solid #5dcbbb;
+}
+.rs-ticket {
+  border-radius: 18px;
+}
+.rs-tabs {
+  border-bottom-color: var(--line-strong);
+}
+.rs-filter-btn--active {
+  background: #94eadb;
+  color: #211753;
+  border-color: transparent;
+  & .rs-filter-count {
+    background: #211753;
+    color: white;
   }
 }

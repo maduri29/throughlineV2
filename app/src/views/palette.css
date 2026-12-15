@@ -50,6 +50,9 @@
   white-space: nowrap;
 }
 
+.tln-palette__search-row {
+  background: color-mix(in srgb, #b8a0ff 22%, var(--card));
+}
 dialog.tln-palette {
   box-sizing: border-box;
   inset: min(12dvh, 112px) 0 auto;
@@ -135,7 +138,8 @@ dialog.tln-palette {
 }
 .tln-palette__item--on {
   border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: var(--tint);
+  border-radius: 14px;
+  background: color-mix(in srgb, #ffda56 24%, var(--card));
   & .tln-palette__arrow {
     opacity: 1;
   }

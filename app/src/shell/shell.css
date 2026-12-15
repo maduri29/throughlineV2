@@ -57,25 +57,181 @@
     flex-shrink: 0;
     width: clamp(210px, 24%, 300px);
   }
+  & .lens-masthead {
+    display: flex;
+    flex-shrink: 0;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: clamp(10px, 1.15vw, 16px) clamp(12px, 1.6vw, 24px);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    & :is(h1, h2) {
+      margin: 0;
+      color: inherit;
+      font: 680 clamp(23px, 2.5vw, 36px) / 1.12 var(--font-display);
+      letter-spacing: -0.034em;
+      overflow-wrap: anywhere;
+    }
+    & p {
+      margin: 4px 0 0;
+      color: var(--ink-2);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+  }
   & .tln-workspace__lens .lens-masthead {
     background: linear-gradient(
       100deg,
       color-mix(in srgb, var(--lens-color) var(--wash, 62%), var(--card)),
       var(--card) 72%
     );
-    & :is(h1, h2) {
-      transform: rotate(-1.5deg);
-      letter-spacing: -0.045em;
-    }
     margin: 0;
     padding: 10px var(--map-pad, var(--cast-pad, var(--sb-pad, clamp(12px, 2vw, 28px))));
     border: 0;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
     & :is(h1, h2) {
+      transform: rotate(-1.5deg);
       font-size: clamp(19px, 1.7vw, 26px);
+      letter-spacing: -0.045em;
+      &::before {
+        content: "";
+        display: inline-block;
+        width: 1.6em;
+        height: 1.6em;
+        vertical-align: middle;
+        margin-right: 0.32em;
+        background: var(--art) center/contain no-repeat;
+        transform: rotate(-9deg);
+      }
     }
   }
+}
+
+.lens-masthead__counts {
+  display: flex;
+  flex-shrink: 0;
+  gap: clamp(8px, 1.05vw, 15px);
+  & > div {
+    display: grid;
+    gap: 3px;
+    align-content: center;
+    padding-inline-start: clamp(7px, 1vw, 14px);
+    border-inline-start: 1px solid var(--line);
+  }
+  & strong {
+    font: 680 clamp(16px, 1.55vw, 23px) / 1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  & span {
+    color: var(--ink-2);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
+.map-hero {
+  --art: url("/art/pin.webp");
+}
+.sequence-board__header {
+  --art: url("/art/slate.webp");
+}
+.cast-hero {
+  --art: url("/art/cast.webp");
+}
+.tln-script__header {
+  --art: url("/art/typewriter.webp");
+}
+
+@container story-lens (max-width: 460px) {
+  .tln-app .lens-masthead {
+    gap: 8px;
+    padding: 9px 11px;
+  }
+  .tln-workspace__lens .lens-masthead :is(h1, h2)::before {
+    width: 1.12em;
+    height: 1.12em;
+    margin-right: 0.15em;
+  }
+}
+
+.tln-app :is(.by-header, .rs-head) {
+  padding: clamp(16px, 2.5vw, 32px);
+  background: var(--poster);
+  color: #211753;
+  border: 0;
+  border-radius: 24px;
+  gap: 16px;
+  flex-wrap: wrap;
+  & > div:first-child {
+    min-width: 0;
+  }
+  &
+    :is(
+      .by-eyebrow,
+      .by-title,
+      .by-subtitle,
+      .tln-library__title,
+      .tln-library__eyebrow,
+      .tln-library__count
+    ) {
+    color: inherit;
+  }
+  & h1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: clamp(31px, 5vw, 68px);
+    line-height: 1.08;
+    transform: rotate(-1deg);
+    &::after {
+      content: "";
+      flex: none;
+      width: 1.35em;
+      height: 1.35em;
+      background: var(--art) center/contain no-repeat;
+      transform: rotate(12deg);
+      filter: drop-shadow(0 4px 2px #28194529);
+    }
+  }
+  & .tln-btn {
+    border-radius: 99px;
+  }
+}
+
+@media (max-width: 700px) {
+  .tln-app :is(.by-header, .rs-head) h1 {
+    gap: 6px;
+    font-size: clamp(26px, 7.4vw, 42px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.lens-masthead, .by-header, .rs-head) :is(h1, h2)::before,
+  :is(.by-header, .rs-head) h1::after {
+    transition: transform 0.3s cubic-bezier(0.2, 1.65, 0.48, 1);
+  }
+  .lens-masthead :is(h1, h2):hover::before,
+  :is(.by-header, .rs-head) h1:hover::after {
+    transform: rotate(6deg) scale(1.1);
+  }
+}
+
+dialog:is(
+  .tln-palette,
+  .tln-diag-dialog,
+  .tln-delete-project,
+  .by-evolve,
+  .script-downloads__sheet
+) {
+  border-radius: 22px;
+  box-shadow:
+    0 6px #241a52,
+    0 24px 72px #160e4d38;
 }
 
 .tln-brand {

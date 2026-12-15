@@ -214,7 +214,9 @@
   }
 }
 .by-filter--on {
-  background: var(--tint);
+  background: #ffb6cf;
+  color: #211753;
+  border-color: transparent;
 }
 .by-collections {
   border-bottom: 1px solid var(--line);
@@ -239,7 +241,10 @@
   grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
 }
 .by-card {
-  border-radius: 9px;
+  background: var(--panel);
+  border-color: var(--line-strong);
+  border-inline-start: 5px solid #ff95b6;
+  border-radius: 14px;
   padding: 22px;
   margin-bottom: 12px;
   & .by-actions {
@@ -446,4 +451,29 @@
   .by-capture__shortcut {
     display: none;
   }
+}
+
+.by-page {
+  background: var(--bg);
+}
+.by-header {
+  --poster: #ffb6cf;
+  --art: url("/art/bulb.webp");
+}
+.by-title {
+  font-family: var(--font-display);
+  font-weight: 760;
+  letter-spacing: -0.065em;
+  text-transform: none;
+}
+.by-capture {
+  border-radius: 15px;
+  border-color: var(--accent);
+  background: color-mix(in srgb, #ffafcf 17%, var(--card));
+}
+.by-actions .tln-btn {
+  border-radius: 14px;
+}
+:is(.by-capture, .by-inspire) .tln-btn {
+  border-radius: 999px;
 }

@@ -272,3 +272,6 @@
     flex-wrap: wrap;
   }
 }
+dialog .tln-diag-head {
+  background: color-mix(in srgb, #b8a0ff 22%, var(--card));
+}

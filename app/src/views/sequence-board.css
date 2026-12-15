@@ -707,3 +707,15 @@
     transition: none;
   }
 }
+.sequence-board h2 {
+  font-family: var(--font-display);
+  font-weight: 760;
+  letter-spacing: -0.065em;
+  text-transform: none;
+}
+.sb-list {
+  background: var(--panel);
+}
+:is(.sb-primary, .sb-scene) {
+  border-radius: 14px;
+}

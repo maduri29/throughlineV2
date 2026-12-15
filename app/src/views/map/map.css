@@ -688,6 +688,22 @@
 }
 
 /* Unlayered so these override @xyflow/react/dist/style.css's unlayered defaults */
+.tln-flow {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--line-strong) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+}
+.tln-flow .tln-card {
+  border-radius: 14px;
+  background-image: linear-gradient(
+    125deg,
+    color-mix(in srgb, #ffda56 18%, transparent),
+    transparent 64%
+  );
+}
+.map-toolbar button {
+  border-radius: 14px;
+}
 .tln-flow .react-flow__edge-textbg {
   fill: var(--card);
   stroke: var(--line);

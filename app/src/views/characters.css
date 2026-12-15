@@ -757,3 +757,16 @@
     overflow-wrap: anywhere;
   }
 }
+
+.characters-workspace .tln-btn {
+  border-radius: 14px;
+}
+.characters-roster__item.is-selected {
+  background: color-mix(in srgb, #bca4ff 28%, var(--card));
+  box-shadow: inset 4px 0 #9f75ff;
+}
+@container story-lens (max-width: 760px) {
+  .characters-workspace .characters-roster {
+    width: clamp(155px, 30%, 220px);
+  }
+}
