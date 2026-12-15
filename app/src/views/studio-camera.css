@@ -7,28 +7,28 @@
   isolation: isolate;
   &::before {
     content: "";
-    width: min(100%, 730px);
-    aspect-ratio: 30/23;
+    width: min(100%, 320px);
+    aspect-ratio: 1 / 1;
     background: url(/art/camera.webp) center/contain no-repeat;
-    transform: rotate(-9deg);
-    filter: drop-shadow(0 14px 7px #45195a26);
+    transform: rotate(0deg);
+    filter: drop-shadow(0 18px 22px rgba(33, 23, 83, 0.22));
   }
   &::after {
     content: "";
     position: absolute;
-    bottom: 5%;
-    width: 56%;
-    height: 6%;
+    bottom: 8%;
+    width: 58%;
+    height: 10%;
     z-index: -1;
-    background: radial-gradient(ellipse, #5c2b762b, transparent 70%);
+    background: radial-gradient(ellipse, rgba(33, 23, 83, 0.18), transparent 72%);
   }
   @media (prefers-reduced-motion: no-preference) {
     &::before {
-      transition: transform 350ms cubic-bezier(0.25, 1.6, 0.4, 1);
-      transform: translateY(var(--lift, 0px)) rotate(calc(-9deg + var(--tilt, 0deg)));
+      transition: transform 320ms var(--ease-out);
+      transform: translateY(var(--lift, 0px)) rotate(var(--tilt, 0deg));
     }
     &:active::before {
-      transform: scale(0.91) rotate(6deg);
+      transform: scale(0.95) rotate(3deg);
     }
   }
 }
