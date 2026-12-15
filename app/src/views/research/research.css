@@ -21,7 +21,10 @@
   flex: none;
 }
 :is(.rs-card__title, .rs-beat-row, .tln-beat) {
-  transition: 0.12s ease;
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
 }
 .rs-beat-row--done {
   background: rgba(0, 0, 0, 0.04);
@@ -239,7 +242,10 @@
 :is(.rs-scope-filter, .rs-filter-btn, .rs-card__scope-select, .tln-ref__scope),
 :is(.rs-field-input, .rs-field-textarea, .rs-capture__textarea, .rs-search),
 .rs-ticket__actions .tln-btn {
-  transition: 0.15s ease;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
 }
 :is(.rs-scope-filter, .rs-filter-btn, .rs-card, .rs-beat-row, .tln-beat):hover,
 .rs-telugu .rs-ticket:hover .rs-ticket__face {
@@ -360,7 +366,9 @@
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: 0.18s ease;
+  transition:
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
 }
 :is(.rs-capture:focus-within, .rs-capture--active) {
   box-shadow:

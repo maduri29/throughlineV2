@@ -123,7 +123,9 @@
     padding: 8px 10px;
     border-radius: 6px;
     color: var(--ink);
-    transition: 0.12s;
+    transition:
+      background-color 120ms var(--ease-out),
+      color 120ms var(--ease-out);
     &:hover {
       background: var(--tint);
       color: var(--accent);
@@ -190,8 +192,10 @@
       border-radius: 999px;
       background: var(--accent);
       border: 2px solid var(--card);
-      transition: 0.15s;
-      transition-property: scale, background, box-shadow;
+      transition:
+        scale 150ms var(--ease-out),
+        background-color 150ms var(--ease-out),
+        box-shadow 150ms var(--ease-out);
       &:hover {
         scale: 1.35;
         background: var(--accent-hover, var(--accent));
@@ -225,8 +229,9 @@
       border-bottom: 1px solid var(--line) !important;
       color: var(--ink-2) !important;
       fill: var(--ink-2) !important;
-      transition: 0.15s;
-      transition-property: background, color;
+      transition:
+        background-color 150ms var(--ease-out),
+        color 150ms var(--ease-out);
       &:hover {
         background: var(--tint) !important;
         color: var(--accent) !important;
@@ -250,7 +255,11 @@
     box-shadow:
       0 2px 5px -2px color-mix(in srgb, var(--ink) 20%, transparent),
       0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent);
-    transition: 0.15s;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      box-shadow 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
     &:hover {
       border-color: var(--line-strong);
       background: var(--card-elevated);

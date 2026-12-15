@@ -34,7 +34,7 @@
 
 .tln-diag-dialog {
   width: min(680px, 92vw);
-  max-height: 85vh;
+  max-height: 85dvh;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
