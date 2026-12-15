@@ -1,4 +1,4 @@
-:is(.rs-blueprint-card, .rs-search__clear, .rs-filter-btn, .rs-card__title) {
+:is(.rs-blueprint-card, .rs-search__clear, .rs-filter-btn, .rs-card__title, .rs-card__toggle-icon) {
   all: unset;
 }
 :is(.rs-blueprint-card, .rs-search__clear, .rs-filter-btn, .rs-card__title, .rs-scope-filter),

@@ -11,6 +11,8 @@ export function AppHeader({
   bootError,
   toggleTheme,
   onOpenPalette,
+  onPrefetchSection,
+  onPrefetchPalette,
 }: {
   section: "stories" | "boneyard" | "research" | "story";
   theme: "dark" | "light";
@@ -18,6 +20,8 @@ export function AppHeader({
   bootError: string | null;
   toggleTheme: () => void;
   onOpenPalette: () => void;
+  onPrefetchSection?: (id: string) => void;
+  onPrefetchPalette?: () => void;
 }) {
   const [compact, setCompact] = useState(() => {
     try {
@@ -79,6 +83,8 @@ export function AppHeader({
                 title={compact ? sec.label : undefined}
                 aria-current={current}
                 className={`tln-nav__tab${current ? " tln-nav__tab--on" : ""}`}
+                onPointerEnter={() => onPrefetchSection?.(sec.id)}
+                onFocus={() => onPrefetchSection?.(sec.id)}
               >
                 {sec.icon}
                 <span className="tln-nav__label">{sec.label}</span>
@@ -90,6 +96,8 @@ export function AppHeader({
           <button
             className="tln-quick-search"
             onClick={onOpenPalette}
+            onPointerEnter={onPrefetchPalette}
+            onFocus={onPrefetchPalette}
             aria-label="Quick search"
             aria-haspopup="dialog"
             aria-keyshortcuts="Control+k Meta+k"

@@ -26,7 +26,12 @@ export default function ScriptTypographyMenu({
 }: Props) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const close = () => setOpen(false);
+  const closeAndReturnFocus = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
   useOutsideClose(open, containerRef, close);
   const currentFont = getFontOption(typography.fontId);
   const patch = (next: Partial<ScriptTypographyState>) => onChange({ ...typography, ...next });
@@ -55,14 +60,29 @@ export default function ScriptTypographyMenu({
   const popover = open && (
     <>
       <div className="tln-script-typo__scrim" aria-hidden="true" onClick={close} />
-      <div className="tln-script-typo__popover" role="dialog" aria-label="Script Typography">
+      <div
+        className="tln-script-typo__popover"
+        role="dialog"
+        aria-label="Script Typography"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            closeAndReturnFocus();
+          }
+        }}
+      >
         <div className="tln-script-typo__handle" aria-hidden="true" />
         <div className="tln-script-typo__header">
           <div>
             <div className="tln-script-typo__title">Telugu & Script Typography</div>
             <div className="tln-script-typo__sub">తెలుగు ఫాంట్ & అక్షర అమరికలు</div>
           </div>
-          <button {...btn("tln-script-typo__close", close)} aria-label="Close typography menu">
+          <button
+            type="button"
+            className="tln-script-typo__close"
+            onClick={closeAndReturnFocus}
+            aria-label="Close typography menu"
+          >
             ×
           </button>
         </div>
@@ -113,8 +133,10 @@ export default function ScriptTypographyMenu({
   return (
     <div className="tln-script-typo" ref={containerRef}>
       <button
+        ref={triggerRef}
         {...btn(bem("tln-script-typo__btn", compact, "--compact"), () => setOpen((p) => !p), tip)}
         aria-label="Screenplay typography and Telugu fonts"
+        aria-haspopup="dialog"
         aria-expanded={open}
       >
         <Type size={15} aria-hidden="true" />

@@ -25,16 +25,17 @@ import {
 import { coverForTitle, StoryCard } from "./library/StoryCard";
 import { useStoryLibrary } from "./library/useStoryLibrary";
 
+type LibraryModal =
+  | { kind: "none" }
+  | { kind: "create" }
+  | { kind: "title"; action: StoryTitleAction; story: GraphNode }
+  | { kind: "delete"; story: GraphNode };
+
 export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
   const library = useStoryLibrary(onOpen);
-  const [naming, setNaming] = useState(false);
-  const [titleAction, setTitleAction] = useState<{
-    action: StoryTitleAction;
-    story: GraphNode;
-  } | null>(null);
+  const [modal, setModal] = useState<LibraryModal>({ kind: "none" });
   const [notice, setNotice] = useState("");
   const titleActionTrigger = useRef<HTMLButtonElement>(null);
-  const [deleting, setDeleting] = useState<GraphNode | null>(null);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [sort, setSort] = useState<StorySort>("library");
@@ -64,11 +65,11 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     titleActionTrigger.current = trigger;
     setNotice("");
     library.clearError();
-    setTitleAction({ action, story });
+    setModal({ kind: "title", action, story });
   }
 
   function closeTitleAction() {
-    setTitleAction(null);
+    setModal({ kind: "none" });
     requestAnimationFrame(() =>
       (titleActionTrigger.current?.isConnected
         ? titleActionTrigger.current
@@ -78,8 +79,8 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   }
 
   async function confirmTitleAction(title: string) {
-    if (!titleAction) return;
-    const { action, story } = titleAction;
+    if (modal.kind !== "title") return;
+    const { action, story } = modal;
     if (action === "rename") {
       if (!(await library.rename(story.id, title))) return;
       setNotice(`Renamed “${story.title}” to “${title}”.`);
@@ -100,14 +101,14 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   return (
     <main className="tln-library">
       <div className="tln-library__inner">
-        {titleAction && (
+        {modal.kind === "title" && (
           <StoryTitleDialog
-            action={titleAction.action}
-            originalTitle={titleAction.story.title}
+            action={modal.action}
+            originalTitle={modal.story.title}
             suggestedTitle={
-              titleAction.action === "duplicate"
-                ? suggestedCopyTitle(titleAction.story.title, library.projects)
-                : titleAction.story.title
+              modal.action === "duplicate"
+                ? suggestedCopyTitle(modal.story.title, library.projects)
+                : modal.story.title
             }
             pending={library.pending}
             error={library.error}
@@ -115,13 +116,13 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             onConfirm={(title) => void confirmTitleAction(title)}
           />
         )}
-        {deleting && (
+        {modal.kind === "delete" && (
           <DeleteStoryDialog
-            title={deleting.title}
+            title={modal.story.title}
             pending={library.pending}
-            onCancel={() => setDeleting(null)}
+            onCancel={() => setModal({ kind: "none" })}
             onConfirm={async () => {
-              if (await library.remove(deleting.id)) setDeleting(null);
+              if (await library.remove(modal.story.id)) setModal({ kind: "none" });
             }}
             error={library.error}
           />
@@ -154,18 +155,18 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
               ref={newStoryButton}
               className="tln-btn tln-btn--accent"
               disabled={library.pending}
-              aria-expanded={naming}
-              onClick={() => setNaming(true)}
+              aria-expanded={modal.kind === "create"}
+              onClick={() => setModal({ kind: "create" })}
             >
               <Plus size={16} aria-hidden="true" /> New story
             </button>
           </div>
         </header>
-        {naming && (
+        {modal.kind === "create" && (
           <CreateStoryForm
             pending={library.pending}
             onCancel={() => {
-              setNaming(false);
+              setModal({ kind: "none" });
               newStoryButton.current?.focus();
             }}
             onCreate={library.create}
@@ -176,7 +177,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             {notice}
           </p>
         )}
-        {library.error && !titleAction && (
+        {library.error && modal.kind !== "title" && (
           <p className="tln-library__error" role="alert">
             {library.error}
           </p>
@@ -313,7 +314,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                     key={story.id}
                     story={story}
                     stats={library.stats[story.id]}
-                    onDelete={() => setDeleting(story)}
+                    onDelete={() => setModal({ kind: "delete", story })}
                     onRename={(trigger) => beginTitleAction("rename", story, trigger)}
                     onDuplicate={(trigger) => beginTitleAction("duplicate", story, trigger)}
                     disabled={library.pending}

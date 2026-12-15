@@ -124,9 +124,15 @@ export function ReferenceCard({
           >
             <span aria-hidden="true">✕</span>
           </button>
-          <span className="rs-card__toggle-icon" onClick={onToggle} aria-hidden="true">
-            <ChevronDown size={16} />
-          </span>
+          <button
+            type="button"
+            className="rs-card__toggle-icon"
+            aria-expanded={open}
+            aria-label={open ? `Collapse “${r.title}”` : `Expand “${r.title}”`}
+            onClick={onToggle}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
       {!open && fileChips}

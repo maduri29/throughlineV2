@@ -10,18 +10,41 @@ import { useGlobalShortcuts } from "./shell/useGlobalShortcuts";
 import { useAutoSync } from "./shell/useAutoSync";
 import Loader from "./views/Loader";
 import LibraryView from "./views/LibraryView";
-import Inspector from "./views/Inspector";
 import ConnectionAdd from "./views/ConnectionAdd";
 import { StoryOrigins } from "./views/boneyard/StoryOrigins";
 
-const MapView = lazy(() => import("./views/MapView"));
-const TimelineView = lazy(() => import("./views/TimelineView"));
-const CharactersView = lazy(() => import("./views/CharactersView"));
-const BoneyardView = lazy(() => import("./views/BoneyardView"));
-const ResearchView = lazy(() => import("./views/ResearchView"));
-const ScriptView = lazy(() => import("./views/ScriptView"));
-const Palette = lazy(() => import("./views/Palette"));
-const StoryDiagnosticsModal = lazy(() => import("./views/StoryDiagnosticsModal"));
+const loadMap = () => import("./views/MapView");
+const loadTimeline = () => import("./views/TimelineView");
+const loadCharacters = () => import("./views/CharactersView");
+const loadBoneyard = () => import("./views/BoneyardView");
+const loadResearch = () => import("./views/ResearchView");
+const loadScript = () => import("./views/ScriptView");
+const loadInspector = () => import("./views/Inspector");
+const loadPalette = () => import("./views/Palette");
+const loadDiagnostics = () => import("./views/StoryDiagnosticsModal");
+
+const MapView = lazy(loadMap);
+const TimelineView = lazy(loadTimeline);
+const CharactersView = lazy(loadCharacters);
+const BoneyardView = lazy(loadBoneyard);
+const ResearchView = lazy(loadResearch);
+const ScriptView = lazy(loadScript);
+const Inspector = lazy(loadInspector);
+const Palette = lazy(loadPalette);
+const StoryDiagnosticsModal = lazy(loadDiagnostics);
+
+const LENS_LOADERS: Record<Lens, () => Promise<unknown>> = {
+  map: loadMap,
+  timeline: loadTimeline,
+  characters: loadCharacters,
+  script: loadScript,
+};
+
+const prefetchSection = (id: string) => {
+  if (id === "boneyard") void loadBoneyard();
+  else if (id === "research") void loadResearch();
+};
+const prefetchLens = (id: Lens) => void LENS_LOADERS[id]();
 
 const Pane = ({
   label,
@@ -149,6 +172,8 @@ export default function App() {
         bootError={bootError}
         toggleTheme={toggleTheme}
         onOpenPalette={() => setPaletteOpen(true)}
+        onPrefetchSection={prefetchSection}
+        onPrefetchPalette={() => void loadPalette()}
       />
       {section === "boneyard" ? (
         <Pane label="Loading Boneyard…">
@@ -179,6 +204,8 @@ export default function App() {
             onRedo={redo}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             onSelectLens={selectLens}
+            onPrefetchLens={prefetchLens}
+            onPrefetchDiagnostics={() => void loadDiagnostics()}
           />
           <div className="tln-workspace">
             <StoryOrigins
@@ -236,7 +263,9 @@ export default function App() {
             </div>
             {lens === "map" && hasSelection && (
               <div id="story-details" className={`tln-dock${detailsOpen ? " tln-dock--open" : ""}`}>
-                <Inspector />
+                <Suspense fallback={null}>
+                  <Inspector />
+                </Suspense>
                 <ConnectionAdd />
               </div>
             )}

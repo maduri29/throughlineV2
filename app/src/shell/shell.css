@@ -553,6 +553,11 @@ dialog:is(
       color: var(--ink);
       opacity: 1;
     }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      opacity: 1;
+    }
   }
   .tln-header[data-compact="true"] {
     & .tln-header__top {

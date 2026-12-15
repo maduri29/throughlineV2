@@ -24,6 +24,8 @@ export function StoryBar({
   onRedo,
   onOpenDiagnostics,
   onSelectLens,
+  onPrefetchLens,
+  onPrefetchDiagnostics,
 }: {
   projectTitle?: string;
   canUndo: boolean;
@@ -36,6 +38,8 @@ export function StoryBar({
   onRedo: () => void;
   onOpenDiagnostics: () => void;
   onSelectLens: (lens: Lens) => void;
+  onPrefetchLens?: (lens: Lens) => void;
+  onPrefetchDiagnostics?: () => void;
 }) {
   const local = isLocalStudio();
   const saveLabel = SAVE_LABEL[status] ?? "Saved";
@@ -81,6 +85,8 @@ export function StoryBar({
               tabIndex={on ? 0 : -1}
               className={`tln-lens-tab${on ? " tln-lens-tab--on" : ""}`}
               onClick={() => onSelectLens(item.id)}
+              onPointerEnter={() => onPrefetchLens?.(item.id)}
+              onFocus={() => onPrefetchLens?.(item.id)}
             >
               {on && <span aria-hidden="true" className="tln-lens-highlight" />}
               {item.icon}
@@ -114,6 +120,8 @@ export function StoryBar({
         <button
           className="tln-tool tln-tool--lone"
           onClick={onOpenDiagnostics}
+          onPointerEnter={onPrefetchDiagnostics}
+          onFocus={onPrefetchDiagnostics}
           title="Story health diagnostics"
           aria-label="Story Health Diagnostics"
         >
