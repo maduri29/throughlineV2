@@ -5,7 +5,7 @@ import { summarizeStories, type StoryStats } from "../../data/library";
 import type { StoryCopyResult } from "../../data/storyCopies";
 import type { GraphEdge, GraphNode } from "../../types";
 
-export function useStoryLibrary(onOpen: (id: string) => void) {
+export function useStoryLibrary(onOpen: (id: string, view?: "script") => void) {
   const projects = useGraphStore((s) => s.projects);
   const projectId = useGraphStore((s) => s.projectId);
   const durability = useGraphStore((s) => s.durability);
@@ -80,10 +80,10 @@ export function useStoryLibrary(onOpen: (id: string) => void) {
       runOk("Could not create story", async () =>
         onOpen(await useGraphStore.getState().createProject(title.trim(), movie)),
       ),
-    open: (id: string) =>
+    open: (id: string, view?: "script") =>
       runOk("Could not open story", async () => {
         await useGraphStore.getState().switchProject(id);
-        onOpen(id);
+        onOpen(id, view);
       }),
     sample: () =>
       runOk("Could not open sample", async () => {

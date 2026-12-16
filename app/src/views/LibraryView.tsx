@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
+  FilePenLine,
   LayoutGrid,
   List,
   Plus,
@@ -31,7 +31,7 @@ type LibraryModal =
   | { kind: "title"; action: StoryTitleAction; story: GraphNode }
   | { kind: "delete"; story: GraphNode };
 
-export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }) {
+export default function LibraryView({ onOpen }: { onOpen: (id: string, view?: "script") => void }) {
   const library = useStoryLibrary(onOpen);
   const [modal, setModal] = useState<LibraryModal>({ kind: "none" });
   const [notice, setNotice] = useState("");
@@ -40,6 +40,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [sort, setSort] = useState<StorySort>("library");
   const importInput = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const newStoryButton = useRef<HTMLButtonElement>(null);
   const empty = library.projects.length === 0;
   const [pick, setPick] = useState<string>();
@@ -56,6 +57,12 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
     () => selectStories(library.projects, query, sort, library.stats),
     [library.projects, query, sort, library.stats],
   );
+  const searching = Boolean(query.trim());
+
+  function clearSearch() {
+    setQuery("");
+    searchInput.current?.focus();
+  }
 
   function beginTitleAction(
     action: StoryTitleAction,
@@ -209,7 +216,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
           </section>
         ) : (
           <>
-            {recent && !query.trim() && (
+            {recent && !searching && (
               <section
                 className="tln-library__welcome tln-library__resume"
                 data-cover={coverForTitle(recent.title)}
@@ -229,10 +236,10 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                     <button
                       className="tln-library__sample"
                       disabled={library.pending}
-                      onClick={() => void library.open(recent.id)}
+                      onClick={() => void library.open(recent.id, "script")}
                     >
-                      {recent.id === library.projectId ? "Resume story" : "Open story"}{" "}
-                      <ArrowUpRight size={16} aria-hidden="true" />
+                      {recent.id === library.projectId ? "Continue writing" : "Open script"}{" "}
+                      <FilePenLine size={16} aria-hidden="true" />
                     </button>
                     {library.projects.length > 1 && (
                       <div className="shelf-browse" role="group" aria-label="Browse stories">
@@ -255,20 +262,27 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
             <div className="tln-library__toolbar">
               <div>
                 <h2>
-                  All stories <span>{library.projects.length}</span>
+                  {searching ? "Search results" : "All stories"} <span>{visible.length}</span>
                 </h2>
               </div>
               <div className="tln-library__filters">
                 <div className="tln-library__search">
                   <Search size={16} aria-hidden="true" />
                   <input
+                    ref={searchInput}
                     aria-label="Search stories"
                     placeholder="Find a story…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && query) {
+                        e.stopPropagation();
+                        clearSearch();
+                      }
+                    }}
                   />
                   {query && (
-                    <button aria-label="Clear search" onClick={() => setQuery("")}>
+                    <button aria-label="Clear search" onClick={clearSearch}>
                       <X size={14} aria-hidden="true" />
                     </button>
                   )}
@@ -327,7 +341,7 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string) => void }
                 <Search size={24} aria-hidden="true" />
                 <h3>No stories found</h3>
                 <p>Try another title, author, or phrase.</p>
-                <button className="tln-btn" onClick={() => setQuery("")}>
+                <button className="tln-btn" onClick={clearSearch}>
                   Clear search
                 </button>
               </div>

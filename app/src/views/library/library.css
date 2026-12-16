@@ -716,6 +716,21 @@
   }
   .tln-library__resume {
     min-height: 0;
+    & .studio-camera {
+      padding: 6px 0 0;
+      &::before {
+        width: min(43vw, 170px);
+      }
+    }
+    & .tln-library__feature-copy {
+      padding-block: 4px 24px;
+    }
+    & h2 {
+      font-size: clamp(28px, 8vw, 44px);
+    }
+    & .tln-library__resume-actions {
+      margin-top: 16px;
+    }
   }
   .tln-library__resume-actions .tln-library__sample {
     flex: 1 1 auto;
