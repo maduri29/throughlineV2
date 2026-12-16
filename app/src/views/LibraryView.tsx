@@ -157,6 +157,15 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string, view?: "s
               )}
               Sound effects {sounds ? "on" : "off"}
             </button>
+            {sounds && (
+              <button
+                type="button"
+                className="tln-btn"
+                onClick={() => prepareSound("foley-paper-slide")()}
+              >
+                Test sound
+              </button>
+            )}
             <button
               className="tln-btn"
               disabled={library.pending}

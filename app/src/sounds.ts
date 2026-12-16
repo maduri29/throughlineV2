@@ -30,7 +30,7 @@ export function setSoundEnabled(enabled: boolean) {
 export function prepareSound(name: "click-clip-soft" | "foley-paper-slide") {
   if (!soundEnabled() || !window.AudioContext) return () => {};
   const ticket = ++generation;
-  const deadline = performance.now() + 600;
+
   const ready = (async () => {
     const ctx = (context ??= new AudioContext());
     const resumed = ctx.resume();
@@ -48,6 +48,7 @@ export function prepareSound(name: "click-clip-soft" | "foley-paper-slide") {
   })().catch(() => undefined);
 
   return () => {
+    const deadline = performance.now() + 600;
     void ready
       .then((result) => {
         if (
@@ -61,7 +62,8 @@ export function prepareSound(name: "click-clip-soft" | "foley-paper-slide") {
           return;
         const { ctx, buffer } = result;
         const gain = ctx.createGain();
-        gain.gain.value = 0.35;
+        // Match both peaks near -10 dBFS, leaving headroom for the transient.
+        gain.gain.value = name === "foley-paper-slide" ? 2.2 : 1.1;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(gain).connect(ctx.destination);
