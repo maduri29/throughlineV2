@@ -1,3 +1,4 @@
+import { prepareSound, soundEnabled, setSoundEnabled } from "../sounds";
 import StudioCamera from "./StudioCamera";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -10,6 +11,8 @@ import {
   Search,
   ShieldCheck,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { describeUsage } from "../data/durability";
@@ -32,6 +35,7 @@ type LibraryModal =
   | { kind: "delete"; story: GraphNode };
 
 export default function LibraryView({ onOpen }: { onOpen: (id: string, view?: "script") => void }) {
+  const [sounds, setSounds] = useState(soundEnabled);
   const library = useStoryLibrary(onOpen);
   const [modal, setModal] = useState<LibraryModal>({ kind: "none" });
   const [notice, setNotice] = useState("");
@@ -141,6 +145,20 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string, view?: "s
           <div className="tln-library__actions">
             <button
               className="tln-btn"
+              type="button"
+              aria-label="Sound effects"
+              aria-pressed={sounds}
+              onClick={() => setSounds(setSoundEnabled(!sounds))}
+            >
+              {sounds ? (
+                <Volume2 size={15} aria-hidden="true" />
+              ) : (
+                <VolumeX size={15} aria-hidden="true" />
+              )}
+              Sound effects {sounds ? "on" : "off"}
+            </button>
+            <button
+              className="tln-btn"
               disabled={library.pending}
               onClick={() => importInput.current?.click()}
             >
@@ -236,7 +254,10 @@ export default function LibraryView({ onOpen }: { onOpen: (id: string, view?: "s
                     <button
                       className="tln-library__sample"
                       disabled={library.pending}
-                      onClick={() => void library.open(recent.id, "script")}
+                      onClick={() => {
+                        prepareSound("foley-paper-slide")();
+                        void library.open(recent.id, "script");
+                      }}
                     >
                       {recent.id === library.projectId ? "Continue writing" : "Open script"}{" "}
                       <FilePenLine size={16} aria-hidden="true" />

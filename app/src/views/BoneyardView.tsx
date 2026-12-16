@@ -1,3 +1,4 @@
+import { prepareSound } from "../sounds";
 import { useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Pin, Search, Upload } from "lucide-react";
@@ -115,7 +116,9 @@ export default function BoneyardView({ onGrown }: { onGrown: (id: string) => voi
     setChosen((ids) => (checked ? [...ids, id] : ids.filter((x) => x !== id)));
 
   async function capture(text: string, onError: (message: string) => void) {
+    const confirmCapture = prepareSound("click-clip-soft");
     const kept = await by.run(() => by.capture(text), onError);
+    if (kept) confirmCapture();
     if (kept) setNotice("Idea kept. Leave another whenever it arrives.");
     return kept;
   }
