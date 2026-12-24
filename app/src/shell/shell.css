@@ -25,15 +25,17 @@
     min-height: 82px;
     padding-inline: var(--shell-gutter);
     flex-shrink: 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-    background: #23194e;
-    color: #f6f9ef;
-    --ink: #f6f9ef;
-    --ink-2: #e1daf8;
-    --line: #483a70;
-    --line-strong: #72649b;
-    --accent: #ffda56;
-    --tint: #49377d;
+    border-bottom: 1px solid var(--shell-line);
+    background: var(--shell);
+    color: var(--shell-ink);
+    --ink: var(--shell-ink);
+    --ink-2: var(--shell-muted);
+    --line: var(--shell-line);
+    --line-strong: var(--shell-line-strong);
+    --accent: var(--shell-accent);
+    --accent-fg: var(--shell-accent-fg);
+    --tint: var(--shell-hover);
+    --card: var(--shell-hover);
     z-index: 100;
   }
   & > .tln-story-bar {
@@ -72,8 +74,8 @@
     & :is(h1, h2) {
       margin: 0;
       color: inherit;
-      font: 680 clamp(23px, 2.5vw, 36px) / 1.12 var(--font-display);
-      letter-spacing: -0.034em;
+      font: 650 clamp(20px, 2vw, 26px) / 1.2 var(--font-display);
+      letter-spacing: -0.02em;
       overflow-wrap: anywhere;
     }
     & p {
@@ -84,30 +86,16 @@
     }
   }
   & .tln-workspace__lens .lens-masthead {
-    background: linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--lens-color) var(--wash, 62%), var(--card)),
-      var(--card) 72%
-    );
+    background: var(--card);
     margin: 0;
-    padding: 10px var(--map-pad, var(--cast-pad, var(--sb-pad, clamp(12px, 2vw, 28px))));
+    padding: 12px var(--map-pad, var(--cast-pad, var(--sb-pad, clamp(12px, 2vw, 28px))));
     border: 0;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
     & :is(h1, h2) {
-      transform: rotate(-1.5deg);
-      font-size: clamp(19px, 1.7vw, 26px);
-      letter-spacing: -0.045em;
-      &::before {
-        content: "";
-        display: inline-block;
-        width: 1.6em;
-        height: 1.6em;
-        vertical-align: middle;
-        margin-right: 0.32em;
-        background: var(--art) center/contain no-repeat;
-        transform: rotate(-9deg);
-      }
+      transform: none;
+      font-size: clamp(18px, 1.5vw, 22px);
+      letter-spacing: -0.02em;
     }
   }
 }
@@ -152,19 +140,14 @@
     gap: 8px;
     padding: 9px 11px;
   }
-  .tln-workspace__lens .lens-masthead :is(h1, h2)::before {
-    width: 1.12em;
-    height: 1.12em;
-    margin-right: 0.15em;
-  }
 }
 
 .tln-app :is(.by-header, .rs-head) {
   padding: clamp(16px, 2.5vw, 32px);
-  background: var(--poster);
-  color: #211753;
-  border: 0;
-  border-radius: 24px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
   gap: 16px;
   flex-wrap: wrap;
   & > div:first-child {
@@ -185,21 +168,12 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: clamp(31px, 5vw, 68px);
-    line-height: 1.08;
-    transform: rotate(-1deg);
-    &::after {
-      content: "";
-      flex: none;
-      width: 1.35em;
-      height: 1.35em;
-      background: var(--art) center/contain no-repeat;
-      transform: rotate(12deg);
-      filter: drop-shadow(0 4px 2px #28194529);
-    }
+    font-size: clamp(24px, 3vw, 32px);
+    line-height: 1.15;
+    transform: none;
   }
   & .tln-btn {
-    border-radius: 99px;
+    border-radius: var(--radius);
   }
 }
 
@@ -210,17 +184,6 @@
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :is(.lens-masthead, .by-header, .rs-head) :is(h1, h2)::before,
-  :is(.by-header, .rs-head) h1::after {
-    transition: transform 0.24s cubic-bezier(0.2, 1.65, 0.48, 1);
-  }
-  .lens-masthead :is(h1, h2):hover::before,
-  :is(.by-header, .rs-head) h1:hover::after {
-    transform: rotate(6deg) scale(1.1);
-  }
-}
-
 dialog:is(
   .tln-palette,
   .tln-diag-dialog,
@@ -228,10 +191,8 @@ dialog:is(
   .by-evolve,
   .script-downloads__sheet
 ) {
-  border-radius: 22px;
-  box-shadow:
-    0 6px #241a52,
-    0 24px 72px #160e4d38;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 
 .tln-brand {
@@ -261,8 +222,8 @@ dialog:is(
 }
 .tln-logo-lockup__title {
   color: var(--ink);
-  font: 750 19px/1.15 var(--font-display);
-  letter-spacing: -0.035em;
+  font: 650 16px/1.2 var(--font-display);
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -284,19 +245,19 @@ dialog:is(
   padding-inline: 2px;
   border-radius: 4px;
   color: var(--ink-2);
-  font: 600 14px/1 var(--font-sans);
+  font: 550 15px/1 var(--font-sans);
   text-decoration: none;
-  transition: color 150ms ease;
+  transition:
+    color var(--duration) ease,
+    background-color var(--duration) ease;
   &:hover {
-    background: #483580;
-    color: #efffd9;
+    background: var(--shell-hover);
+    color: var(--shell-ink);
   }
   &[aria-current] {
-    background: #483580;
-    color: #f5ffe9;
-    box-shadow:
-      inset 0 -3px #ffda56,
-      0 0 0 1px color-mix(in srgb, #ffda56 34%, transparent);
+    background: var(--shell-hover);
+    color: var(--shell-ink);
+    box-shadow: inset 0 -3px 0 var(--shell-accent);
   }
   &.tln-nav__tab--on .tln-nav__icon {
     color: inherit;
@@ -320,14 +281,15 @@ dialog:is(
 }
 .tln-header .tln-quick-search {
   border-radius: 10px !important;
-  background: #352864;
-  color: #eff7e8;
-  border-color: #72649b;
+  background: var(--shell-hover);
+  color: var(--shell-ink);
+  border-color: var(--shell-line-strong);
   &:hover {
-    background: #483580;
+    background: var(--shell-hover);
+    border-color: var(--shell-accent);
   }
   & kbd {
-    color: #e1daf8;
+    color: var(--shell-muted);
   }
 }
 
@@ -349,7 +311,7 @@ dialog:is(
   overflow: hidden;
   margin: 0;
   color: var(--ink);
-  font: 750 clamp(15px, 2vw, 22px) / 1.1 var(--font-display);
+  font: 650 clamp(15px, 1.6vw, 18px) / 1.2 var(--font-display);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -396,7 +358,7 @@ dialog:is(
   border-radius: 5px;
   background: transparent;
   color: var(--ink-2);
-  font: 650 13px/1 var(--font-sans);
+  font: 550 14px/1 var(--font-sans);
   cursor: pointer;
   white-space: nowrap;
   &:hover {
@@ -408,27 +370,21 @@ dialog:is(
   }
 }
 .tln-lens-tab:first-child,
-.map-hero {
-  --lens-color: #ffda56;
-}
+.map-hero,
 .tln-lens-tab:nth-child(2),
-.sequence-board__header {
-  --lens-color: #ffaccb;
-}
+.sequence-board__header,
 .tln-lens-tab:nth-child(3),
-.cast-hero {
-  --lens-color: #cabaff;
-}
+.cast-hero,
 .tln-lens-tab:nth-child(4),
 .tln-script__header {
-  --lens-color: #8ce8d6;
+  --lens-color: var(--tint);
 }
 .tln-lens-tab--on,
 .tln-lens-tab--on:hover {
-  background: transparent;
-  border-color: transparent;
-  color: #211753;
-  border-radius: 12px;
+  background: var(--tint);
+  border-color: var(--line);
+  color: var(--ink);
+  border-radius: var(--radius);
 }
 .tln-lens-highlight {
   position: absolute;
@@ -436,8 +392,8 @@ dialog:is(
   z-index: -1;
   pointer-events: none;
   border-radius: inherit;
-  background: var(--lens-color);
-  box-shadow: inset 0 -2px #21175333;
+  background: var(--tint);
+  box-shadow: none;
 }
 .tln-status,
 .tln-tool {
@@ -493,10 +449,10 @@ dialog:is(
     border-radius: 5px;
     &[aria-current],
     &[aria-current]:hover {
-      background: #ffda56;
-      color: #211753;
-      border-radius: 12px;
-      box-shadow: 0 3px #140e31;
+      background: var(--shell-hover);
+      color: var(--shell-ink);
+      border-radius: var(--radius);
+      box-shadow: inset 3px 0 0 var(--shell-accent);
     }
   }
   .tln-header .tln-header__actions {
@@ -529,7 +485,7 @@ dialog:is(
     gap: 8px;
   }
   .tln-header .tln-logo-lockup__title {
-    font-size: 16.5px;
+    font-size: 15px;
   }
   .tln-header .tln-nav-toggle {
     display: inline-grid;

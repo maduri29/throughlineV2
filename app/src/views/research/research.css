@@ -230,7 +230,7 @@
 }
 :is(.rs-blueprints__label, .rs-filter-btn, .rs-field__label, .rs-ticket__kicker),
 .rs-telugu__filter > label {
-  text-transform: uppercase;
+  text-transform: none;
 }
 :is(.rs-blueprints__label, .rs-filter-btn, .rs-field__label) {
   letter-spacing: 0.04em;
@@ -718,21 +718,10 @@
 .rs-ticket__poster {
   flex: 0 0 112px;
   border-radius: 11px 0 0 11px;
-  color: #211753;
-  background:
-    repeating-linear-gradient(-35deg, transparent 0 13px, #fff3 13px 20px),
-    var(--ticket-color, #ffda56);
-  font: 800 42px/1 var(--font-display);
-  text-shadow: 2px 3px #ffffff80;
-  .rs-ticket:nth-child(4n + 2) & {
-    --ticket-color: #ffb6cf;
-  }
-  .rs-ticket:nth-child(4n + 3) & {
-    --ticket-color: #94eadb;
-  }
-  .rs-ticket:nth-child(4n) & {
-    --ticket-color: #cbb8ff;
-  }
+  color: var(--ink);
+  background: var(--panel);
+  font: 650 28px/1 var(--font-display);
+  text-shadow: none;
   & img {
     position: absolute;
     inset: 0;
@@ -908,11 +897,11 @@
   background: var(--bg);
 }
 .rs-head {
-  --poster: #94eadb;
+  --poster: var(--card);
   --art: url("/art/book.webp");
 }
 .rs-welcome {
-  --poster: #cbb8ff;
+  --poster: var(--card);
   box-sizing: border-box;
   min-height: 0;
   padding: clamp(18px, 3vw, 40px);
@@ -922,7 +911,7 @@
     grid-area: 1 / 2;
     height: 180px;
     background: url("/art/camera.webp") center/contain no-repeat;
-    transform: rotate(8deg);
+    transform: none;
   }
   & .tln-library__welcome-copy {
     min-width: 0;
@@ -946,15 +935,15 @@
 .rs-capture {
   background: var(--panel);
   & .tln-btn {
-    border-radius: 999px;
+    border-radius: var(--radius);
   }
 }
 .rs-blueprints {
-  background: color-mix(in srgb, #8ae4dd 22%, var(--card));
+  background: var(--card);
   border-radius: 14px;
 }
 .rs-guides {
-  background: color-mix(in srgb, #bfabff 25%, var(--card));
+  background: var(--panel);
   border-radius: 14px;
 }
 :is(.rs-blueprint-card, .rs-filter-btn) {
@@ -962,7 +951,7 @@
 }
 .rs-card {
   border-radius: 14px;
-  border-inline-start: 5px solid #5dcbbb;
+  border-inline-start: 3px solid var(--line-strong);
 }
 .rs-ticket {
   border-radius: 18px;
@@ -971,11 +960,11 @@
   border-bottom-color: var(--line-strong);
 }
 .rs-filter-btn--active {
-  background: #94eadb;
-  color: #211753;
-  border-color: transparent;
+  background: var(--tint);
+  color: var(--ink);
+  border-color: var(--line-strong);
   & .rs-filter-count {
-    background: #211753;
-    color: white;
+    background: var(--accent);
+    color: var(--accent-fg);
   }
 }

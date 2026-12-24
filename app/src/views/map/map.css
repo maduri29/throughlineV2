@@ -88,8 +88,11 @@
   ) {
     color: var(--ink-2);
   }
-  :is(.tln-toast button, .map-index__item > svg, .map-index__empty svg) {
-    color: var(--accent);
+  :is(.tln-toast button, .map-index__empty svg) {
+    color: var(--ink-2);
+  }
+  .map-index__item > svg {
+    display: none;
   }
   :is(.tln-addmenu__list, .tln-picker) {
     background: var(--card);
@@ -199,7 +202,7 @@
       &:hover {
         scale: 1.35;
         background: var(--accent-hover, var(--accent));
-        box-shadow: 0 0 8px var(--glow);
+        box-shadow: none;
       }
     }
     .react-flow__edge-path {
@@ -706,7 +709,7 @@
   border-radius: 14px;
   background-image: linear-gradient(
     125deg,
-    color-mix(in srgb, #ffda56 18%, transparent),
+    color-mix(in srgb, var(--accent) 10%, transparent),
     transparent 64%
   );
 }
