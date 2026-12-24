@@ -22,7 +22,7 @@ export type Thought = {
 };
 
 export type Collection = { id: string; title: string; description: string; deleted: boolean };
-export type Membership = { id: string; ideaId: string; collectionId: string; deleted: boolean };
+type Membership = { id: string; ideaId: string; collectionId: string; deleted: boolean };
 type IdeaConnection = { id: string; from: string; to: string; note: string; deleted: boolean };
 type Evolution = {
   id: string;

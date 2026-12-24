@@ -2,9 +2,7 @@ import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "reac
 import { ArrowLeft, Clapperboard, Pencil, UsersRound } from "lucide-react";
 import { CHAR_ROLE_SUGGESTIONS } from "../../types";
 import { CharacterPoster } from "./CharacterPoster";
-import type { CharacterDraft, CharacterField, CharacterWorkspace } from "./useCharacterWorkspace";
-
-export type { CharacterDraft, CharacterField };
+import type { CharacterField, CharacterWorkspace } from "./useCharacterWorkspace";
 
 type FieldDef = [CharacterField, string, string, number?, string?];
 const FIELDS: FieldDef[] = [

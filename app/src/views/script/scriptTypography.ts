@@ -29,9 +29,9 @@ export const SCRIPT_FONTS = [
   ),
 ];
 
-export type ScriptFontId = (typeof SCRIPT_FONTS)[number]["id"];
-export type ScriptFontSize = 13 | 14 | 15 | 16 | 18;
-export type ScriptLineHeight = 1.5 | 1.65 | 1.8;
+type ScriptFontId = (typeof SCRIPT_FONTS)[number]["id"];
+type ScriptFontSize = 13 | 14 | 15 | 16 | 18;
+type ScriptLineHeight = 1.5 | 1.65 | 1.8;
 export type ScriptTypographyState = {
   fontId: ScriptFontId;
   fontSize: ScriptFontSize;
