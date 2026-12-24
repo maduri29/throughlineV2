@@ -554,7 +554,7 @@
   text-align: center;
   padding: 46px 20px;
   & h3 {
-    font: 400 27px var(--lib-serif);
+    font: 400 27px var(--font-display);
   }
 }
 .tln-library :is(button, input, select):focus-visible {

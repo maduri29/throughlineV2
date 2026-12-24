@@ -22,7 +22,6 @@ const nextConfig: NextConfig = {
       "@codemirror/state",
       "@codemirror/commands",
       "lucide-react",
-      "effect",
     ],
   },
   // The route is a static shell (the editor mounts client-side), so the build

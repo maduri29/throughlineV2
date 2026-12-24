@@ -1,7 +1,8 @@
 import { useEffect, useRef, type MouseEventHandler, type RefObject } from "react";
+import type { SequenceItem } from "../../data/fountain";
 import type { GraphNode } from "../../types";
 
-export type SequenceItem = { container: GraphNode | null; scene: GraphNode };
+export type { SequenceItem };
 export const bem = (base: string, on?: boolean, mod = "--active") =>
   on ? `${base} ${base}${mod}` : base;
 export const btn = (

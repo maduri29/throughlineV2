@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { analyzeStoryHealth } from "../src/data/diagnostics/storyDiagnostics";
 import type { GraphEdge, GraphNode } from "../src/types";
 
-describe("story diagnostics engine (Effect-powered)", () => {
+describe("story diagnostics engine", () => {
   test("clean well-connected story scores high and has no errors", () => {
     const nodes: Record<string, GraphNode> = {
       p1: { id: "p1", type: "project", title: "Project Alpha" },
