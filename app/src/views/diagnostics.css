@@ -14,7 +14,7 @@
   border-radius: var(--radius);
 }
 :is(.tln-diag-tag, .tln-diag-score-label, .tln-diag-metric-lbl, .tln-diag-issue-cat) {
-  text-transform: uppercase;
+  text-transform: none;
 }
 :is(.tln-diag-score-max, .tln-diag-metric-lbl, .tln-diag-empty, .tln-diag-issue-cat) {
   color: var(--dim);
@@ -276,5 +276,5 @@
   }
 }
 dialog .tln-diag-head {
-  background: color-mix(in srgb, #b8a0ff 22%, var(--card));
+  background: var(--tint);
 }

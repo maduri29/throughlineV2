@@ -11,7 +11,7 @@
     aspect-ratio: 1 / 1;
     background: url(/art/camera.webp) center/contain no-repeat;
     transform: rotate(0deg);
-    filter: drop-shadow(0 18px 22px rgba(33, 23, 83, 0.22));
+    filter: drop-shadow(0 14px 18px rgb(28 33 24 / 18%));
   }
   &::after {
     content: "";
@@ -20,7 +20,7 @@
     width: 58%;
     height: 10%;
     z-index: -1;
-    background: radial-gradient(ellipse, rgba(33, 23, 83, 0.18), transparent 72%);
+    background: radial-gradient(ellipse, rgb(28 33 24 / 14%), transparent 72%);
   }
   @media (prefers-reduced-motion: no-preference) {
     &::before {

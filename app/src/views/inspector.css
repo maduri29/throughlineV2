@@ -59,9 +59,9 @@
     display: none;
   }
   .tln-inspector__type {
-    font: 700 10px var(--font-sans);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font: 550 13px var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
   }
   .tln-inspector__title {
     font: 700 15px/1.5 var(--font-sans);
@@ -78,9 +78,9 @@
   }
   .tln-inspector__field {
     gap: 4px;
-    font: 600 10px var(--font-sans);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font: 550 13px var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
     & :is(input, textarea, select) {
       font: 13px/1.5 var(--font-sans);
       text-transform: none;

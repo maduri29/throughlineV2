@@ -382,14 +382,12 @@
     padding: var(--m-10-14, 17px 24px 19px);
     & h1 {
       margin: 3px 0 0;
-      font:
-        500 clamp(20px, 3vw, 31px)/1.15 Georgia,
-        serif;
+      font: 650 clamp(18px, 2vw, 22px)/1.2 var(--font-display);
     }
   }
   :is(.tln-script__workspace-label, .tln-script__preview-label) {
-    letter-spacing: 0.13em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .tln-script__view-button {
     gap: 7px;
@@ -1041,8 +1039,8 @@
   border-radius: 14px;
 }
 .tln-script__item-wrap--active {
-  background: color-mix(in srgb, #47dabf 22%, var(--card));
-  box-shadow: inset 4px 0 #31b99f;
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
   & .tln-script__item--on {
     background: transparent;
     box-shadow: none;

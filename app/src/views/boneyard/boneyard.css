@@ -86,9 +86,11 @@
 }
 
 .by-eyebrow {
-  letter-spacing: 0.15em;
-  font-size: 10px;
-  margin: 0 0 12px;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 550;
+  text-transform: none;
+  margin: 0 0 8px;
 }
 .by-tag {
   padding: 2px 6px;
@@ -201,9 +203,9 @@
   min-height: 36px;
   padding: 0 13px;
   border-radius: 7px;
-  font: 600 11px/1 var(--font-sans);
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+  font: 550 13px/1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
   transition:
     background-color 150ms var(--ease-out),
     border-color 150ms var(--ease-out),
@@ -218,9 +220,9 @@
   }
 }
 .by-filter--on {
-  background: #ffb6cf;
-  color: #211753;
-  border-color: transparent;
+  background: var(--tint);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 .by-collections {
   border-bottom: 1px solid var(--line);
@@ -247,7 +249,7 @@
 .by-card {
   background: var(--panel);
   border-color: var(--line-strong);
-  border-inline-start: 5px solid #ff95b6;
+  border-inline-start: 3px solid var(--line-strong);
   border-radius: 14px;
   padding: 22px;
   margin-bottom: 12px;
@@ -461,7 +463,7 @@
   background: var(--bg);
 }
 .by-header {
-  --poster: #ffb6cf;
+  --poster: var(--card);
   --art: url("/art/bulb.webp");
 }
 .by-title {
@@ -473,11 +475,11 @@
 .by-capture {
   border-radius: 15px;
   border-color: var(--accent);
-  background: color-mix(in srgb, #ffafcf 17%, var(--card));
+  background: var(--card);
 }
 .by-actions .tln-btn {
   border-radius: 14px;
 }
 :is(.by-capture, .by-inspire) .tln-btn {
-  border-radius: 999px;
+  border-radius: var(--radius);
 }

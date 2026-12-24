@@ -33,7 +33,9 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    letter-spacing: -0.011em;
+    letter-spacing: -0.006em;
+    font-size: var(--text-md);
+    line-height: 1.5;
   }
   :is(button, a, [role="button"]) {
     touch-action: manipulation;
@@ -76,15 +78,15 @@
     gap: 6px;
     padding: 0 8px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     border: 1px solid var(--line);
     background: var(--card);
     color: var(--ink-2);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     transition:
-      background-color 150ms var(--ease-out),
-      border-color 150ms var(--ease-out),
-      color 150ms var(--ease-out);
+      background-color var(--duration) var(--ease-out),
+      border-color var(--duration) var(--ease-out),
+      color var(--duration) var(--ease-out);
     user-select: none;
     box-sizing: border-box;
     &:hover {
@@ -224,9 +226,9 @@
     animation: tln-clap 1.4s ease-in-out infinite;
   }
   .tln-loader__label {
-    font: 600 12px/1 var(--font-mono);
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
+    font: 500 14px/1.3 var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--dim);
     white-space: nowrap;
     &::after {
@@ -373,10 +375,10 @@
     display: inline-flex;
     align-items: center;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     overflow: hidden;
     background: var(--card);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     & .tln-tool + .tln-tool {
       border-left: 1px solid var(--line);
     }
@@ -411,19 +413,18 @@
   .tln-tool--lone,
   .tln-tool--theme {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--card);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     width: 32px;
     height: 30px;
   }
   .tln-tool--theme {
-    color: var(--accent);
+    color: var(--ink-2);
     &:hover {
       background: var(--tint);
-      color: var(--accent-hover, var(--accent));
+      color: var(--ink);
       border-color: var(--line-strong);
-      box-shadow: 0 0 10px var(--glow);
     }
   }
 
@@ -434,19 +435,18 @@
     gap: 6px;
     border: 1px solid var(--line);
     background: var(--card);
-    border-radius: 6px;
-    height: 32px;
-    padding: 0 12px;
-    font: 500 12.5px var(--font-sans);
-    letter-spacing: -0.01em;
+    border-radius: var(--radius);
+    height: 36px;
+    padding: 0 14px;
+    font: 550 14px var(--font-sans);
+    letter-spacing: 0;
     cursor: pointer;
     color: var(--ink);
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     transition:
-      background-color 150ms var(--ease-out),
-      border-color 150ms var(--ease-out),
-      color 150ms var(--ease-out),
-      transform 140ms var(--ease-out);
+      background-color var(--duration) var(--ease-out),
+      border-color var(--duration) var(--ease-out),
+      color var(--duration) var(--ease-out);
     white-space: nowrap;
     user-select: none;
     &:hover:not(:disabled) {
@@ -455,7 +455,7 @@
       color: var(--ink);
     }
     &:active:not(:disabled) {
-      transform: scale(0.97);
+      background: var(--tint);
     }
     &:focus-visible {
       outline: 2px solid var(--accent);
@@ -472,7 +472,7 @@
     border-color: var(--accent);
     color: var(--accent-fg);
     font-weight: 600;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.15);
+    box-shadow: none;
     &:hover:not(:disabled) {
       background: var(--accent-hover);
       border-color: var(--accent-hover);
@@ -499,15 +499,15 @@
     background-position: right 10px center;
     background-size: 12px;
     border: 1px solid var(--line);
-    border-radius: 7px;
+    border-radius: var(--radius);
     padding: 6px 28px 6px 10px;
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 500;
     line-height: 1.4;
     color: var(--ink);
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
+    box-shadow: none;
     transition:
       border-color 0.15s ease,
       box-shadow 0.15s ease,
